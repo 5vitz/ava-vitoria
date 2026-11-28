@@ -165,7 +165,7 @@ export default function AdminHeader() {
                 }`}
                 title="Mesa Redonda · Telemetria dos Agentes de IA e Dossiês Operacionais"
               >
-                🤖 AGENTES
+                🤖 Agentes
               </Link>
               <button
                 type="button"
@@ -175,14 +175,14 @@ export default function AdminHeader() {
                 onClick={handleToggleRoom}
                 title="Abrir Sala de Reuniões, Compartilhamento de Arquivos e Votação"
               >
-                💬 SALA DE REUNIÕES
+                💬 Sala de Reuniões
               </button>
             </div>
           </div>
 
           <div className={styles.connectedPartnersCard}>
             <span className={styles.connectedLabel}>
-              CONECTADOS ({onlinePartnersCount}/4{level2Guests.length > 0 ? `+${level2Guests.length}` : ''}):
+              Conectados ({onlinePartnersCount}/4{level2Guests.length > 0 ? `+${level2Guests.length}` : ''}):
             </span>
             {PARTNERS_PRESENCE.map((p) => {
               const isCurrent = p.username === normalizedUsername;

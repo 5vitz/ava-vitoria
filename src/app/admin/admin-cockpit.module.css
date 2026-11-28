@@ -9,9 +9,9 @@
    ========================================================================== */
 
 .adminLayout {
-  /* NÍVEL 1 — FUNDO ROOT DA PÁGINA (PRATA MÉDIO / TITÂNIO CLARO SEM HALFTONE) & ESPAÇAMENTO */
+  /* NÍVEL 1 — FUNDO ROOT DA PÁGINA (PRATA MÉDIO #B8B8C2 COM HALFTONE PRETO EXPERIMENTAL) & ESPAÇAMENTO */
   --admin-bg-color: #B8B8C2;
-  --admin-bg-halftone: none;
+  --admin-bg-halftone: radial-gradient(rgba(0, 0, 0, 0.42) 0.85px, transparent 0.85px);
   --admin-bg-size: 3px 3px;
   --admin-bg-position: 0 0;
   --admin-container-gap: 24px;
@@ -151,10 +151,10 @@
   align-items: center;
   gap: 6px;
   padding: 9px 13px;
-  font-size: 11px;
+  font-size: 11.5px;
   font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.4px;
+  text-transform: none;
+  letter-spacing: 0.2px;
   color: var(--admin-btn-text);
   background: var(--admin-btn-bg);
   border: var(--admin-btn-border);
@@ -193,10 +193,10 @@
 }
 
 .connectedLabel {
-  font-size: 10px;
-  font-weight: 800;
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: none;
+  letter-spacing: 0.2px;
   color: var(--admin-text-secondary);
   margin-right: 2px;
   white-space: nowrap;
@@ -275,10 +275,10 @@
   justify-content: center;
   gap: 5px;
   padding: 7px 11px;
-  font-size: 11px;
+  font-size: 11.5px;
   font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
+  text-transform: none;
+  letter-spacing: 0.2px;
   color: var(--admin-btn-text);
   background: var(--admin-btn-bg);
   border: var(--admin-btn-border);
@@ -310,10 +310,10 @@
   align-items: center;
   gap: 5px;
   padding: 7px 11px;
-  font-size: 11px;
+  font-size: 11.5px;
   font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
+  text-transform: none;
+  letter-spacing: 0.2px;
   background: var(--admin-btn-bg);
   border: var(--admin-btn-border);
   border-radius: var(--admin-btn-radius);
@@ -360,9 +360,9 @@
   flex: 1;
   text-align: center;
   padding: 8px 10px;
-  font-size: 11px;
-  text-transform: uppercase;
-  letter-spacing: 0.4px;
+  font-size: 12px;
+  text-transform: none;
+  letter-spacing: 0.2px;
   color: var(--admin-btn-text);
   background: var(--admin-btn-bg);
   border: var(--admin-btn-border);
@@ -575,10 +575,10 @@
   align-items: center;
   gap: 8px;
   padding: 9px 16px;
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
+  text-transform: none;
+  letter-spacing: 0.2px;
   background: var(--admin-btn-bg);
   color: var(--admin-btn-text);
   border: var(--admin-btn-border);
@@ -608,7 +608,7 @@
   padding: 2px 6px;
   border-radius: 5px;
   font-weight: 800;
-  text-transform: uppercase;
+  text-transform: none;
   background: rgba(0, 0, 0, 0.08);
   color: var(--admin-text-primary);
 }
@@ -709,10 +709,10 @@
 }
 
 .kpiLabel {
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.6px;
+  text-transform: none;
+  letter-spacing: 0.2px;
   color: var(--admin-text-muted);
 }
 
@@ -818,10 +818,10 @@
   align-items: center;
   gap: 5px;
   padding: 4px 10px;
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
+  text-transform: none;
+  letter-spacing: 0.2px;
   background: var(--admin-surface-card);
   border: var(--admin-border-card);
   border-radius: 3px;
@@ -880,8 +880,8 @@
 .decisionCardDepto {
   color: var(--admin-text-secondary);
   font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
+  text-transform: none;
+  letter-spacing: 0.2px;
 }
 
 .decisionCardTag {
@@ -980,10 +980,10 @@
   border: var(--admin-btn-border);
   border-radius: 3px;
   padding: 5px 10px;
-  font-size: 10px;
+  font-size: 10.5px;
   font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.4px;
+  text-transform: none;
+  letter-spacing: 0.2px;
   cursor: pointer;
   white-space: nowrap;
   transition: all 0.2s ease;
@@ -1076,10 +1076,10 @@
   border: var(--admin-btn-active-border);
   box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.08);
   padding: 7px 14px;
-  font-size: 11px;
+  font-size: 11.5px;
   font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.4px;
+  text-transform: none;
+  letter-spacing: 0.2px;
   border-radius: var(--admin-btn-radius);
   cursor: pointer;
   transition: all 0.2s ease;
@@ -1108,10 +1108,10 @@
   border-radius: var(--admin-btn-radius);
   box-shadow: inset 0 1px 0 #FFFFFF, 0 1px 2px rgba(0, 0, 0, 0.04);
   padding: 7px 14px;
-  font-size: 11px;
+  font-size: 11.5px;
   font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.4px;
+  text-transform: none;
+  letter-spacing: 0.2px;
   cursor: pointer;
   transition: all 0.2s ease;
   text-decoration: none;
@@ -1134,10 +1134,10 @@
   border: 1px solid rgba(0, 0, 0, 0.25);
   border-radius: var(--admin-btn-radius);
   padding: 7px 14px;
-  font-size: 11px;
+  font-size: 11.5px;
   font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.4px;
+  text-transform: none;
+  letter-spacing: 0.2px;
   cursor: pointer;
   transition: all 0.2s ease;
   text-decoration: none;
@@ -1153,10 +1153,10 @@
   border: 1px solid rgba(0, 0, 0, 0.25);
   border-radius: var(--admin-btn-radius);
   padding: 7px 14px;
-  font-size: 11px;
+  font-size: 11.5px;
   font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.4px;
+  text-transform: none;
+  letter-spacing: 0.2px;
   cursor: pointer;
   transition: all 0.2s ease;
   text-decoration: none;
@@ -1165,10 +1165,10 @@
 /* Inputs, Selects & Labels */
 .formLabel {
   display: block;
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
+  text-transform: none;
+  letter-spacing: 0.2px;
   color: var(--admin-text-muted);
   margin-bottom: 4px;
 }
@@ -1219,10 +1219,10 @@
 .dataTable th {
   background: rgba(0, 0, 0, 0.04);
   color: var(--admin-text-primary);
-  font-size: 11px;
+  font-size: 11.5px;
   font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
+  text-transform: none;
+  letter-spacing: 0.2px;
   padding: 10px 12px;
   border-bottom: 1px solid rgba(0, 0, 0, 0.12);
   white-space: nowrap;
@@ -1245,10 +1245,10 @@
   align-items: center;
   gap: 5px;
   padding: 3px 9px;
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.4px;
+  text-transform: none;
+  letter-spacing: 0.2px;
   border-radius: 6px;
   background: var(--admin-surface-card);
   border: var(--admin-border-card);
@@ -1467,10 +1467,10 @@
   align-items: center;
   gap: 6px;
   padding: 6px 12px;
-  font-size: 11px;
+  font-size: 11.5px;
   font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.4px;
+  text-transform: none;
+  letter-spacing: 0.2px;
   background: var(--admin-btn-bg);
   color: var(--admin-btn-text);
   border: var(--admin-btn-border);

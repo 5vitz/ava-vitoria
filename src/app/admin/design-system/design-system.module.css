@@ -3,7 +3,9 @@
 .adminContainer {
   min-height: 100vh;
   background-color: #B8B8C2;
-  background-image: none;
+  background-image: radial-gradient(rgba(0, 0, 0, 0.42) 0.85px, transparent 0.85px);
+  background-size: 3px 3px;
+  background-position: 0 0;
   color: var(--admin-text-body, #1D1D1F);
   display: flex;
   flex-direction: column;
