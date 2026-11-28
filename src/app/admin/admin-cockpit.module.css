@@ -9,24 +9,24 @@
    ========================================================================== */
 
 .adminLayout {
-  /* NÍVEL 1 — FUNDO ROOT DA PÁGINA (TELA DE PINTURA PRETA COM HALFTONE INTERMEDIÁRIO 3PX) & ESPAÇAMENTO */
-  --admin-bg-color: #101012;
-  --admin-bg-halftone: radial-gradient(rgba(255, 255, 255, 0.28) 0.85px, transparent 0.85px);
+  /* NÍVEL 1 — FUNDO ROOT DA PÁGINA (PRATA MÉDIO / TITÂNIO CLARO SEM HALFTONE) & ESPAÇAMENTO */
+  --admin-bg-color: #B8B8C2;
+  --admin-bg-halftone: none;
   --admin-bg-size: 3px 3px;
   --admin-bg-position: 0 0;
   --admin-container-gap: 24px;
-  --admin-side-padding: 24px;
+  --admin-side-padding: 0px;
   --admin-max-width: 100%;
   --admin-text-primary: #1D1D1F;
   --admin-text-body: #1D1D1F;
   --admin-text-secondary: #424245;
   --admin-text-muted: #515154;
 
-  /* NÍVEL 2 — BANDEJAS EM ALUMÍNIO ANODIZADO PRATA (APPLE PRO STUDIO) */
+  /* NÍVEL 2 — BANDEJAS EM ALUMÍNIO ANODIZADO PRATA (100% LARGURA DE BORDA A BORDA) */
   --admin-surface-container: linear-gradient(180deg, #ECECF0 0%, #D6D6DE 100%);
   --admin-border-container: 1px solid rgba(255, 255, 255, 0.55);
-  --admin-radius-container: 4px;
-  --admin-shadow-container: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 10px 28px rgba(0, 0, 0, 0.28);
+  --admin-radius-container: 0px;
+  --admin-shadow-container: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 4px 14px rgba(0, 0, 0, 0.10);
   --admin-container-title-color: #1D1D1F;
   --admin-container-subtitle-color: #3A3A3C;
 
@@ -1660,7 +1660,7 @@
 @media (max-width: 768px) {
   .adminLayout {
     --admin-container-gap: 14px;
-    --admin-side-padding: 12px;
+    --admin-side-padding: 0px;
   }
 
   .headerRow1Card {

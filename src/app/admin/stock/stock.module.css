@@ -2,10 +2,8 @@
 
 .adminContainer {
   min-height: 100vh;
-  background-color: #101012;
-  background-image: radial-gradient(rgba(255, 255, 255, 0.28) 0.85px, transparent 0.85px);
-  background-size: 3px 3px;
-  background-position: 0 0;
+  background-color: #B8B8C2;
+  background-image: none;
   color: var(--admin-text-body, #1D1D1F);
   display: flex;
   flex-direction: column;
@@ -25,7 +23,7 @@
   grid-template-columns: minmax(360px, 1fr) 520px;
   gap: var(--admin-container-gap, 24px);
   height: 100%;
-  padding: var(--admin-container-gap, 24px) 24px;
+  padding: var(--admin-container-gap, 24px) 0px;
   box-sizing: border-box;
   overflow: hidden;
 }

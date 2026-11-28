@@ -2,10 +2,8 @@
 
 .adminContainer {
   min-height: 100vh;
-  background-color: #101012;
-  background-image: radial-gradient(rgba(255, 255, 255, 0.28) 0.85px, transparent 0.85px);
-  background-size: 3px 3px;
-  background-position: 0 0;
+  background-color: #B8B8C2;
+  background-image: none;
   color: var(--admin-text-body, #1D1D1F);
   display: flex;
   flex-direction: column;
@@ -16,7 +14,7 @@
   max-width: var(--admin-max-width, 100%);
   width: 100%;
   margin: 0 auto;
-  padding: var(--admin-container-gap, 24px) var(--admin-side-padding, 24px) 60px var(--admin-side-padding, 24px);
+  padding: var(--admin-container-gap, 24px) var(--admin-side-padding, 0px) 60px var(--admin-side-padding, 0px);
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
@@ -26,8 +24,8 @@
 .introCard {
   background: var(--admin-surface-container, linear-gradient(180deg, #ECECF0 0%, #D6D6DE 100%));
   border: var(--admin-border-container, 1px solid rgba(255, 255, 255, 0.55));
-  border-radius: var(--admin-radius-container, 4px);
-  box-shadow: var(--admin-shadow-container, inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 10px 28px rgba(0, 0, 0, 0.28));
+  border-radius: var(--admin-radius-container, 0px);
+  box-shadow: var(--admin-shadow-container, inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 4px 14px rgba(0, 0, 0, 0.10));
   padding: 24px;
 }
 
@@ -52,8 +50,8 @@
 .panelSection {
   background: var(--admin-surface-container, linear-gradient(180deg, #ECECF0 0%, #D6D6DE 100%));
   border: var(--admin-border-container, 1px solid rgba(255, 255, 255, 0.55));
-  border-radius: var(--admin-radius-container, 4px);
-  box-shadow: var(--admin-shadow-container, inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 10px 28px rgba(0, 0, 0, 0.28));
+  border-radius: var(--admin-radius-container, 0px);
+  box-shadow: var(--admin-shadow-container, inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 4px 14px rgba(0, 0, 0, 0.10));
   padding: 24px;
   display: flex;
   flex-direction: column;
