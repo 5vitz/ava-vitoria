@@ -47,10 +47,10 @@
   --admin-btn-radius: 3px;
   --admin-btn-hover-bg: rgba(0, 0, 0, 0.10);
 
-  --admin-btn-active-bg: rgba(0, 0, 0, 0.14);
-  --admin-btn-active-hover-bg: rgba(0, 0, 0, 0.22);
-  --admin-btn-active-text: #000000;
-  --admin-btn-active-border: 1px solid rgba(0, 0, 0, 0.55);
+  --admin-btn-active-bg: rgba(220, 38, 38, 0.14);
+  --admin-btn-active-hover-bg: rgba(220, 38, 38, 0.22);
+  --admin-btn-active-text: #991B1B;
+  --admin-btn-active-border: 1px solid rgba(220, 38, 38, 0.55);
   --admin-btn-active-blur: blur(12px);
 
   --admin-input-bg: #F5F5F8;
