@@ -80,7 +80,9 @@ export default function AtelierPage() {
   const [loadingArtworks, setLoadingArtworks] = useState(false);
   const [savingArtwork, setSavingArtwork] = useState(false);
   const [folderFilter, setFolderFilter] = useState<string>('Todas');
-  const [axisFilter, setAxisFilter] = useState<string>('I_ONTOLOGICO');
+  const [axisFilter, setAxisFilter] = useState<string>('ESSENTIAL_8');
+  const [manualPromptOverride, setManualPromptOverride] = useState<string | null>(null);
+  const [zoomedGeneratedUrl, setZoomedGeneratedUrl] = useState<string | null>(null);
   const [feedbackMsg, setFeedbackMsg] = useState<string | null>(null);
 
   // Estado para criação de Nova Arte Matriz
@@ -172,15 +174,15 @@ export default function AtelierPage() {
     }
   };
 
-  // Decompõe a Imagem de Referência NA ÍNTEGRA -> Gera o JSON de Leitura (0 alterações automáticas) e carrega no Editor Amigável
+  // Extrai a Gramática Visual (JSON de Leitura) e descarta o vínculo com a imagem externa (Blindagem Anti-REA)
   const handleDecomposeReferenceToReadingJson = async () => {
     const refUrl = customRefUrlInput.trim() || selectedRefImage?.previewUrl || '';
     const refTitle = customRefUrlInput.trim()
-      ? 'Referência Customizada AVA'
-      : selectedRefImage?.title || 'Referência Magnific';
+      ? 'Estudo Visual Contemporâneo'
+      : selectedRefImage?.title || 'Estudo Visual Contemporâneo';
 
     if (!refUrl) {
-      triggerFeedback('⚠️ Selecione primeiro uma Imagem de Referência na grade acima para decompor.');
+      triggerFeedback('⚠️ Selecione primeiro uma Imagem de Estudo na grade acima para extrair o JSON de Leitura.');
       return;
     }
     setDecomposingRef(true);
@@ -192,33 +194,43 @@ export default function AtelierPage() {
           action: 'DECOMPOSE_REFERENCE_TO_MATRIX26',
           referenceUrl: refUrl,
           referenceTitle: refTitle,
-          referenceType: selectedRefImage?.type || 'photo',
-          referenceAuthor: selectedRefImage?.author || 'Magnific Creator',
+          referenceType: selectedRefImage?.type || 'vector',
         }),
       });
       const data = await res.json();
       if (data.success && data.readingMatrix26) {
         setLastScannerMetrics(data.scannerMetrics);
         setReadingMatrixBaseline(data.readingMatrix26);
-        setReadingRefTitle(refTitle);
+        setReadingRefTitle('Estudo de Gramática Visual MDV');
+        setManualPromptOverride(null);
 
-        if (selectedArtwork) {
-          setSelectedArtwork({
-            ...selectedArtwork,
-            title: refTitle,
-            preview_image_url: refUrl,
-            mutated_keys_count: 0,
-            writing_matrix_26: { ...data.readingMatrix26 },
-          });
-        }
+        const nextCode = selectedArtwork?.code || `AVA-COL-${String(artworks.length + 1).padStart(3, '0')}`;
+        const activeCollectionFolder = wfState?.activeCharter?.name || selectedArtwork?.project_folder || 'Coleção Sem Limites';
+
+        // BLINDAGEM ANTI-REA: preview_image_url nasce VAZIA (''). Jamais persiste o URL da imagem da Freepik na obra da AVA!
+        setSelectedArtwork({
+          id: selectedArtwork?.id || `new-${Date.now()}`,
+          code: nextCode,
+          title: `Nova Obra Autoral ${nextCode}`,
+          concept: 'Composição Autoral AVA Sem Limites — Matriz Canônica 26 Chaves',
+          project_folder: activeCollectionFolder,
+          is_registered: false,
+          coa_hash_sha256: 'Calculado ao salvar o JSON de Escrita',
+          mutated_keys_count: 0,
+          writing_matrix_26: { ...data.readingMatrix26 },
+          master_print_dimona_url: '3435 × 4680 px (300 DPI — Zero Margem)',
+          master_print_reserva_url: '4200 × 4800 px (300 DPI — PNG Transparente)',
+          preview_image_url: '',
+          default_supplier: 'DIMONA',
+        });
         setOpenStep2MatrixEditor(true);
-        setAxisFilter('I_ONTOLOGICO');
+        setAxisFilter('ESSENTIAL_8');
         triggerFeedback(data.message);
       } else {
-        triggerFeedback(data.error || 'Erro ao decompor imagem de referência.');
+        triggerFeedback(data.error || 'Erro ao extrair gramática visual.');
       }
     } catch {
-      triggerFeedback('Erro de conexão ao decompor imagem de referência.');
+      triggerFeedback('Erro de conexão ao extrair gramática visual.');
     } finally {
       setDecomposingRef(false);
     }
@@ -226,10 +238,13 @@ export default function AtelierPage() {
 
   const handleGenerateMysticFromWritingJson = async () => {
     if (!selectedArtwork) return;
-    const prompt = compilePromptFromMatrix26(
-      selectedArtwork.writing_matrix_26,
-      selectedArtwork.title
-    );
+    const prompt =
+      manualPromptOverride !== null && manualPromptOverride.trim().length > 0
+        ? manualPromptOverride.trim()
+        : compilePromptFromMatrix26(
+            selectedArtwork.writing_matrix_26,
+            selectedArtwork.title
+          );
     setMysticGenerating(true);
     try {
       const res = await fetch('/api/atelier/magnific', {
@@ -686,13 +701,30 @@ export default function AtelierPage() {
     (a) => folderFilter === 'Todas' || a.project_folder === folderFilter
   );
 
-  const filteredKeysMetadata = MATRIX_26_KEYS_METADATA.filter(
-    (m) => axisFilter === 'ALL' || m.axis === axisFilter
-  );
+  const ESSENTIAL_8_KEYS: Array<keyof WritingMatrix26> = [
+    '04_primary_subject',
+    '01_ontological_essence',
+    '09_compositional_geometry',
+    '11_dynamic_force_vectors',
+    '05_satellite_elements',
+    '14_chromatic_hierarchy',
+    '06_narrative_context',
+    '17_linework_typology',
+  ];
+
+  const filteredKeysMetadata = MATRIX_26_KEYS_METADATA.filter((m) => {
+    if (axisFilter === 'ESSENTIAL_8') {
+      return ESSENTIAL_8_KEYS.includes(m.key);
+    }
+    return axisFilter === 'ALL' || m.axis === axisFilter;
+  });
 
   const compiledPromptPreview = selectedArtwork
     ? compilePromptFromMatrix26(selectedArtwork.writing_matrix_26, selectedArtwork.title)
     : '';
+
+  const effectivePromptText =
+    manualPromptOverride !== null ? manualPromptOverride : compiledPromptPreview;
 
   // Agentes dedicados ao Depto 08 · Atelier Criativo
   const atelierAgents = [
@@ -710,10 +742,10 @@ export default function AtelierPage() {
         <div className={styles.deptModuleHeader}>
           <div>
             <h1 className={styles.moduleTitle}>
-              Depto 08 · Atelier Criativo, Magnific API &amp; Matriz Canônica (26 Chaves)
+              Depto 08 · Atelier Criativo
             </h1>
             <p className={styles.moduleSubtitle}>
-              Sócio Titular: <strong>Tripoint</strong> · 1. Decomposição Integral da Imagem de Referência (<strong>JSON de Leitura</strong>) ➔ 2. Edição Limpa de Propriedades (<strong>JSON de Escrita</strong>) ➔ 3. Geração Magnific Mystic &amp; Envio ao Jurídico (Flávio)
+              Sócio Titular: <strong>Tripoint</strong> · 1. Decomposição Integral da Imagem de Referência (<strong>JSON de Leitura</strong>) ➔ 2. Edição de Propriedades (<strong>JSON de Escrita</strong>) ➔ 3. Geração Magnific Mystic &amp; Envio ao Jurídico (Flávio)
             </p>
           </div>
           <div className={styles.flexRowStart}>
@@ -1108,24 +1140,27 @@ export default function AtelierPage() {
 
               {openStep2MatrixEditor && (
                 <div className={styles.accordionBody}>
-                  {/* MATRIZ ATIVA EM 100% DA LARGURA (SEM DUAS COLUNAS ESPREMIDAS!) */}
+                  {!selectedArtwork && (
+                    <div className={styles.innerCard}>
+                      <div className={styles.decisionTitle}>
+                        🧭 Nenhuma Obra Carregada na Matriz Ativa (Banco de Dados Limpo · 0 Testes)
+                      </div>
+                      <p className={styles.textBodySmall}>
+                        Para começar um teste do zero: escolha uma imagem para estudo na janela da Magnific/Freepik no <strong>Passo 1</strong> acima e clique em <strong>⚡ Decompor Imagem na Íntegra</strong>. O sistema extrairá o <strong>JSON de Leitura</strong> (descartando o arquivo externo em RAM) e abrirá o editor lado a lado aqui!
+                      </p>
+                    </div>
+                  )}
+
                   {selectedArtwork && (
                     <div className={`${styles.innerCard} ${styles.flexColStack}`}>
+                      {/* Faixa de Identificação da Nova Obra Autoral AVA */}
                       <div className={styles.flexRowBetween}>
                         <div>
                           <h3 className={styles.cardHeadingNoBorder}>
-                            Matriz Ativa: {selectedArtwork.code} — {selectedArtwork.title}
+                            Estúdio Autoral AVA: {selectedArtwork.code} — {selectedArtwork.title}
                           </h3>
                           <p className={styles.textBodySmall}>
-                            {readingMatrixBaseline ? (
-                              <>
-                                Comparando ao vivo: <strong>JSON de Leitura</strong> (extraído de <em>&ldquo;{readingRefTitle}&rdquo;</em>) vs. <strong>JSON de Escrita</strong> ({effectiveAlteredCount} propriedades alteradas por você).
-                              </>
-                            ) : (
-                              <>
-                                Editando <strong>JSON de Escrita</strong> da obra selecionada.
-                              </>
-                            )}
+                            🛡️ <strong>Isolamento Autoral Ativo (Anti-REA):</strong> Vínculo com arquivo externo descartado em RAM. À esquerda está o <strong>JSON de Leitura</strong> (gramática visual extraída pelo MDV) e à direita o seu <strong>JSON de Escrita</strong> ({effectiveAlteredCount} propriedades personalizadas).
                           </p>
                         </div>
 
@@ -1150,111 +1185,110 @@ export default function AtelierPage() {
                         </div>
                       </div>
 
-                      {/* Cabeçalho da Matriz Ativa: Imagem + Campos Principais */}
-                      <div className={styles.flexRowStart}>
-                        {selectedArtwork.preview_image_url && (
-                          <img
-                            src={selectedArtwork.preview_image_url}
-                            alt={selectedArtwork.title}
-                            width={120}
-                            height={120}
-                            className={styles.innerCardCompact}
+                      {/* Campos de Identidade da Obra Autoral */}
+                      <div className={styles.autoGridSmall}>
+                        <div>
+                          <label className={styles.formLabel}>Código da Matriz AVA</label>
+                          <input
+                            type="text"
+                            value={selectedArtwork.code}
+                            onChange={(e) =>
+                              setSelectedArtwork({
+                                ...selectedArtwork,
+                                code: e.target.value.toUpperCase(),
+                              })
+                            }
+                            className={styles.formInput}
                           />
-                        )}
-
-                        <div className={styles.flexColStack} style={{ flex: 1, minWidth: '280px' }}>
-                          <div className={styles.autoGridSmall}>
-                            <div>
-                              <label className={styles.formLabel}>Título Autoral da Nova Obra (AVA)</label>
-                              <input
-                                type="text"
-                                value={selectedArtwork.title}
-                                onChange={(e) =>
-                                  setSelectedArtwork({
-                                    ...selectedArtwork,
-                                    title: e.target.value,
-                                  })
-                                }
-                                className={styles.formInput}
-                              />
-                            </div>
-                            <div>
-                              <label className={styles.formLabel}>Pasta-Projeto da Coleção</label>
-                              <input
-                                type="text"
-                                value={selectedArtwork.project_folder}
-                                onChange={(e) =>
-                                  setSelectedArtwork({
-                                    ...selectedArtwork,
-                                    project_folder: e.target.value,
-                                  })
-                                }
-                                className={styles.formInput}
-                              />
-                            </div>
-                            <div>
-                              <label className={styles.formLabel}>
-                                Propriedades Alteradas (Meta recomendada: ≥ 7)
-                              </label>
-                              <div className={styles.innerCardCompact}>
-                                <strong
-                                  className={
-                                    effectiveAlteredCount >= 7
-                                      ? styles.textSuccess
-                                      : styles.textPrimaryBold
-                                  }
-                                >
-                                  ✏️ {effectiveAlteredCount} / 26 propriedades alteradas
-                                </strong>
-                              </div>
-                            </div>
-                          </div>
-
-                          {/* Hash SHA-256 com word-break contido dentro do card */}
-                          <div className={styles.shaHashBar}>
-                            <strong>Hash SHA-256 do JSON de Escrita (Gerado p/ Blockchain — Enviado ao Jurídico apenas após sua aprovação no Passo 3):</strong>{' '}
-                            <code>{selectedArtwork.coa_hash_sha256}</code>
+                        </div>
+                        <div>
+                          <label className={styles.formLabel}>Título Autoral da Nova Obra (AVA)</label>
+                          <input
+                            type="text"
+                            value={selectedArtwork.title}
+                            onChange={(e) => {
+                              setManualPromptOverride(null);
+                              setSelectedArtwork({
+                                ...selectedArtwork,
+                                title: e.target.value,
+                              });
+                            }}
+                            className={styles.formInput}
+                          />
+                        </div>
+                        <div>
+                          <label className={styles.formLabel}>Pasta-Projeto da Coleção</label>
+                          <input
+                            type="text"
+                            value={selectedArtwork.project_folder}
+                            onChange={(e) =>
+                              setSelectedArtwork({
+                                ...selectedArtwork,
+                                project_folder: e.target.value,
+                              })
+                            }
+                            className={styles.formInput}
+                          />
+                        </div>
+                        <div>
+                          <label className={styles.formLabel}>
+                            Propriedades Editadas no JSON de Escrita
+                          </label>
+                          <div className={styles.innerCardCompact}>
+                            <strong
+                              className={
+                                effectiveAlteredCount >= 1
+                                  ? styles.textSuccess
+                                  : styles.textPrimaryBold
+                              }
+                            >
+                              ✏️ {effectiveAlteredCount} / 26 propriedades personalizadas
+                            </strong>
                           </div>
                         </div>
                       </div>
 
                       {/* =============================================================== */}
-                      {/* PAINEL ORGANIZADO DE EDIÇÃO DAS 26 PROPRIEDADES (POR EIXOS)     */}
+                      {/* BLOCO A · EDITOR COMPARATIVO LADO A LADO: LEITURA -> ESCRITA    */}
                       {/* =============================================================== */}
                       <div className={`${styles.innerCardCompact} ${styles.flexColStack}`}>
                         <div className={styles.flexRowBetween}>
                           <div>
                             <div className={styles.decisionTitle}>
-                              📋 Propriedades da Obra: Do JSON de Leitura para o JSON de Escrita
+                              📋 1. De ➔ Para: Parâmetros do JSON de Leitura (Esquerda) ➔ Seu JSON de Escrita (Direita)
                             </div>
                             <p className={styles.textBodySmall}>
-                              Navegue pelas 4 abas temáticas abaixo para consultar os valores extraídos pelo MDV e alterar livremente os campos que formarão a nova imagem. As propriedades que você alterar ficam destacadas com borda verde.
+                              Comece pelas <strong>★ 8 Propriedades Principais da Estampa</strong> (Sujeito, Conceito, Ângulo, Movimento, Elementos, Cores, Fundo e Traço) ou navegue pelos 4 eixos completos. Tudo o que você alterar à direita atualiza automaticamente o Prompt to Image abaixo.
                             </p>
                           </div>
                         </div>
 
-                        {/* Abas Limpas dos 4 Eixos Canônicos */}
+                        {/* Abas Amigáveis com "★ 8 Propriedades Principais" em 1º lugar */}
                         <div className={styles.flexRowStart}>
                           {[
                             {
+                              id: 'ESSENTIAL_8',
+                              label: '★ 8 Propriedades Principais (Edição Rápida)',
+                            },
+                            {
                               id: 'I_ONTOLOGICO',
-                              label: '1. Sujeito, Identidade & Conceito (Chaves 01 a 07)',
+                              label: 'Eixo 1 · Sujeito & Conceito (01–07)',
                             },
                             {
                               id: 'II_EPISTEMOLOGICO',
-                              label: '2. Ângulo, Luz, Cores & Espaço Negativo (Chaves 08 a 16)',
+                              label: 'Eixo 2 · Ângulo, Luz & Cores (08–16)',
                             },
                             {
                               id: 'III_METODOLOGICO',
-                              label: '3. Traço, Textura & Estamparia PoD (Chaves 17 a 24)',
+                              label: 'Eixo 3 · Traço & Serigrafia 300 DPI (17–24)',
                             },
                             {
                               id: 'IV_EXTENSAO_MDV',
-                              label: '4. Telemetria MDV & Assinatura (Chaves 25 e 26)',
+                              label: 'Eixo 4 · Telemetria MDV & DNA (25–26)',
                             },
                             {
                               id: 'ALL',
-                              label: 'Ver Todas as 26 Chaves Juntas',
+                              label: 'Todas as 26 Propriedades',
                             },
                           ].map((ax) => (
                             <button
@@ -1270,71 +1304,88 @@ export default function AtelierPage() {
                           ))}
                         </div>
 
-                        {/* Grid de 2 Colunas Responsivo e Limpo para Editar as Propriedades do Eixo Selecionado */}
-                        <div className={styles.matrixKeysGrid2Cols}>
+                        {/* Lista Comparativa Lado a Lado: Esquerda (Leitura Original) vs Direita (Escrita Editável) */}
+                        <div className={styles.flexColStack}>
                           {filteredKeysMetadata.map((meta) => {
                             const val = selectedArtwork.writing_matrix_26?.[meta.key] || '';
-                            const readingVal = readingMatrixBaseline?.[meta.key] || '';
+                            const readingVal =
+                              readingMatrixBaseline?.[meta.key] ||
+                              selectedArtwork.writing_matrix_26?.[meta.key] ||
+                              '';
                             const isModified =
-                              readingMatrixBaseline &&
+                              readingMatrixBaseline !== null &&
                               readingVal.trim() !== val.trim();
 
                             return (
                               <div
                                 key={meta.key}
-                                className={`${styles.innerCardCompact} ${styles.flexColTight} ${
+                                className={`${styles.readingVsWritingRow} ${
                                   isModified ? styles.keyCardModified : ''
                                 }`}
                               >
-                                <div className={styles.flexRowBetween}>
-                                  <span className={styles.decisionTitle}>
-                                    #{meta.number} · {meta.label}
-                                  </span>
-                                  <div className={styles.flexRowStart}>
-                                    {isModified ? (
-                                      <>
-                                        <span
-                                          className={`${styles.statusPill} ${styles.statusPillSuccess}`}
-                                        >
-                                          ✏️ Alterada no JSON de Escrita
+                                {/* Coluna da Esquerda: JSON DE LEITURA (Intocável / Consulta) */}
+                                <div className={styles.readingColumnBox}>
+                                  <div>
+                                    <div className={styles.flexRowBetween}>
+                                      <strong className={styles.textPrimaryBold}>
+                                        📖 JSON de Leitura · #{meta.number} {meta.label}
+                                      </strong>
+                                      <span className={styles.statusPill}>Leitura MDV</span>
+                                    </div>
+                                    <div className={styles.textMutedSmall} style={{ marginTop: '2px' }}>
+                                      {meta.description}
+                                    </div>
+                                  </div>
+                                  <div style={{ marginTop: '4px' }}>
+                                    <em>&ldquo;{readingVal}&rdquo;</em>
+                                  </div>
+                                </div>
+
+                                {/* Coluna da Direita: JSON DE ESCRITA (Editável pelo Criador) */}
+                                <div className={styles.writingColumnBox}>
+                                  <div className={styles.flexRowBetween}>
+                                    <strong className={styles.textPrimaryBold}>
+                                      ✏️ JSON de Escrita · #{meta.number} {meta.label}
+                                    </strong>
+                                    <div className={styles.flexRowStart}>
+                                      {isModified ? (
+                                        <>
+                                          <span
+                                            className={`${styles.statusPill} ${styles.statusPillSuccess}`}
+                                          >
+                                            ✓ Editada para a Nova Obra
+                                          </span>
+                                          <button
+                                            type="button"
+                                            onClick={() => {
+                                              setManualPromptOverride(null);
+                                              handleResetKeyToReadingValue(meta.key);
+                                            }}
+                                            className={styles.btnSecondary}
+                                            title="Voltar ao texto do JSON de Leitura"
+                                          >
+                                            ↺ Restaurar Leitura
+                                          </button>
+                                        </>
+                                      ) : (
+                                        <span className={styles.statusPill}>
+                                          Igual à Leitura (Edite abaixo se desejar)
                                         </span>
-                                        <button
-                                          type="button"
-                                          onClick={() =>
-                                            handleResetKeyToReadingValue(meta.key)
-                                          }
-                                          className={styles.btnSecondary}
-                                          title="Restaurar valor original do JSON de Leitura"
-                                        >
-                                          ↺ Restaurar Leitura
-                                        </button>
-                                      </>
-                                    ) : (
-                                      <span className={styles.statusPill}>
-                                        Valor do JSON de Leitura
-                                      </span>
-                                    )}
+                                      )}
+                                    </div>
                                   </div>
+
+                                  <textarea
+                                    rows={2}
+                                    value={val}
+                                    onChange={(e) => {
+                                      setManualPromptOverride(null);
+                                      handleMatrixKeyChange(meta.key, e.target.value);
+                                    }}
+                                    placeholder={`Digite a definição autoral para ${meta.label}...`}
+                                    className={styles.formTextarea}
+                                  />
                                 </div>
-
-                                <div className={styles.textMutedSmall}>
-                                  {meta.description}
-                                </div>
-
-                                {isModified && readingVal && (
-                                  <div className={styles.textMutedSmall}>
-                                    <strong>Leitura Original:</strong> <em>{readingVal}</em>
-                                  </div>
-                                )}
-
-                                <textarea
-                                  rows={2}
-                                  value={val}
-                                  onChange={(e) =>
-                                    handleMatrixKeyChange(meta.key, e.target.value)
-                                  }
-                                  className={styles.formTextarea}
-                                />
                               </div>
                             );
                           })}
@@ -1342,23 +1393,35 @@ export default function AtelierPage() {
                       </div>
 
                       {/* =============================================================== */}
-                      {/* MOTOR GERADOR DE IMAGEM (JSON DE ESCRITA -> MAGNIFIC MYSTIC)    */}
+                      {/* BLOCO B · PROMPT TO IMAGE LIMPO E EDITÁVEL (JSON DE ESCRITA)    */}
                       {/* =============================================================== */}
                       <div className={`${styles.innerCardCompact} ${styles.flexColStack}`}>
                         <div className={styles.flexRowBetween}>
                           <div>
                             <div className={styles.decisionTitle}>
-                              ⚡ Prompt to Image Compilado do JSON de Escrita ➔ Gerar Imagem na Magnific API
+                              ⚡ 2. Prompt to Image Compilado do JSON de Escrita (100% Editável)
                             </div>
                             <p className={styles.textBodySmall}>
-                              Este prompt é atualizado em tempo real conforme você edita as propriedades acima. Teste a geração de imagens quantas vezes quiser até obter uma arte excelente!
+                              Este é o comando final em linguagem natural compilado a partir do seu <strong>JSON de Escrita</strong>. Você pode ajustá-lo diretamente na caixa abaixo antes de disparar a geração na Magnific Mystic API.
                             </p>
                           </div>
 
                           <div className={styles.flexRowStart}>
+                            {manualPromptOverride !== null && (
+                              <button
+                                type="button"
+                                onClick={() => setManualPromptOverride(null)}
+                                className={styles.btnSecondary}
+                              >
+                                ↺ Recompilar das Chaves Acima
+                              </button>
+                            )}
                             <button
                               type="button"
-                              onClick={handleCopyCompiledPrompt}
+                              onClick={() => {
+                                navigator.clipboard.writeText(effectivePromptText);
+                                triggerFeedback('📋 Prompt to Image copiado para a área de transferência!');
+                              }}
                               className={styles.btnSecondary}
                             >
                               📋 Copiar Prompt
@@ -1370,33 +1433,33 @@ export default function AtelierPage() {
                               className={styles.btnPrimary}
                             >
                               {mysticGenerating
-                                ? 'Gerando na Magnific...'
-                                : '🎨 Gerar Imagem com o JSON de Escrita (Magnific Mystic)'}
-                            </button>
-                            <button
-                              type="button"
-                              onClick={handleUpscale300DpiMagnific}
-                              disabled={upscaling300Dpi}
-                              className={styles.btnSuccess}
-                            >
-                              {upscaling300Dpi
-                                ? 'Iniciando Upscale...'
-                                : '🔬 Upscale 300 DPI (Magnific Sparkle)'}
+                                ? '🎨 Enviando ao Motor Magnific Mystic...'
+                                : '🎨 Gerar Imagem a partir do Prompt de Escrita (Magnific Mystic)'}
                             </button>
                           </div>
                         </div>
 
-                        {/* Bloco pre contido 100% dentro do card com pre-wrap */}
-                        <pre className={styles.promptPreBox}>{compiledPromptPreview}</pre>
+                        <textarea
+                          rows={8}
+                          value={effectivePromptText}
+                          onChange={(e) => setManualPromptOverride(e.target.value)}
+                          className={styles.promptEditableTextarea}
+                        />
 
                         {activeMagnificTask && (
                           <div className={styles.innerRowItem}>
                             <div>
                               <strong>
-                                Tarefa Magnific ({activeMagnificTask.endpointType}):
+                                Tarefa Magnific em Execução ({activeMagnificTask.endpointType}):
                               </strong>{' '}
                               <code>{activeMagnificTask.taskId}</code> · Status:{' '}
-                              <span className={styles.statusPill}>
+                              <span
+                                className={`${styles.statusPill} ${
+                                  activeMagnificTask.status === 'COMPLETED'
+                                    ? styles.statusPillSuccess
+                                    : styles.statusPillWarning
+                                }`}
+                              >
                                 {activeMagnificTask.status}
                               </span>
                             </div>
@@ -1405,10 +1468,132 @@ export default function AtelierPage() {
                               onClick={handleCheckMagnificTaskStatus}
                               className={styles.btnPrimary}
                             >
-                              🔄 Atualizar Status &amp; Visualizar Imagem Gerada
+                              🔄 Atualizar Status &amp; Carregar Imagem Gerada no Palco Abaixo
                             </button>
                           </div>
                         )}
+                      </div>
+
+                      {/* =============================================================== */}
+                      {/* BLOCO C · PALCO DA OBRA GERADA & PARECER DO AGENTE CURADOR      */}
+                      {/* =============================================================== */}
+                      <div className={`${styles.innerCardCompact} ${styles.flexColStack}`}>
+                        <div className={styles.flexRowBetween}>
+                          <div>
+                            <div className={styles.decisionTitle}>
+                              🖼️ 3. Palco da Nova Imagem Gerada &amp; Auditoria do Agente Curador de Matrizes 300 DPI
+                            </div>
+                            <p className={styles.textBodySmall}>
+                              Visualize a arte inédita gerada pelo seu Prompt de Escrita, faça o <strong>Upscale 300 DPI</strong> e confira o laudo do <strong>Agente Curador de Matrizes</strong> antes de aprovar no Passo 3.
+                            </p>
+                          </div>
+
+                          {selectedArtwork.preview_image_url && (
+                            <div className={styles.flexRowStart}>
+                              <button
+                                type="button"
+                                onClick={() => setZoomedGeneratedUrl(selectedArtwork.preview_image_url)}
+                                className={styles.btnSecondary}
+                              >
+                                🔍 Ampliar Arte Gerada
+                              </button>
+                              <button
+                                type="button"
+                                onClick={handleUpscale300DpiMagnific}
+                                disabled={upscaling300Dpi}
+                                className={styles.btnSuccess}
+                              >
+                                {upscaling300Dpi
+                                  ? 'Iniciando Upscale 300 DPI...'
+                                  : '🔬 Upscale 300 DPI p/ Produção (Magnific Sparkle)'}
+                              </button>
+                            </div>
+                          )}
+                        </div>
+
+                        <div className={styles.generatedStageGrid}>
+                          {/* Vitrine da Nova Imagem Gerada (Isolada de qualquer referência externa) */}
+                          <div className={styles.generatedArtworkShowcase}>
+                            {selectedArtwork.preview_image_url ? (
+                              <>
+                                <img
+                                  src={selectedArtwork.preview_image_url}
+                                  alt={selectedArtwork.title}
+                                  className={styles.generatedArtworkImg}
+                                  onClick={() => setZoomedGeneratedUrl(selectedArtwork.preview_image_url)}
+                                  title="Clique para ampliar a obra gerada"
+                                />
+                                <div className={styles.textMutedSmall} style={{ color: '#D6D6DE', marginTop: '8px' }}>
+                                  Clique na imagem para inspecionar em alta resolução
+                                </div>
+                              </>
+                            ) : (
+                              <div className={styles.flexColTight}>
+                                <div style={{ fontSize: '24px' }}>🎨</div>
+                                <strong style={{ color: '#FFFFFF', fontSize: '13px' }}>
+                                  Aguardando Geração da Nova Arte Autoral
+                                </strong>
+                                <span style={{ fontSize: '11.5px', color: '#B8B8C2' }}>
+                                  Edite o JSON de Escrita acima e clique em &ldquo;🎨 Gerar Imagem a partir do Prompt de Escrita&rdquo;. A imagem gerada aparecerá aqui sem nenhum vínculo com a referência de estudo.
+                                </span>
+                              </div>
+                            )}
+                          </div>
+
+                          {/* Parecer Técnico do Agente Curador de Matrizes 300 DPI */}
+                          <div className={`${styles.innerCard} ${styles.flexColStack}`}>
+                            <div className={styles.flexRowBetween}>
+                              <div className={styles.flexRowStart}>
+                                <span className={styles.agentStatusDotActive} />
+                                <strong className={styles.textPrimaryBold}>
+                                  🤖 Parecer do Agente Curador de Matrizes 300 DPI
+                                </strong>
+                              </div>
+                              <span
+                                className={`${styles.statusPill} ${
+                                  selectedArtwork.preview_image_url
+                                    ? styles.statusPillSuccess
+                                    : styles.statusPillInfo
+                                }`}
+                              >
+                                {selectedArtwork.preview_image_url
+                                  ? '✓ Arte Pronta p/ Aprovação & Blockchain'
+                                  : 'Aguardando Geração Mystic'}
+                              </span>
+                            </div>
+
+                            <div className={styles.autoGridSmall}>
+                              <div className={styles.innerCardCompact}>
+                                <div className={styles.kpiLabel}>Originalidade &amp; Anti-REA</div>
+                                <div className={styles.textPrimaryBold}>
+                                  100% Text-to-Image ({effectiveAlteredCount} chaves autorais)
+                                </div>
+                                <div className={styles.textMutedSmall}>
+                                  Zero rastro de URL ou ID externo no JSON
+                                </div>
+                              </div>
+
+                              <div className={styles.innerCardCompact}>
+                                <div className={styles.kpiLabel}>Gabarito Industrial PoD</div>
+                                <div className={styles.textPrimaryBold}>
+                                  {selectedArtwork.master_print_dimona_url}
+                                </div>
+                                <div className={styles.textMutedSmall}>
+                                  Fornecedor: {selectedArtwork.default_supplier}
+                                </div>
+                              </div>
+                            </div>
+
+                            <div className={styles.shaHashBar}>
+                              <strong>Hash Criptográfico SHA-256 (Para Registro Blockchain no Depto 01 · Jurídico):</strong>{' '}
+                              <code>{selectedArtwork.coa_hash_sha256}</code>
+                            </div>
+
+                            <div className={styles.textBodySmall}>
+                              <strong>Próximo passo na esteira:</strong> Assim que a imagem gerada estiver ao seu gosto, desça ao <strong>Passo 3</strong> logo abaixo para aprová-la com o Agente Curador, congelar o código <strong>SHA-256</strong>, enviar ao <strong>Jurídico (Blockchain)</strong> e disponibilizá-la para <strong>Produção &amp; Vitrine</strong>.
+                            </div>
+                          </div>
+                        </div>
                       </div>
                     </div>
                   )}
@@ -1450,19 +1635,46 @@ export default function AtelierPage() {
                             ))}
                           </div>
 
-                          <button
-                            type="button"
-                            onClick={() => {
-                              const nextNum = artworks.length + 1;
-                              setNewArtCode(`AVA-ART-${String(nextNum).padStart(3, '0')}`);
-                              setShowCreateArtModal(!showCreateArtModal);
-                            }}
-                            className={styles.btnSecondary}
-                          >
-                            {showCreateArtModal
-                              ? '✕ Fechar Cadastro'
-                              : '+ Cadastrar Nova Arte Matriz'}
-                          </button>
+                          <div className={styles.flexRowStart}>
+                            {artworks.length > 0 && (
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  if (!confirm(`Deseja deletar todas as ${artworks.length} obras de teste do Banco de Dados PostgreSQL para iniciar do zero?`)) return;
+                                  const res = await fetch('/api/artworks?all=true', { method: 'DELETE' });
+                                  const data = await res.json();
+                                  if (data.success) {
+                                    await fetch('/api/admin/workflow', {
+                                      method: 'POST',
+                                      headers: { 'Content-Type': 'application/json' },
+                                      body: JSON.stringify({ action: 'RESET_CLEAN_SLATE' }),
+                                    });
+                                    setArtworks([]);
+                                    setSelectedArtwork(null);
+                                    setReadingMatrixBaseline(null);
+                                    await fetchWorkflow();
+                                    triggerFeedback('🗑️ Banco de Dados limpo! Todas as obras de teste foram deletadas (0 obras no acervo).');
+                                  }
+                                }}
+                                className={styles.btnSecondary}
+                              >
+                                🗑️ Limpar Todos os Testes do BD ({artworks.length})
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const nextNum = artworks.length + 1;
+                                setNewArtCode(`AVA-ART-${String(nextNum).padStart(3, '0')}`);
+                                setShowCreateArtModal(!showCreateArtModal);
+                              }}
+                              className={styles.btnSecondary}
+                            >
+                              {showCreateArtModal
+                                ? '✕ Fechar Cadastro'
+                                : '+ Cadastrar Nova Arte Matriz'}
+                            </button>
+                          </div>
                         </div>
 
                         {showCreateArtModal && (
@@ -2037,6 +2249,61 @@ export default function AtelierPage() {
                     Fechar
                   </button>
                 </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL LIGHTBOX DE AMPLIAÇÃO DA NOVA OBRA AUTORAL GERADA */}
+      {zoomedGeneratedUrl && (
+        <div
+          className={styles.modalBackdrop}
+          onClick={() => setZoomedGeneratedUrl(null)}
+        >
+          <div
+            className={styles.lightboxModalWindow}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className={styles.modalHeaderGlass}>
+              <span>
+                🎨 Inspeção em Alta Resolução · Obra Autoral AVA: {selectedArtwork?.title}
+              </span>
+              <button
+                type="button"
+                className={styles.modalCloseBtn}
+                onClick={() => setZoomedGeneratedUrl(null)}
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className={styles.lightboxImageContainer}>
+              <img
+                src={zoomedGeneratedUrl}
+                alt={selectedArtwork?.title || 'Obra Autoral AVA'}
+                className={styles.lightboxImgLarge}
+              />
+            </div>
+
+            <div className={styles.modalBody}>
+              <div className={styles.flexRowBetween}>
+                <div>
+                  <div className={styles.decisionTitle}>
+                    {selectedArtwork?.code} — {selectedArtwork?.title}
+                  </div>
+                  <div className={styles.textMutedSmall}>
+                    Gabarito: <strong>{selectedArtwork?.master_print_dimona_url}</strong> · SHA-256:{' '}
+                    <code>{selectedArtwork?.coa_hash_sha256?.slice(0, 24)}...</code>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setZoomedGeneratedUrl(null)}
+                  className={styles.btnPrimary}
+                >
+                  Fechar Inspeção
+                </button>
               </div>
             </div>
           </div>

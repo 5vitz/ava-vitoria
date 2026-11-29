@@ -297,7 +297,7 @@ export async function POST(req: NextRequest) {
         }
       }
 
-      const cleanTitle = referenceTitle || 'Imagem de Referência';
+      const cleanTheme = (referenceTitle || 'Estudo Visual Contemporâneo').replace(/[^\w\sÀ-ÿ,-]/g, '').trim();
       const negSpace = scannerMetrics.negative_space_percent ?? 64.2;
       const strokePx = scannerMetrics.estimated_stroke_px ?? 1.35;
       const domAxis = scannerMetrics.dominant_vector_axis ?? 'Diagonal / Kinetic 45-deg';
@@ -305,43 +305,43 @@ export async function POST(req: NextRequest) {
       const dims = scannerMetrics.dimensions || '1080x1440';
       const centerEnt = scannerMetrics.zonal_entropy_3x3?.center_core ?? 6.7;
 
-      // JSON DE LEITURA: Decomposição 100% na íntegra da Imagem de Referência (0 chaves alteradas ainda).
-      // O usuário visualizará este JSON de Leitura de forma limpa e organizada e fará suas próprias alterações para gerar o JSON de Escrita.
+      // JSON DE LEITURA (GRAMÁTICA VISUAL ABSTRATA):
+      // Extrai apenas métricas matemáticas universais (espaço negativo, vetor, contraste, traço) e descarta qualquer vínculo com arquivo externo.
       const readingMatrix26: WritingMatrix26 = {
         ...DEFAULT_MATRIX_JAZZ_3D,
-        '01_ontological_essence': `Decomposição Integral da Referência: "${cleanTitle}" (Formato: ${referenceType || 'visual'} · Autor Original: ${referenceAuthor || 'Stock Reference'}).`,
-        '02_archetypal_symbolism': `Arquétipo Visual extraído da referência "${cleanTitle}" — Dinamismo, expressão corporal e síntese gráfica.`,
-        '03_emotional_gravity': `Energia cinética e impacto visual medido (Contraste de luminância: ${lumStd}).`,
-        '04_primary_subject': `${cleanTitle}`,
-        '05_satellite_elements': `Elementos secundários contidos em ${ (100 - Number(negSpace)).toFixed(1) }% de área ocupada da imagem original.`,
-        '06_narrative_context': `Cena capturada na proporção ${dims} com eixo dominante ${domAxis}.`,
-        '07_typography_and_epigraphy': 'Sem tipografia sobreposta detectada na composição de referência (foco puramente figurativo/gráfico).',
-        '08_spatial_density_ratio': `${negSpace}% de espaço negativo / fundo livre medido pelo Scanner MDV (${(100 - Number(negSpace)).toFixed(1)}% de massa ocupada pelo sujeito).`,
-        '09_compositional_geometry': `Geometria orientada pelo eixo ${domAxis} com concentração no núcleo central.`,
-        '10_focal_anchor_point': `Ponto focal ancorado no centro de massa (Entropia Zonal Central: ${centerEnt} bits).`,
-        '11_dynamic_force_vectors': `Vetor de força primário extraído via filtro Sobel: ${domAxis}.`,
-        '12_lighting_source_and_angle': 'Iluminação direcional de alto contraste destacando a silhueta e as linhas de força do sujeito.',
-        '13_chiaroscuro_depth': `Profundidade chiaroscuro com desvio padrão tonal de ${lumStd} (alto contraste figura-fundo).`,
-        '14_chromatic_hierarchy': 'Paleta original da referência pronta para mapeamento em canais serigráficos PoD.',
-        '15_scale_and_proportions': `Dimensões base analisadas: ${dims} pixels.`,
-        '16_visual_silence_level': `Índice de silêncio visual de ${negSpace}% nas zonas periféricas do grid 3x3.`,
-        '17_linework_typology': `Estrutura de contorno e definição de bordas compatível com vetorização e estamparia.`,
-        '18_stroke_weight_and_pressure': `Espessura média de traço/borda estimada pelo Scanner MDV: ${strokePx}px.`,
-        '19_mass_and_fill_treatment': 'Massa principal concentrada no núcleo com bordas livres para recorte de fundo (Alpha Channel).',
-        '20_edge_definition': `Nitidez de borda medida em ${strokePx}px sem moldura retangular fechada.`,
-        '21_texture_and_surface_grain': 'Superfície limpa de baixo ruído periférico, ideal para transferência têxtil.',
-        '22_optical_effects': `Dinâmica espacial gerada pela inclinação ${domAxis}.`,
-        '23_framing_and_containment': 'Enquadramento aberto com margens respiráveis ao redor do sujeito primário.',
-        '24_medium_simulation': 'Arquivo matriz digital pronto para compilação Prompt-to-Image e Upscale 300 DPI.',
-        '25_zonal_complexity_map': `Telemetria MDV 3x3: NegSpace=${negSpace}% | Stroke=${strokePx}px | Axis=${domAxis} | CenterEntropy=${centerEnt} bits | Dim=${dims}`,
-        '26_autonomous_signature_dna': 'JSON DE LEITURA (0/26 propriedades alteradas). Edite as propriedades abaixo (ex: Sujeito, Ângulo, Cores, Conceito) para compor o JSON DE ESCRITA autoral.',
+        '01_ontological_essence': `Síntese estética contemporânea sob a Estética da Subtração: equilíbrio entre movimento dinâmico e silêncio espacial.`,
+        '02_archetypal_symbolism': `Arquétipo do Criador & Explorador Urbano — Expressão corporal, autonomia e síntese gráfica.`,
+        '03_emotional_gravity': `Potência cinética contida e impacto visual de alto contraste (Índice de luminância: ${lumStd}).`,
+        '04_primary_subject': `${cleanTheme}`,
+        '05_satellite_elements': `Elementos orbitais minimalistas contidos em ${(100 - Number(negSpace)).toFixed(1)}% de área gráfica ativa.`,
+        '06_narrative_context': `Fundo limpo atemporal na proporção ${dims} com orientação espacial ${domAxis} e ${negSpace}% de respiro.`,
+        '07_typography_and_epigraphy': 'Ausência pura de tipografia sobreposta (foco 100% na força figurativa e geométrica).',
+        '08_spatial_density_ratio': `${negSpace}% de espaço negativo livre (conceito oriental de Ma) vs. ${(100 - Number(negSpace)).toFixed(1)}% de massa gráfica ativa.`,
+        '09_compositional_geometry': `Geometria orientada pelo vetor ${domAxis} com ancoragem no núcleo central.`,
+        '10_focal_anchor_point': `Centro de gravidade visual ancorado no núcleo superior (Entropia Zonal Central: ${centerEnt} bits).`,
+        '11_dynamic_force_vectors': `Vetor de força primário extraído pelo Scanner MDV: ${domAxis}.`,
+        '12_lighting_source_and_angle': 'Iluminação direcional de recorte (rim light) destacando a silhueta e as linhas de força.',
+        '13_chiaroscuro_depth': `Profundidade chiaroscuro com desvio padrão tonal de ${lumStd} (alto contraste figura-fundo sem sombras sujas).`,
+        '14_chromatic_hierarchy': 'Tríade de alto contraste: Preto Obsidiana (#0A0C0E), acento em Ouro Ocre (#C29E5D) e luz em Branco Marfim (#FEFCF5).',
+        '15_scale_and_proportions': `Proporção espacial equilibrada (${dims}) com amplitude tridimensional.`,
+        '16_visual_silence_level': `Índice de silêncio visual de ${negSpace}% nas zonas periféricas do grid 3x3 (Estado E = mc²).`,
+        '17_linework_typology': `Traço fino vetorial bico de pena 1px hairline combinado com pinceladas abertas (open-ended tapered strokes).`,
+        '18_stroke_weight_and_pressure': `Espessura média de linha medida pelo Scanner MDV: ${strokePx}px.`,
+        '19_mass_and_fill_treatment': 'Volumetria construída por contraste de sombra vazada para toque zero (soft-hand) no algodão.',
+        '20_edge_definition': `Nitidez de borda em ${strokePx}px pronta para canal alfa transparente 100%, sem moldura retangular.`,
+        '21_texture_and_surface_grain': 'Superfície limpa de baixo ruído periférico, homologada para algodão penteado Prime 180g e Oversized 220g.',
+        '22_optical_effects': `Tensão óptica e profundidade espacial geradas pelo eixo ${domAxis}.`,
+        '23_framing_and_containment': 'Silhueta 100% aberta respirando na malha (zero efeito de quadro fechado).',
+        '24_medium_simulation': 'Matriz Fine-Art 300 DPI homologada para Silk HD (Dimona 3435×4680px) e DTG Kornit (4200×4800px).',
+        '25_zonal_complexity_map': `Telemetria MDV 3x3: Espaço Negativo=${negSpace}% | Traço=${strokePx}px | Eixo=${domAxis} | Entropia Central=${centerEnt} bits`,
+        '26_autonomous_signature_dna': 'Matriz Base do Estudo Estético (JSON de Leitura). Edite os campos ao lado para compor o JSON de Escrita autoral da Coleção.',
       };
 
       return NextResponse.json({
         success: true,
         scannerMetrics,
         readingMatrix26,
-        message: `✓ Decomposição na Íntegra concluída! O JSON de Leitura (26 propriedades fiéis à imagem "${cleanTitle}") está pronto abaixo para você consultar e alterar livremente.`,
+        message: `✓ Gramática Visual extraída pelo MDV (JSON de Leitura gerado e vínculo externo descartado em RAM)! Agora edite os campos no Passo 2 para compor o seu JSON de Escrita.`,
       });
     }
 

@@ -1599,6 +1599,105 @@
   filter: brightness(0.95);
 }
 
+/* Estúdio Comparativo Amigável: JSON de Leitura (Esquerda) -> JSON de Escrita (Direita) */
+.readingVsWritingRow {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 12px;
+  padding: 12px 14px;
+  background: var(--admin-surface-card);
+  border: var(--admin-border-card);
+  border-radius: var(--admin-radius-card);
+  box-shadow: var(--admin-shadow-card);
+  transition: all 0.2s ease;
+}
+
+@media (min-width: 860px) {
+  .readingVsWritingRow {
+    grid-template-columns: 1fr 1.25fr;
+  }
+}
+
+.readingColumnBox {
+  background: var(--admin-surface-card-subtle);
+  border: 1px dashed rgba(0, 0, 0, 0.18);
+  border-radius: 3px;
+  padding: 10px 12px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--admin-text-secondary);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.writingColumnBox {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.promptEditableTextarea {
+  width: 100%;
+  background: #FFFFFF;
+  border: 1.5px solid rgba(0, 0, 0, 0.32);
+  border-radius: 3px;
+  padding: 12px 14px;
+  font-family: var(--font-body), -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--admin-text-primary);
+  resize: vertical;
+  box-sizing: border-box;
+  outline: none;
+}
+
+.promptEditableTextarea:focus {
+  border-color: #000000;
+  box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.08);
+}
+
+.generatedStageGrid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 16px;
+  align-items: stretch;
+}
+
+@media (min-width: 860px) {
+  .generatedStageGrid {
+    grid-template-columns: 340px 1fr;
+  }
+}
+
+.generatedArtworkShowcase {
+  background: #141417;
+  border: 1px solid rgba(0, 0, 0, 0.35);
+  border-radius: 3px;
+  min-height: 290px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 14px;
+  color: #EAEAEF;
+  text-align: center;
+  position: relative;
+  overflow: hidden;
+}
+
+.generatedArtworkImg {
+  max-width: 100%;
+  max-height: 320px;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  border-radius: 2px;
+  cursor: zoom-in;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+}
+
 .stockThumbWrapper {
   position: relative;
   width: 100%;

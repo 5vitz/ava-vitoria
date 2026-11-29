@@ -339,16 +339,17 @@ export interface ArtworkRecord {
 export function compilePromptFromMatrix26(matrix: WritingMatrix26, title?: string): string {
   if (!matrix) return "";
 
+  const clean = (s?: string) => (s || "").trim().replace(/\.+$/, "");
+
   const segments = [
-    `[MASTER ARTWORK BLUEPRINT${title ? `: ${title.toUpperCase()}` : ""}]`,
-    `• SUBJECT & ARCHETYPE: ${matrix["04_primary_subject"]} (${matrix["02_archetypal_symbolism"]}). ${matrix["01_ontological_essence"]}`,
-    `• PERSPECTIVE & GEOMETRY: ${matrix["09_compositional_geometry"]}. Focal Anchor: ${matrix["10_focal_anchor_point"]}. Proportions: ${matrix["15_scale_and_proportions"]}.`,
-    `• KINETIC FORCE VECTORS: ${matrix["11_dynamic_force_vectors"]}. Satellite Accents: ${matrix["05_satellite_elements"]}.`,
-    `• BACKGROUND & NEGATIVE SPACE: ${matrix["06_narrative_context"]}. Spatial Ratio: ${matrix["08_spatial_density_ratio"]}. Framing: ${matrix["23_framing_and_containment"]}.`,
-    `• CHROMATIC & LIGHTING: ${matrix["14_chromatic_hierarchy"]}. Lighting: ${matrix["12_lighting_source_and_angle"]}. Chiaroscuro: ${matrix["13_chiaroscuro_depth"]}.`,
-    `• LINEWORK & DTG PHYSIOLOGY: ${matrix["17_linework_typology"]}. Stroke Weight: ${matrix["18_stroke_weight_and_pressure"]}. Mass Treatment: ${matrix["19_mass_and_fill_treatment"]}. Edge Quality: ${matrix["20_edge_definition"]}.`,
-    `• ZONAL COMPLEXITY & SIGNATURE DNA: ${matrix["25_zonal_complexity_map"]}. Signature: ${matrix["26_autonomous_signature_dna"]}.`,
-    `• NEGATIVE GUARDS: zero rectangular border, zero cartoon/clipart, zero literal camera/lens equipment on floor, zero text overlay (${matrix["07_typography_and_epigraphy"]}).`
+    `OBRA AUTORAL AVA${title ? `: ${title}` : ""}`,
+    `1. Sujeito & Essência: ${clean(matrix["04_primary_subject"])}. ${clean(matrix["01_ontological_essence"])}. Arquétipo: ${clean(matrix["02_archetypal_symbolism"])}.`,
+    `2. Geometria, Ângulo & Proporção: ${clean(matrix["09_compositional_geometry"])}. Ponto Focal: ${clean(matrix["10_focal_anchor_point"])}. Escala: ${clean(matrix["15_scale_and_proportions"])}.`,
+    `3. Dinâmica & Elementos Orbitais: ${clean(matrix["11_dynamic_force_vectors"])}. Elementos: ${clean(matrix["05_satellite_elements"])}.`,
+    `4. Fundo & Espaço Negativo (Ma): ${clean(matrix["06_narrative_context"])}. Densidade Espacial: ${clean(matrix["08_spatial_density_ratio"])}. Enquadramento: ${clean(matrix["23_framing_and_containment"])}.`,
+    `5. Paleta Cromática & Luz: ${clean(matrix["14_chromatic_hierarchy"])}. Iluminação: ${clean(matrix["12_lighting_source_and_angle"])}. Contraste: ${clean(matrix["13_chiaroscuro_depth"])}.`,
+    `6. Fisiologia do Traço & Técnica 300 DPI: ${clean(matrix["17_linework_typology"])}. Espessura: ${clean(matrix["18_stroke_weight_and_pressure"])}. Massa: ${clean(matrix["19_mass_and_fill_treatment"])}. Bordas: ${clean(matrix["20_edge_definition"])}.`,
+    `7. Assinatura DNA & Diretriz Gráfica: ${clean(matrix["26_autonomous_signature_dna"])}. ${clean(matrix["07_typography_and_epigraphy"])} (Zero moldura retangular, silhueta aberta para estamparia 300 DPI).`
   ];
 
   return segments.join("\n");

@@ -114,39 +114,9 @@ const INITIAL_SEED_ARTWORKS = [
 
 export async function GET() {
   try {
-    let dbArtworks = await prisma.artwork.findMany({
+    const dbArtworks = await prisma.artwork.findMany({
       orderBy: { created_at: "asc" },
     });
-
-    // Se o banco estiver vazio ou sem o experimento inaugural AVA-TEST-001, garante a semeadura canônica
-    const hasTest001 = dbArtworks.some((a) => a.code === "AVA-TEST-001");
-    if (dbArtworks.length === 0 || !hasTest001) {
-      for (const seed of INITIAL_SEED_ARTWORKS) {
-        const exists = dbArtworks.find((a) => a.code === seed.code);
-        if (!exists) {
-          const sha256 = generateSha256Hash(seed.code, seed.title, seed.writing_matrix_26);
-          await prisma.artwork.create({
-            data: {
-              code: seed.code,
-              title: seed.title,
-              concept: seed.concept,
-              project_folder: seed.project_folder,
-              is_registered: seed.is_registered,
-              coa_hash_sha256: sha256,
-              mutated_keys_count: seed.mutated_keys_count,
-              writing_matrix_26: seed.writing_matrix_26 as any,
-              master_print_dimona_url: seed.master_print_dimona_url,
-              master_print_reserva_url: seed.master_print_reserva_url,
-              preview_image_url: seed.preview_image_url,
-              default_supplier: seed.default_supplier,
-            },
-          });
-        }
-      }
-      dbArtworks = await prisma.artwork.findMany({
-        orderBy: { created_at: "asc" },
-      });
-    }
 
     const normalized = dbArtworks.map((a) => {
       const matrix: WritingMatrix26 =
@@ -346,6 +316,17 @@ export async function DELETE(req: Request) {
   try {
     const { searchParams } = new URL(req.url);
     const id = searchParams.get("id");
+    const all = searchParams.get("all");
+
+    if (all === "true") {
+      const deleted = await prisma.artwork.deleteMany({});
+      return NextResponse.json({
+        success: true,
+        deletedCount: deleted.count,
+        message: "Todas as obras de teste foram removidas do banco de dados.",
+      });
+    }
+
     if (!id) {
       return NextResponse.json({ success: false, error: "ID não informado." }, { status: 400 });
     }
