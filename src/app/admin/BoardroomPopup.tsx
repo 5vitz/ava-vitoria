@@ -308,17 +308,18 @@ export default function BoardroomPopup({
           setScreenShareActive(false);
           screenStreamRef.current = null;
         };
-        // Maximiza automaticamente a Sala em Tela Cheia para caber a apresentação + câmeras + chat sem cortar
+        // Maximiza automaticamente a Sala em Tela Cheia (100vw x 100vh desde top:0) para caber a apresentação grande + câmeras + chat sem cortar
         setIsShaded(false);
         setIsSplit(false);
         setIsMax(true);
         if (winRef.current) {
-          winRef.current.style.top = '';
-          winRef.current.style.bottom = '';
-          winRef.current.style.left = '';
-          winRef.current.style.right = '';
-          winRef.current.style.width = '';
-          winRef.current.style.height = '';
+          winRef.current.style.top = '0px';
+          winRef.current.style.left = '0px';
+          winRef.current.style.right = '0px';
+          winRef.current.style.bottom = '0px';
+          winRef.current.style.width = '100vw';
+          winRef.current.style.height = '100vh';
+          winRef.current.style.maxHeight = '100vh';
         }
         setScreenShareActive(true);
       } catch (err) {
@@ -563,20 +564,35 @@ export default function BoardroomPopup({
     winRef.current.style.top = `${rect.top}px`;
   };
 
+  const applyWindowModeStyles = useCallback((mode: 'max' | 'split' | 'shaded' | 'free') => {
+    const win = winRef.current;
+    if (!win) return;
+    if (mode === 'max') {
+      win.style.top = '0px';
+      win.style.left = '0px';
+      win.style.right = '0px';
+      win.style.bottom = '0px';
+      win.style.width = '100vw';
+      win.style.height = '100vh';
+      win.style.maxHeight = '100vh';
+    } else {
+      win.style.top = '';
+      win.style.bottom = '';
+      win.style.left = '';
+      win.style.right = '';
+      win.style.width = '';
+      win.style.height = '';
+      win.style.maxHeight = '';
+    }
+  }, []);
+
   // Alternadores de ergonomia
   const toggleShade = () => {
     // Minimizar: fecha a janela cheia e ativa o ícone/dock discreto flutuante no canto inferior direito
     setIsMax(false);
     setIsSplit(false);
     setIsShaded(true);
-    if (winRef.current) {
-      winRef.current.style.top = '';
-      winRef.current.style.bottom = '';
-      winRef.current.style.left = '';
-      winRef.current.style.width = '';
-      winRef.current.style.height = '';
-      winRef.current.style.right = '';
-    }
+    applyWindowModeStyles('shaded');
   };
 
   const restoreFromLauncher = () => {
@@ -584,14 +600,7 @@ export default function BoardroomPopup({
     setIsShaded(false);
     setIsMax(false);
     setIsSplit(true);
-    if (winRef.current) {
-      winRef.current.style.top = '';
-      winRef.current.style.bottom = '';
-      winRef.current.style.left = '';
-      winRef.current.style.width = '';
-      winRef.current.style.height = '';
-      winRef.current.style.right = '';
-    }
+    applyWindowModeStyles('split');
   };
 
   const toggleSplit = () => {
@@ -599,14 +608,7 @@ export default function BoardroomPopup({
     setIsShaded(false);
     const next = !isSplit;
     setIsSplit(next);
-    if (winRef.current) {
-      winRef.current.style.top = '';
-      winRef.current.style.bottom = '';
-      winRef.current.style.left = '';
-      winRef.current.style.width = '';
-      winRef.current.style.height = '';
-      winRef.current.style.right = next ? '0' : '28px';
-    }
+    applyWindowModeStyles('split');
   };
 
   const toggleMax = () => {
@@ -616,16 +618,10 @@ export default function BoardroomPopup({
     if (next) {
       setIsSplit(false);
       setStageMode('hybrid');
+      applyWindowModeStyles('max');
     } else {
       setIsSplit(true);
-    }
-    if (winRef.current) {
-      winRef.current.style.top = '';
-      winRef.current.style.bottom = '';
-      winRef.current.style.left = '';
-      winRef.current.style.width = '';
-      winRef.current.style.height = '';
-      winRef.current.style.right = '';
+      applyWindowModeStyles('split');
     }
   };
 

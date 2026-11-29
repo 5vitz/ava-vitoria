@@ -308,13 +308,17 @@
   width: 100%;
 }
 
-/* Quando Tela Compartilhada está ativa: Tela grande à esquerda (68%) + 4 Câmeras compactas à direita (32%) na mesma altura! */
+/* Quando Tela Compartilhada está ativa: Tela grande à esquerda (72%) + 4 Câmeras compactas à direita (28%) na mesma altura! */
 .stageVisualRowPresenting {
   display: grid;
-  grid-template-columns: minmax(0, 2.2fr) minmax(240px, 1fr);
+  grid-template-columns: minmax(0, 2.5fr) minmax(240px, 1fr);
   gap: 8px;
   align-items: stretch;
-  height: 250px;
+  height: clamp(240px, 46vh, 460px);
+}
+
+.maxMode .stageVisualRowPresenting {
+  height: clamp(300px, 52vh, 540px);
 }
 
 .screenShareBox {
@@ -334,7 +338,9 @@
 
 .screenShareVideo {
   width: 100%;
-  height: 210px;
+  flex: 1;
+  min-height: 0;
+  height: 100%;
   object-fit: contain;
   background: #000000;
   border: 1px solid rgba(255, 255, 255, 0.2);
@@ -350,7 +356,7 @@
 
 .maxMode .videoGrid4 {
   grid-template-columns: repeat(4, 1fr);
-  min-height: 165px;
+  min-height: 210px;
 }
 
 /* Grade 2x2 lateral compacta para os 4 sócios durante o Compartilhamento de Tela */
@@ -359,7 +365,7 @@
   grid-template-columns: repeat(2, 1fr) !important;
   grid-auto-rows: 1fr;
   min-height: 0 !important;
-  height: 250px !important;
+  height: 100% !important;
   gap: 5px;
 }
 
