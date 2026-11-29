@@ -293,17 +293,35 @@ export default function BoardroomPopup({
           audio: true,
         });
         screenStreamRef.current = stream;
-        if (screenVideoRef.current) screenVideoRef.current.srcObject = stream;
         stream.getVideoTracks()[0].onended = () => {
           setScreenShareActive(false);
           screenStreamRef.current = null;
         };
+        // Maximiza automaticamente a Sala em Tela Cheia para caber a apresentação + câmeras + chat sem cortar
+        setIsShaded(false);
+        setIsSplit(false);
+        setIsMax(true);
+        if (winRef.current) {
+          winRef.current.style.top = '';
+          winRef.current.style.bottom = '';
+          winRef.current.style.left = '';
+          winRef.current.style.right = '';
+          winRef.current.style.width = '';
+          winRef.current.style.height = '';
+        }
         setScreenShareActive(true);
       } catch (err) {
         // Usuário cancelou ou navegador não suporta
       }
     }
   };
+
+  // Garante que o elemento <video> da Tela Compartilhada receba o stream assim que o React renderizar screenShareActive=true
+  useEffect(() => {
+    if (screenShareActive && screenVideoRef.current && screenStreamRef.current) {
+      screenVideoRef.current.srcObject = screenStreamRef.current;
+    }
+  }, [screenShareActive, stageMode, isMax]);
 
   // Limpa streams quando fechar o popup
   useEffect(() => {
@@ -488,12 +506,12 @@ export default function BoardroomPopup({
     return () => window.removeEventListener('resize', onResize);
   }, [isShaded, isSplit, fitToRightCard]);
 
-  // Arraste pelo cabeçalho
+  // Arraste pelo cabeçalho (Permite subir até o topo absoluto y=0 da tela)
   useEffect(() => {
     const handleMouseMove = (e: MouseEvent) => {
       if (!draggingRef.current || !winRef.current) return;
-      const x = Math.max(6, Math.min(window.innerWidth - 180, e.clientX - offsetRef.current.x));
-      const y = Math.max(10, Math.min(window.innerHeight - 48, e.clientY - offsetRef.current.y));
+      const x = Math.max(0, Math.min(window.innerWidth - 180, e.clientX - offsetRef.current.x));
+      const y = Math.max(0, Math.min(window.innerHeight - 48, e.clientY - offsetRef.current.y));
       winRef.current.style.left = `${x}px`;
       winRef.current.style.top = `${y}px`;
       winRef.current.style.right = 'auto';
@@ -587,6 +605,8 @@ export default function BoardroomPopup({
     if (next) {
       setIsSplit(false);
       setStageMode('hybrid');
+    } else {
+      setIsSplit(true);
     }
     if (winRef.current) {
       winRef.current.style.top = '';
@@ -594,7 +614,7 @@ export default function BoardroomPopup({
       winRef.current.style.left = '';
       winRef.current.style.width = '';
       winRef.current.style.height = '';
-      winRef.current.style.right = '28px';
+      winRef.current.style.right = '';
     }
   };
 
@@ -938,124 +958,132 @@ export default function BoardroomPopup({
         {/* 4. PALCO DE VÍDEO & COMPARTILHAMENTO DE TELA */}
         {stageMode === 'hybrid' && (
           <div className={styles.videoStage}>
-            {screenShareActive && (
-              <div className={styles.screenShareBox}>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', width: '100%' }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <span>
-                      🖥️ <strong>TELA COMPARTILHADA AO VIVO:</strong> Transmissão ativa da sua tela
-                    </span>
-                    <button
-                      type="button"
-                      className={adminStyles.executiveHeaderBtn}
-                      style={{ background: '#FFFFFF', color: '#000000' }}
-                      onClick={toggleRealScreenShare}
-                    >
-                      Encerrar Tela
-                    </button>
+            <div
+              className={`${styles.stageVisualRow} ${
+                screenShareActive ? styles.stageVisualRowPresenting : ''
+              }`}
+            >
+              {screenShareActive && (
+                <div className={styles.screenShareBox}>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', width: '100%', height: '100%' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <span>
+                        🖥️ <strong>TELA COMPARTILHADA AO VIVO:</strong> Transmissão ativa da sua tela
+                      </span>
+                      <button
+                        type="button"
+                        className={adminStyles.executiveHeaderBtn}
+                        style={{ background: '#FFFFFF', color: '#000000', padding: '2px 8px', fontSize: '10px' }}
+                        onClick={toggleRealScreenShare}
+                      >
+                        ✕ Encerrar Tela
+                      </button>
+                    </div>
+                    <video
+                      ref={screenVideoRef}
+                      autoPlay
+                      playsInline
+                      muted
+                      className={styles.screenShareVideo}
+                    />
                   </div>
-                  <video
-                    ref={screenVideoRef}
-                    autoPlay
-                    playsInline
-                    style={{
-                      width: '100%',
-                      maxHeight: isMax ? '320px' : '180px',
-                      background: '#000',
-                      border: '1px solid rgba(0, 0, 0, 0.35)',
-                      borderRadius: '2px',
-                    }}
+                </div>
+              )}
+
+              {jitsiLive ? (
+                <div style={{ width: '100%', height: isMax ? '260px' : '190px', border: '1px solid #000' }}>
+                  <iframe
+                    title="AVA Sem Limites Boardroom Video"
+                    src={`https://meet.jit.si/AVASemLimitesBoardroom_${selectedPautaId.slice(0, 8)}#config.prejoinPageEnabled=false`}
+                    style={{ width: '100%', height: '100%', border: 'none' }}
+                    allow="camera; microphone; display-capture; autoplay; clipboard-write"
                   />
                 </div>
-              </div>
-            )}
-
-            {jitsiLive ? (
-              <div style={{ width: '100%', height: isMax ? '360px' : '210px', border: '1px solid #000' }}>
-                <iframe
-                  title="AVA Sem Limites Boardroom Video"
-                  src={`https://meet.jit.si/AVASemLimitesBoardroom_${selectedPautaId.slice(0, 8)}#config.prejoinPageEnabled=false`}
-                  style={{ width: '100%', height: '100%', border: 'none' }}
-                  allow="camera; microphone; display-capture; autoplay; clipboard-write"
-                />
-              </div>
-            ) : (
-              <div className={styles.videoGrid4}>
-                {PARTNERS_INFO.map((p) => {
-                  const isSelf = p.username === normalizedUser;
-                  const isVoiceModulating = isSelf && micActive && micLevel > 8;
-                  return (
-                    <div
-                      key={p.username}
-                      className={`${styles.camCard} ${isSelf ? styles.camCardSpeaking : ''} ${
-                        isVoiceModulating ? styles.camCardVoiceActive : ''
-                      }`}
-                    >
-                      {isSelf && camActive ? (
-                        <video
-                          ref={localVideoRef}
-                          autoPlay
-                          playsInline
-                          muted
-                          style={{
-                            width: '100%',
-                            height: '100%',
-                            objectFit: 'cover',
-                            position: 'absolute',
-                            inset: 0,
-                            borderRadius: '2px',
-                          }}
-                        />
-                      ) : (
-                        <>
-                          <div className={styles.camInitials}>{p.initials}</div>
-                          <div className={styles.camName}>
-                            {p.name} {isSelf ? '(Você)' : ''}
-                          </div>
-                          <div className={styles.camDept}>{p.dept}</div>
-                        </>
-                      )}
-
-                      {/* Sensor Visual de Áudio (VU Meter em Tempo Real no Rodapé do Card) */}
-                      {isSelf && (
-                        <div className={styles.camAudioBadge}>
-                          <span className={styles.camAudioDot} style={{
-                            background: !micActive
-                              ? '#DC2626'
-                              : micLevel > 8
-                              ? '#10B981'
-                              : '#6EE7B7',
-                            boxShadow: isVoiceModulating ? '0 0 8px #10B981' : 'none',
-                          }} />
-                          <span>
-                            {!micActive
-                              ? 'MIC MUDO'
-                              : micLevel > 8
-                              ? `CAPTANDO VOZ (${micLevel}%)`
-                              : 'MIC PRONTO'}
-                          </span>
-                          {micActive && (
-                            <div className={styles.vuMeterTrack} title={`Nível de Áudio: ${micLevel}%`}>
-                              <div
-                                className={styles.vuMeterFill}
-                                style={{ width: `${Math.max(6, micLevel)}%` }}
-                              />
+              ) : (
+                <div
+                  className={`${styles.videoGrid4} ${
+                    screenShareActive ? styles.videoGrid4CompactStrip : ''
+                  }`}
+                >
+                  {PARTNERS_INFO.map((p) => {
+                    const isSelf = p.username === normalizedUser;
+                    const isVoiceModulating = isSelf && micActive && micLevel > 8;
+                    return (
+                      <div
+                        key={p.username}
+                        className={`${styles.camCard} ${isSelf ? styles.camCardSpeaking : ''} ${
+                          isVoiceModulating ? styles.camCardVoiceActive : ''
+                        }`}
+                      >
+                        {isSelf && camActive ? (
+                          <video
+                            ref={localVideoRef}
+                            autoPlay
+                            playsInline
+                            muted
+                            style={{
+                              width: '100%',
+                              height: '100%',
+                              objectFit: 'cover',
+                              position: 'absolute',
+                              inset: 0,
+                              borderRadius: '2px',
+                            }}
+                          />
+                        ) : (
+                          <>
+                            <div className={styles.camInitials}>{p.initials}</div>
+                            <div className={styles.camName}>
+                              {p.name} {isSelf ? '(Você)' : ''}
                             </div>
-                          )}
-                        </div>
-                      )}
+                            <div className={styles.camDept}>{p.dept}</div>
+                          </>
+                        )}
+
+                        {/* Sensor Visual de Áudio (VU Meter em Tempo Real no Rodapé do Card) */}
+                        {isSelf && (
+                          <div className={styles.camAudioBadge}>
+                            <span
+                              className={styles.camAudioDot}
+                              style={{
+                                background: !micActive
+                                  ? '#DC2626'
+                                  : micLevel > 8
+                                  ? '#10B981'
+                                  : '#6EE7B7',
+                                boxShadow: isVoiceModulating ? '0 0 8px #10B981' : 'none',
+                              }}
+                            />
+                            <span>
+                              {!micActive
+                                ? 'MIC MUDO'
+                                : micLevel > 8
+                                ? `VOZ (${micLevel}%)`
+                                : 'MIC OK'}
+                            </span>
+                            {micActive && (
+                              <div className={styles.vuMeterTrack} title={`Nível de Áudio: ${micLevel}%`}>
+                                <div
+                                  className={styles.vuMeterFill}
+                                  style={{ width: `${Math.max(6, micLevel)}%` }}
+                                />
+                              </div>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                  {level2Guests.map((g) => (
+                    <div key={g.id} className={styles.camCard}>
+                      <div className={styles.camInitials}>CT</div>
+                      <div className={styles.camName}>🔑 {g.guest_name}</div>
+                      <div className={styles.camDept}>Convidado Especial · Nível 2</div>
                     </div>
-                  );
-                })}
-                {level2Guests.map((g) => (
-                  <div key={g.id} className={styles.camCard}>
-                    <div className={styles.camInitials}>CT</div>
-                    <div className={styles.camName}>🔑 {g.guest_name}</div>
-                    <div className={styles.camDept}>Convidado Especial · Nível 2</div>
-                  </div>
-                ))}
-              </div>
-            )}
+                  ))}
+                </div>
+              )}
+            </div>
 
             <div className={styles.videoToolbar}>
               <button
@@ -1114,10 +1142,13 @@ export default function BoardroomPopup({
               </button>
               <button
                 type="button"
-                className={`${adminStyles.executiveHeaderBtn} ${styles.videoToolbarBtn}`}
+                className={`${adminStyles.executiveHeaderBtn} ${styles.videoToolbarBtn} ${
+                  isMax ? adminStyles.executiveHeaderBtnActive : ''
+                }`}
                 onClick={toggleMax}
+                title="Expandir Sala de Reuniões em Tela Cheia (100% do Monitor, cobrindo o topo)"
               >
-                ⛶ Maximizar
+                ⛶ {isMax ? 'Restaurar Meia Tela' : 'Tela Cheia (100%)'}
               </button>
               <button
                 type="button"
