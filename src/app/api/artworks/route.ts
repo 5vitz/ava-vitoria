@@ -186,7 +186,7 @@ export async function POST(req: Request) {
 
     const matrix: WritingMatrix26 =
       writing_matrix_26 && typeof writing_matrix_26 === "object"
-        ? { ...DEFAULT_MATRIX_JAZZ_3D, ...writing_matrix_26 }
+        ? (writing_matrix_26 as WritingMatrix26)
         : DEFAULT_MATRIX_JAZZ_3D;
 
     const sha256 = generateSha256Hash(code, title, matrix);

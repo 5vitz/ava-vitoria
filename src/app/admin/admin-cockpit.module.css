@@ -1575,6 +1575,12 @@
   box-shadow: 0 2px 8px rgba(4, 120, 87, 0.10) !important;
 }
 
+.keyCardDisabled {
+  opacity: 0.48;
+  background: var(--admin-surface-card-subtle) !important;
+  border: 1px dashed rgba(0, 0, 0, 0.22) !important;
+}
+
 .stockGalleryGrid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));

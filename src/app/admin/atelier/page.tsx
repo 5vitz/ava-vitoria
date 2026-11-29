@@ -74,6 +74,17 @@ export default function AtelierPage() {
     resultUrl?: string | null;
   } | null>(null);
 
+  // Controle Soberano Humano: Sujeito Humano (SIM / NÃO) & Chaves Individuais Ligadas/Desligadas
+  const [hasHumanSubject, setHasHumanSubject] = useState<boolean>(false);
+  const [disabledKeysSet, setDisabledKeysSet] = useState<Set<keyof WritingMatrix26>>(
+    new Set([
+      '02_archetypal_symbolism',
+      '03_emotional_gravity',
+      '07_typography_and_epigraphy',
+      '15_scale_and_proportions',
+    ])
+  );
+
   // Estado das Artes Matrizes & Matriz Canônica (26 Chaves)
   const [artworks, setArtworks] = useState<ArtworkRecord[]>([]);
   const [selectedArtwork, setSelectedArtwork] = useState<ArtworkRecord | null>(null);
@@ -84,6 +95,46 @@ export default function AtelierPage() {
   const [manualPromptOverride, setManualPromptOverride] = useState<string | null>(null);
   const [zoomedGeneratedUrl, setZoomedGeneratedUrl] = useState<string | null>(null);
   const [feedbackMsg, setFeedbackMsg] = useState<string | null>(null);
+
+  const HUMAN_FACTOR_KEYS: Array<keyof WritingMatrix26> = [
+    '02_archetypal_symbolism',
+    '03_emotional_gravity',
+    '07_typography_and_epigraphy',
+    '15_scale_and_proportions',
+  ];
+
+  const handleToggleHumanSubjectMode = (nextHasHuman: boolean) => {
+    setHasHumanSubject(nextHasHuman);
+    setManualPromptOverride(null);
+    if (!nextHasHuman) {
+      // Desliga automaticamente os fatores humanos/anatômicos
+      setDisabledKeysSet((prev) => {
+        const next = new Set(prev);
+        for (const hk of HUMAN_FACTOR_KEYS) next.add(hk);
+        return next;
+      });
+    } else {
+      // Religa os fatores humanos quando Sujeito Humano = SIM
+      setDisabledKeysSet((prev) => {
+        const next = new Set(prev);
+        for (const hk of HUMAN_FACTOR_KEYS) next.delete(hk);
+        return next;
+      });
+    }
+  };
+
+  const handleToggleSingleKeyEnabled = (key: keyof WritingMatrix26) => {
+    setManualPromptOverride(null);
+    setDisabledKeysSet((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) {
+        next.delete(key);
+      } else {
+        next.add(key);
+      }
+      return next;
+    });
+  };
 
   // Estado para criação de Nova Arte Matriz
   const [showCreateArtModal, setShowCreateArtModal] = useState(false);
@@ -174,7 +225,7 @@ export default function AtelierPage() {
     }
   };
 
-  // Extrai a Gramática Visual (JSON de Leitura) e descarta o vínculo com a imagem externa (Blindagem Anti-REA)
+  // Extrai a Gramática Visual (JSON de Leitura) guiada pela escolha humana (hasHumanSubject: SIM | NÃO)
   const handleDecomposeReferenceToReadingJson = async () => {
     const refUrl = customRefUrlInput.trim() || selectedRefImage?.previewUrl || '';
     const refTitle = customRefUrlInput.trim()
@@ -195,6 +246,7 @@ export default function AtelierPage() {
           referenceUrl: refUrl,
           referenceTitle: refTitle,
           referenceType: selectedRefImage?.type || 'vector',
+          hasHumanSubject,
         }),
       });
       const data = await res.json();
@@ -204,15 +256,19 @@ export default function AtelierPage() {
         setReadingRefTitle('Estudo de Gramática Visual MDV');
         setManualPromptOverride(null);
 
-        const nextCode = selectedArtwork?.code || `AVA-COL-${String(artworks.length + 1).padStart(3, '0')}`;
-        const activeCollectionFolder = wfState?.activeCharter?.name || selectedArtwork?.project_folder || 'Coleção Sem Limites';
+        if (Array.isArray(data.recommendedDisabledKeys)) {
+          setDisabledKeysSet(new Set(data.recommendedDisabledKeys));
+        }
 
-        // BLINDAGEM ANTI-REA: preview_image_url nasce VAZIA (''). Jamais persiste o URL da imagem da Freepik na obra da AVA!
+        const nextCode = `AVA-OPART-${String(artworks.length + 1).padStart(3, '0')}`;
+        const activeCollectionFolder = wfState?.activeCharter?.name || 'Coleção Nova Era — Peça Única';
+
+        // Cria sempre uma NOVA Matriz Autoral do zero (sem reaproveitar AVA-TEST-001 da Bailarina)
         setSelectedArtwork({
-          id: selectedArtwork?.id || `new-${Date.now()}`,
+          id: `new-${Date.now()}`,
           code: nextCode,
-          title: `Nova Obra Autoral ${nextCode}`,
-          concept: 'Composição Autoral AVA Sem Limites — Matriz Canônica 26 Chaves',
+          title: refTitle,
+          concept: wfState?.activeCharter?.themeTrend || 'Reload OP ART - anos 60 · Uso de Preto & Branco - Ilusão de Ótica',
           project_folder: activeCollectionFolder,
           is_registered: false,
           coa_hash_sha256: 'Calculado ao salvar o JSON de Escrita',
@@ -243,7 +299,8 @@ export default function AtelierPage() {
         ? manualPromptOverride.trim()
         : compilePromptFromMatrix26(
             selectedArtwork.writing_matrix_26,
-            selectedArtwork.title
+            selectedArtwork.title,
+            { disabledKeys: disabledKeysSet, hasHumanSubject }
           );
     setMysticGenerating(true);
     try {
@@ -724,7 +781,11 @@ export default function AtelierPage() {
   });
 
   const compiledPromptPreview = selectedArtwork
-    ? compilePromptFromMatrix26(selectedArtwork.writing_matrix_26, selectedArtwork.title)
+    ? compilePromptFromMatrix26(
+        selectedArtwork.writing_matrix_26,
+        selectedArtwork.title,
+        { disabledKeys: disabledKeysSet, hasHumanSubject }
+      )
     : '';
 
   const effectivePromptText =
@@ -1040,15 +1101,15 @@ export default function AtelierPage() {
                     </div>
                   </form>
 
-                  {/* Disparo Limpo da Decomposição Integral -> Gera o JSON de Leitura */}
+                  {/* Disparo Limpo da Decomposição Integral -> Gera o JSON de Leitura com Decisão Humana (Sujeito Humano: SIM / NÃO) */}
                   <div className={`${styles.innerCard} ${styles.flexColStack}`}>
                     <div className={styles.flexRowBetween}>
                       <div>
                         <div className={styles.decisionTitle}>
-                          🔬 Decomposição Integral (MDV Python Scanner ➔ JSON de Leitura 100% Fiel à Referência)
+                          🔬 Decomposição Integral (MDV Python Scanner ➔ JSON de Leitura)
                         </div>
                         <p className={styles.textBodySmall}>
-                          O sistema <strong>não altera nada sozinho</strong>: ele extrai na íntegra as 26 propriedades da imagem escolhida acima (<strong>JSON de Leitura</strong>) e abre o painel organizado no <strong>Passo 2</strong> para você editar livremente o que desejar (como o <em>Sujeito</em>, o <em>Ângulo</em> ou as <em>Cores</em>), compondo o seu <strong>JSON de Escrita</strong>.
+                          Antes de decompor, defina se a referência possui <strong>Sujeito Humano</strong>. Quando marcado <strong>NÃO</strong> (ex: Op-Art, Geometria ou Tipografia), os fatores humanos da análise ficam desabilitados e nem entram na geração do prompt.
                         </p>
                       </div>
                       {customRefUrlInput || selectedRefImage ? (
@@ -1077,6 +1138,41 @@ export default function AtelierPage() {
                       )}
                     </div>
 
+                    {/* SELETOR SOBERANO HUMANO: SUJEITO HUMANO [ SIM | NÃO ] */}
+                    <div className={`${styles.innerCardCompact} ${styles.flexRowBetween}`}>
+                      <div className={styles.flexRowStart}>
+                        <strong className={styles.textPrimaryBold}>
+                          👤 Sujeito Humano na Imagem:
+                        </strong>
+                        <button
+                          type="button"
+                          onClick={() => handleToggleHumanSubjectMode(true)}
+                          className={`${styles.executiveHeaderBtn} ${
+                            hasHumanSubject ? styles.executiveHeaderBtnActive : ''
+                          }`}
+                        >
+                          {hasHumanSubject ? '☑️ SIM (Com Figura Humana / Personagem)' : '☐ SIM (Com Figura Humana)'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleToggleHumanSubjectMode(false)}
+                          className={`${styles.executiveHeaderBtn} ${
+                            !hasHumanSubject ? styles.executiveHeaderBtnActive : ''
+                          }`}
+                        >
+                          {!hasHumanSubject
+                            ? '☑️ NÃO (Geométrico / Op-Art / Texto — Desabilita Fatores Humanos)'
+                            : '☐ NÃO (Geométrico / Op-Art / Texto)'}
+                        </button>
+                      </div>
+
+                      <span className={styles.textMutedSmall}>
+                        {hasHumanSubject
+                          ? '26/26 chaves ativas na análise'
+                          : `${26 - disabledKeysSet.size}/26 chaves ativas (${disabledKeysSet.size} fatores humanos desligados)`}
+                      </span>
+                    </div>
+
                     <div className={styles.flexRowBetween}>
                       <div className={styles.flexRowStart}>
                         <button
@@ -1089,7 +1185,7 @@ export default function AtelierPage() {
                         >
                           {decomposingRef
                             ? '🔬 Extraindo Pixels & Gerando JSON de Leitura...'
-                            : '⚡ Decompor Imagem na Íntegra (Gerar JSON de Leitura no Passo 2)'}
+                            : `⚡ Decompor Imagem na Íntegra (Sujeito Humano: ${hasHumanSubject ? 'SIM' : 'NÃO'})`}
                         </button>
                       </div>
 
@@ -1117,11 +1213,14 @@ export default function AtelierPage() {
                     🎨 PASSO 2: Editor Limpo de Propriedades (JSON de Leitura ➔ JSON de Escrita) &amp; Gerador de Imagens Magnific
                   </h2>
                   <p className={styles.textBodySmall}>
-                    Visualize as 26 propriedades organizadas por eixo, edite os valores que desejar (ex: <strong>#04 Sujeito Primário</strong>, <strong>#09 Geometria/Ângulo</strong>, <strong>#14 Cores</strong>) e coloque o <strong>JSON de Escrita</strong> para gerar imagens na Magnific API.
+                    Ligue ou desligue chaves desnecessárias com 1 clique, edite os valores que desejar e gere a nova imagem na Magnific API.
                   </p>
                 </div>
 
                 <div className={styles.accordionRightGroup}>
+                  <span className={styles.statusPill}>
+                    🎛️ {26 - disabledKeysSet.size} Chaves Ligadas · {disabledKeysSet.size} Desligadas
+                  </span>
                   <span
                     className={`${styles.statusPill} ${
                       effectiveAlteredCount >= 1
@@ -1129,7 +1228,7 @@ export default function AtelierPage() {
                         : styles.statusPillWarning
                     }`}
                   >
-                    ✏️ {effectiveAlteredCount} de 26 Propriedades Editadas
+                    ✏️ {effectiveAlteredCount} Editadas
                   </span>
                   <button
                     type="button"
@@ -1150,7 +1249,7 @@ export default function AtelierPage() {
                         🧭 Nenhuma Obra Carregada na Matriz Ativa (Banco de Dados Limpo · 0 Testes)
                       </div>
                       <p className={styles.textBodySmall}>
-                        Para começar um teste do zero: escolha uma imagem para estudo na janela da Magnific/Freepik no <strong>Passo 1</strong> acima e clique em <strong>⚡ Decompor Imagem na Íntegra</strong>. O sistema extrairá o <strong>JSON de Leitura</strong> (descartando o arquivo externo em RAM) e abrirá o editor lado a lado aqui!
+                        Para começar um teste do zero: escolha uma imagem para estudo na janela da Magnific/Freepik no <strong>Passo 1</strong> acima, marque <strong>Sujeito Humano: SIM ou NÃO</strong> e clique em <strong>⚡ Decompor Imagem na Íntegra</strong>.
                       </p>
                     </div>
                   )}
@@ -1164,7 +1263,7 @@ export default function AtelierPage() {
                             Estúdio Autoral AVA: {selectedArtwork.code} — {selectedArtwork.title}
                           </h3>
                           <p className={styles.textBodySmall}>
-                            🛡️ <strong>Isolamento Autoral Ativo (Anti-REA):</strong> Vínculo com arquivo externo descartado em RAM. À esquerda está o <strong>JSON de Leitura</strong> (gramática visual extraída pelo MDV) e à direita o seu <strong>JSON de Escrita</strong> ({effectiveAlteredCount} propriedades personalizadas).
+                            🛡️ <strong>Isolamento Autoral Ativo (Anti-REA):</strong> À esquerda está o <strong>JSON de Leitura</strong> e à direita o seu <strong>JSON de Escrita</strong>. Chaves desligadas ficam fora do Prompt to Image.
                           </p>
                         </div>
 
@@ -1185,6 +1284,48 @@ export default function AtelierPage() {
                             {savingArtwork
                               ? 'Salvando...'
                               : '💾 Salvar Rascunho do JSON de Escrita'}
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* Barra Rápida de Controle: Sujeito Humano (SIM / NÃO) dentro do Passo 2 */}
+                      <div className={`${styles.innerCardCompact} ${styles.flexRowBetween}`}>
+                        <div className={styles.flexRowStart}>
+                          <strong className={styles.textPrimaryBold}>
+                            👤 Sujeito Humano (Liga/Desliga Fatores Humanos no Prompt):
+                          </strong>
+                          <button
+                            type="button"
+                            onClick={() => handleToggleHumanSubjectMode(true)}
+                            className={`${styles.executiveHeaderBtn} ${
+                              hasHumanSubject ? styles.executiveHeaderBtnActive : ''
+                            }`}
+                          >
+                            {hasHumanSubject ? '☑️ SIM (Humano Ativo)' : '☐ SIM'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleToggleHumanSubjectMode(false)}
+                            className={`${styles.executiveHeaderBtn} ${
+                              !hasHumanSubject ? styles.executiveHeaderBtnActive : ''
+                            }`}
+                          >
+                            {!hasHumanSubject
+                              ? '☑️ NÃO (Geométrico / Op-Art / Texto — Fatores Humanos Desligados)'
+                              : '☐ NÃO (Geométrico / Op-Art / Texto)'}
+                          </button>
+                        </div>
+
+                        <div className={styles.flexRowStart}>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setManualPromptOverride(null);
+                              setDisabledKeysSet(new Set());
+                            }}
+                            className={styles.btnSecondary}
+                          >
+                            🟢 Ligar Todas as 26 Chaves
                           </button>
                         </div>
                       </div>
@@ -1236,17 +1377,11 @@ export default function AtelierPage() {
                         </div>
                         <div>
                           <label className={styles.formLabel}>
-                            Propriedades Editadas no JSON de Escrita
+                            Status das Chaves no Prompt
                           </label>
                           <div className={styles.innerCardCompact}>
-                            <strong
-                              className={
-                                effectiveAlteredCount >= 1
-                                  ? styles.textSuccess
-                                  : styles.textPrimaryBold
-                              }
-                            >
-                              ✏️ {effectiveAlteredCount} / 26 propriedades personalizadas
+                            <strong className={styles.textPrimaryBold}>
+                              🟢 {26 - disabledKeysSet.size} Ligadas · ⚪ {disabledKeysSet.size} Desligadas
                             </strong>
                           </div>
                         </div>
@@ -1262,7 +1397,7 @@ export default function AtelierPage() {
                               📋 1. De ➔ Para: Parâmetros do JSON de Leitura (Esquerda) ➔ Seu JSON de Escrita (Direita)
                             </div>
                             <p className={styles.textBodySmall}>
-                              Comece pelas <strong>★ 8 Propriedades Principais da Estampa</strong> (Sujeito, Conceito, Ângulo, Movimento, Elementos, Cores, Fundo e Traço) ou navegue pelos 4 eixos completos. Tudo o que você alterar à direita atualiza automaticamente o Prompt to Image abaixo.
+                              Cada chave possui seu botão individual <strong>[ 🟢 Chave Ligada | ⚪ Chave Desligada ]</strong>. Quando desligada, ela não participa do Prompt to Image abaixo.
                             </p>
                           </div>
                         </div>
@@ -1308,7 +1443,7 @@ export default function AtelierPage() {
                           ))}
                         </div>
 
-                        {/* Lista Comparativa Lado a Lado: Esquerda (Leitura Original) vs Direita (Escrita Editável) */}
+                        {/* Lista Comparativa Lado a Lado: Esquerda (Leitura Original) vs Direita (Escrita Editável + Botão Liga/Desliga) */}
                         <div className={styles.flexColStack}>
                           {filteredKeysMetadata.map((meta) => {
                             const val = selectedArtwork.writing_matrix_26?.[meta.key] || '';
@@ -1316,7 +1451,9 @@ export default function AtelierPage() {
                               readingMatrixBaseline?.[meta.key] ||
                               selectedArtwork.writing_matrix_26?.[meta.key] ||
                               '';
+                            const isDisabled = disabledKeysSet.has(meta.key);
                             const isModified =
+                              !isDisabled &&
                               readingMatrixBaseline !== null &&
                               readingVal.trim() !== val.trim();
 
@@ -1324,7 +1461,11 @@ export default function AtelierPage() {
                               <div
                                 key={meta.key}
                                 className={`${styles.readingVsWritingRow} ${
-                                  isModified ? styles.keyCardModified : ''
+                                  isDisabled
+                                    ? styles.keyCardDisabled
+                                    : isModified
+                                    ? styles.keyCardModified
+                                    : ''
                                 }`}
                               >
                                 {/* Coluna da Esquerda: JSON DE LEITURA (Intocável / Consulta) */}
@@ -1334,7 +1475,9 @@ export default function AtelierPage() {
                                       <strong className={styles.textPrimaryBold}>
                                         📖 JSON de Leitura · #{meta.number} {meta.label}
                                       </strong>
-                                      <span className={styles.statusPill}>Leitura MDV</span>
+                                      <span className={styles.statusPill}>
+                                        {isDisabled ? '⚪ Ignorada' : 'Leitura MDV'}
+                                      </span>
                                     </div>
                                     <div className={styles.textMutedSmall} style={{ marginTop: '2px' }}>
                                       {meta.description}
@@ -1345,19 +1488,32 @@ export default function AtelierPage() {
                                   </div>
                                 </div>
 
-                                {/* Coluna da Direita: JSON DE ESCRITA (Editável pelo Criador) */}
+                                {/* Coluna da Direita: JSON DE ESCRITA (Editável pelo Criador + Botão Liga/Desliga) */}
                                 <div className={styles.writingColumnBox}>
                                   <div className={styles.flexRowBetween}>
                                     <strong className={styles.textPrimaryBold}>
                                       ✏️ JSON de Escrita · #{meta.number} {meta.label}
                                     </strong>
                                     <div className={styles.flexRowStart}>
-                                      {isModified ? (
+                                      <button
+                                        type="button"
+                                        onClick={() => handleToggleSingleKeyEnabled(meta.key)}
+                                        className={`${styles.executiveHeaderBtn} ${
+                                          !isDisabled ? styles.executiveHeaderBtnActive : ''
+                                        }`}
+                                        title="Ligar ou desligar esta propriedade na geração do Prompt to Image"
+                                      >
+                                        {isDisabled
+                                          ? '⚪ Desligada (Clique p/ Ligar)'
+                                          : '🟢 Ligada no Prompt'}
+                                      </button>
+
+                                      {!isDisabled && isModified && (
                                         <>
                                           <span
                                             className={`${styles.statusPill} ${styles.statusPillSuccess}`}
                                           >
-                                            ✓ Editada para a Nova Obra
+                                            ✓ Editada
                                           </span>
                                           <button
                                             type="button"
@@ -1371,16 +1527,13 @@ export default function AtelierPage() {
                                             ↺ Restaurar Leitura
                                           </button>
                                         </>
-                                      ) : (
-                                        <span className={styles.statusPill}>
-                                          Igual à Leitura (Edite abaixo se desejar)
-                                        </span>
                                       )}
                                     </div>
                                   </div>
 
                                   <textarea
                                     rows={2}
+                                    disabled={isDisabled}
                                     value={val}
                                     onChange={(e) => {
                                       setManualPromptOverride(null);

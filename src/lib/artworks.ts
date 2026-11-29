@@ -333,26 +333,104 @@ export interface ArtworkRecord {
   updated_at?: string;
 }
 
+export interface CompilePromptOptions {
+  disabledKeys?: Set<keyof WritingMatrix26> | Array<keyof WritingMatrix26>;
+  hasHumanSubject?: boolean;
+}
+
 /**
- * Compila automaticamente o Prompt to Image estruturado a partir das 26 Chaves Canônicas
+ * Compila automaticamente o Prompt to Image estruturado a partir das 26 Chaves Canônicas,
+ * omitindo chaves desabilitadas pelo Diretor Criativo e aplicando o modo Sujeito Humano (SIM / NÃO).
  */
-export function compilePromptFromMatrix26(matrix: WritingMatrix26, title?: string): string {
+export function compilePromptFromMatrix26(
+  matrix: WritingMatrix26,
+  title?: string,
+  options?: CompilePromptOptions
+): string {
   if (!matrix) return "";
 
-  const clean = (s?: string) => (s || "").trim().replace(/\.+$/, "");
+  const disabledSet = new Set<keyof WritingMatrix26>(
+    options?.disabledKeys ? Array.from(options.disabledKeys) : []
+  );
+  const hasHuman = options?.hasHumanSubject ?? true;
 
-  const segments = [
-    `OBRA AUTORAL AVA${title ? `: ${title}` : ""}`,
-    `1. Sujeito & Essência: ${clean(matrix["04_primary_subject"])}. ${clean(matrix["01_ontological_essence"])}. Arquétipo: ${clean(matrix["02_archetypal_symbolism"])}.`,
-    `2. Geometria, Ângulo & Proporção: ${clean(matrix["09_compositional_geometry"])}. Ponto Focal: ${clean(matrix["10_focal_anchor_point"])}. Escala: ${clean(matrix["15_scale_and_proportions"])}.`,
-    `3. Dinâmica & Elementos Orbitais: ${clean(matrix["11_dynamic_force_vectors"])}. Elementos: ${clean(matrix["05_satellite_elements"])}.`,
-    `4. Fundo & Espaço Negativo (Ma): ${clean(matrix["06_narrative_context"])}. Densidade Espacial: ${clean(matrix["08_spatial_density_ratio"])}. Enquadramento: ${clean(matrix["23_framing_and_containment"])}.`,
-    `5. Paleta Cromática & Luz: ${clean(matrix["14_chromatic_hierarchy"])}. Iluminação: ${clean(matrix["12_lighting_source_and_angle"])}. Contraste: ${clean(matrix["13_chiaroscuro_depth"])}.`,
-    `6. Fisiologia do Traço & Técnica 300 DPI: ${clean(matrix["17_linework_typology"])}. Espessura: ${clean(matrix["18_stroke_weight_and_pressure"])}. Massa: ${clean(matrix["19_mass_and_fill_treatment"])}. Bordas: ${clean(matrix["20_edge_definition"])}.`,
-    `7. Assinatura DNA & Diretriz Gráfica: ${clean(matrix["26_autonomous_signature_dna"])}. ${clean(matrix["07_typography_and_epigraphy"])} (Zero moldura retangular, silhueta aberta para estamparia 300 DPI).`
+  const valIfActive = (key: keyof WritingMatrix26): string => {
+    if (disabledSet.has(key)) return "";
+    return (matrix[key] || "").trim().replace(/\.+$/, "");
+  };
+
+  const joinParts = (parts: Array<{ label?: string; text: string }>): string => {
+    const active = parts.filter((p) => p.text.length > 0);
+    if (active.length === 0) return "";
+    return active
+      .map((p) => (p.label ? `${p.label}: ${p.text}.` : `${p.text}.`))
+      .join(" ");
+  };
+
+  const lines: string[] = [
+    `OBRA AUTORAL AVA${title ? `: ${title}` : ""} (${hasHuman ? "MODO FIGURATIVO / SUJEITO HUMANO: SIM" : "MODO GEOMÉTRICO / OP-ART / TEXTO — SUJEITO HUMANO: NÃO"})`,
   ];
 
-  return segments.join("\n");
+  const seg1 = joinParts([
+    { label: "Sujeito", text: valIfActive("04_primary_subject") },
+    { label: "Conceito", text: valIfActive("01_ontological_essence") },
+    { label: "Arquétipo", text: valIfActive("02_archetypal_symbolism") },
+    { label: "Gravidade", text: valIfActive("03_emotional_gravity") },
+  ]);
+  if (seg1) lines.push(`• Sujeito & Conceito: ${seg1}`);
+
+  const seg2 = joinParts([
+    { label: "Geometria & Ângulo", text: valIfActive("09_compositional_geometry") },
+    { label: "Ponto Focal", text: valIfActive("10_focal_anchor_point") },
+    { label: "Proporções", text: valIfActive("15_scale_and_proportions") },
+  ]);
+  if (seg2) lines.push(`• Geometria & Proporção: ${seg2}`);
+
+  const seg3 = joinParts([
+    { label: "Vetores de Força", text: valIfActive("11_dynamic_force_vectors") },
+    { label: "Elementos Secundários", text: valIfActive("05_satellite_elements") },
+    { label: "Efeitos Ópticos", text: valIfActive("22_optical_effects") },
+  ]);
+  if (seg3) lines.push(`• Dinâmica & Efeitos Ópticos: ${seg3}`);
+
+  const seg4 = joinParts([
+    { label: "Fundo", text: valIfActive("06_narrative_context") },
+    { label: "Densidade Espacial", text: valIfActive("08_spatial_density_ratio") },
+    { label: "Silêncio Visual", text: valIfActive("16_visual_silence_level") },
+    { label: "Enquadramento", text: valIfActive("23_framing_and_containment") },
+  ]);
+  if (seg4) lines.push(`• Fundo & Espaço Negativo: ${seg4}`);
+
+  const seg5 = joinParts([
+    { label: "Paleta Cromática", text: valIfActive("14_chromatic_hierarchy") },
+    { label: "Iluminação", text: valIfActive("12_lighting_source_and_angle") },
+    { label: "Contraste", text: valIfActive("13_chiaroscuro_depth") },
+  ]);
+  if (seg5) lines.push(`• Cores & Luz: ${seg5}`);
+
+  const seg6 = joinParts([
+    { label: "Tipologia de Linha", text: valIfActive("17_linework_typology") },
+    { label: "Espessura", text: valIfActive("18_stroke_weight_and_pressure") },
+    { label: "Volumes", text: valIfActive("19_mass_and_fill_treatment") },
+    { label: "Bordas", text: valIfActive("20_edge_definition") },
+    { label: "Textura", text: valIfActive("21_texture_and_surface_grain") },
+    { label: "Gabarito", text: valIfActive("24_medium_simulation") },
+  ]);
+  if (seg6) lines.push(`• Fisiologia do Traço & 300 DPI: ${seg6}`);
+
+  const seg7 = joinParts([
+    { label: "Assinatura DNA", text: valIfActive("26_autonomous_signature_dna") },
+    { label: "Tipografia", text: valIfActive("07_typography_and_epigraphy") },
+  ]);
+  if (seg7) lines.push(`• Diretriz Gráfica: ${seg7}`);
+
+  if (!hasHuman) {
+    lines.push(
+      `• TRAVA NÃO-HUMANA ATIVA: Strictly abstract geometric / optical / graphic artwork. ZERO human figures, ZERO people, ZERO body parts, ZERO characters.`
+    );
+  }
+
+  return lines.join("\n");
 }
 
 export const DEFAULT_MATRIX_JAZZ_3D: WritingMatrix26 = {
