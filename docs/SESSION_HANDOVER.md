@@ -4,48 +4,57 @@ Este documento é a nossa âncora de persistência para as sessões de planejame
 
 ---
 
-## 1. O que realizamos nesta sessão (Estado Atual — 26–27/11/2026 · Noite/Madrugada)
+## 1. O que realizamos nesta sessão (Estado Atual — 28–29/11/2026 · Noite/Madrugada)
 
-*   **🖥️ PREENCHIMENTO INTEGRAL EM MONITORES FULL HD (`1920 × 1080`) & RESPONSIVIDADE MOBILE (`src/app/admin/admin-cockpit.module.css`, `design-system.module.css` & `media-library.module.css`) ✅:**
-    *   **Opção A Homologada:** Removida a trava antiga de `max-width: 1440px` que deixava `480px` de bordas vazias em telas `1920 × 1080`. Criados os tokens globais `--admin-max-width: 100%` e `--admin-side-padding: 24px`, garantindo que os containers preencham toda a tela mantendo uma moldura lateral simétrica de `24px` (exatamente igual ao espaçamento vertical `--admin-container-gap: 24px`).
-    *   **Suporte Mobile (`@media (max-width: 768px)`):** Caso o Gustavo (ou qualquer sócio) acesse o Painel pelo celular numa emergência de SAC, o padding lateral cai para `12px`, o gap para `14px` e os grids empilham de forma confortável.
+*   **🖥️ CALIBRAÇÃO ESTÉTICA DEFINITIVA DO PAINEL ADMIN — 100% LARGURA HORIZONTAL, FUNDO PRATA `#B8B8C2` COM HALFTONE PRETO, TIPOGRAFIA & BOTÕES SELECIONADOS EM VERMELHO TRANSLÚCIDO (`src/app/admin/admin-cockpit.module.css` & módulos irmãos) ✅:**
+    *   **Containers 100% Edge-to-Edge (`--admin-side-padding: 0px` & `--admin-radius-container: 0px`):** Todos os containers Nível 2 preenchem 100% da largura horizontal do monitor de ponta a ponta, mantendo o espaçamento vertical unificado `--admin-container-gap: 24px`.
+    *   **Fundo Root Nível 1 Prata Médio com Halftone Preto Experimental:** `--admin-bg-color: #B8B8C2` com `--admin-bg-halftone: radial-gradient(rgba(0, 0, 0, 0.42) 0.85px, transparent 0.85px)` em malha `3px × 3px`.
+    *   **Hierarquia Tipográfica (`text-transform: uppercase` Exclusivo para Títulos):** Removida a caixa alta forçada de todos os menus, botões, abas, badges, labels e cabeçalhos de tabela; textos de interface agora usam Title Case natural (`🤖 Agentes`, `💬 Sala de Reuniões`, `Conectados`, etc.), reservando `UPPERCASE` estritamente para os títulos principais.
+    *   **Botão Selecionado / Ativo em Vidro Vermelho Translúcido (Mesma Transparência do Antigo Preto):**
+        *   `--admin-btn-active-bg: rgba(220, 38, 38, 0.14);`
+        *   `--admin-btn-active-hover-bg: rgba(220, 38, 38, 0.22);`
+        *   `--admin-btn-active-text: #991B1B;`
+        *   `--admin-btn-active-border: 1px solid rgba(220, 38, 38, 0.55);`
+        *   `--admin-btn-active-blur: blur(12px);`
+        *   Aplicado automaticamente a todos os botões ativos do cabeçalho, barra de 8 departamentos, abas selecionadas e botões primários.
 
-*   **🌐 HOMOLOGAÇÃO & INTEGRAÇÃO EM TEMPO REAL DA MAGNIFIC / FREEPIK UNIFIED API (5-EM-1) NO ATELIER (`.env`, `/api/atelier/magnific`, `/admin/atelier` & `subscriptionsData.ts`) ✅:**
-    *   **Assinatura & Credenciais Ativas no `.env`:** Assinado pelo Genera (no Cartão Virtual, R$ 80,00/mês avulso com **20.000 créditos/mês**, a ser ressarcido após reunião de segunda-feira com o Tripoint) o plano **Magnific / Freepik Premium**. Gravadas no `.env`:
-        *   `MAGNIFIC_API_KEY="MSe933d5d1caaf4234972dbe1843241bcf"`
-        *   `MAGNIFIC_WEBHOOK_SECRET="2a38767f218ce56acfd0bd3f0afa8bed"`
-        *   `MAGNIFIC_API_URL="https://api.magnific.com"`
-    *   **Nova Rota de Backend [`src/app/api/atelier/magnific/route.ts`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/api/atelier/magnific/route.ts):**
-        1. **`GET /api/atelier/magnific?action=search`:** Conecta ao vivo no endpoint `GET https://api.magnific.com/v1/resources` (acervo de 250M+ vetores, fotos e PSDs da Freepik/Magnific) com suporte a paginação (`page`) e seletor de quantidade por página (`12`, `24`, `48` ou `100` imagens).
-        2. **`POST /api/atelier/magnific` (`DECOMPOSE_REFERENCE_TO_MATRIX26`):** Baixa a Imagem de Referência selecionada, executa o **Scanner Matemático Python (`scripts/mdv_scanner.py`)** e realiza a **Decomposição na Íntegra (100% fiel à referência, sem mutação automática)**, gerando o **`JSON de Leitura (26 Propriedades)`**.
-        3. **`POST /api/atelier/magnific` (`GENERATE_MYSTIC_IMAGE` & `UPSCALE_IMAGE_300DPI`):** Dispara a geração da nova arte no motor **Magnific Mystic (`POST /v1/ai/mystic`)** a partir do **Prompt to Image do `JSON de Escrita`** e o **Upscale 300 DPI (`POST /v1/ai/image-upscaler`)** e, ao concluir (`COMPLETED`), baixa e arquiva automaticamente a imagem gerada em `public/imagens/projetos/Testes/` (evitando a perda do link que expira em 30 minutos na Magnific).
+*   **📐 OS 5 PILARES FUNDADORES DA COLEÇÃO NO `DEPTO 07 · MARKETING DE PRODUTO` (`/admin/marketing` & `src/lib/workflowState.ts`) — CATÁLOGO & TABELA DE PREÇOS OFICIAL DIMONA API v2 (975 SKUs) ✅:**
+    *   **Evolução de 4 para 5 Pilares Fundadores:**
+        1. *Um Nome* (`Coleção Nova Era — Peça Única`)
+        2. *Um Tema - Uma Tendência* (`Reload OP ART - anos 60`)
+        3. *Uma Estética* (`Uso de Preto & Branco - Criação de Ilusão de Ótica`)
+        4. *Uma Mensagem Clara e Bem Definida* (`O Futuro contém o Passado!`)
+        5. **Novo 5º Pilar — Dimensionamento do Mix da Coleção (Catálogo Oficial Dimona API v2 · 35 Modelos / 975 SKUs · Default `0`):**
+    *   **6 Categorias em Sub-Accordions Retráteis (Inicialmente Recolhidas):**
+        *   Organizadas nos 6 grupos oficiais da Dimona (*1. Camisetas & Oversized*, *2. Linha Feminina Baby Long & Cropped*, *3. Regatas & Linha Sport UV*, *4. Moletons & Casacos Prime Unissex*, *5. Bonés Prime & Americano*, *6. Infantil, Pet & Acessórios Lifestyle*).
+        *   Todas as 35 caixinhas iniciam em `0 (zero)`, alinhadas horizontalmente na base do card (`.dimonaInputCard` + `.dimonaCardBottomGroup`).
+    *   **Preço Oficial Dimona API v2 & Ficha Técnica Abaixo de Cada Caixa de Quantidade (`.dimonaPriceFooter`):**
+        *   Extraídos 100% dos preços e especificações reais do [`Catalogo_Oficial_Dropsimples_Dimona.pdf`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/docs/INTEGRACOES/FORNECEDORES/DIMONA/Catalogo_Oficial_Dropsimples_Dimona.pdf) e da planilha de 975 SKUs: exibe **`💰 1 Estampa: R$ XX,XX`** e **`Frente+Costas: R$ YY,YY`** (+R$ 18,00 estampa adicional), composição/gramatura da malha, técnica (`Silk HD` ou `DTF`), quantidade de cores, grade de tamanhos (incluindo XGG e G1-G4) e total de SKUs.
+        *   Ao digitar uma quantidade `> 0`, calcula instantaneamente o custo do lote (`✓ Lote (N un.): R$ ...`) no card, no cabeçalho da categoria e no totalizador geral do Pilar 5.
+    *   **Salvamento Direto no Banco de Dados Sem Votação Obrigatória:**
+        *   Criado o botão primário **`💾 Salvar 5 Pilares no BD (Sem Submeter à Votação)`** (`SAVE_COLLECTION_CHARTER_DRAFT`), permitindo testar e enviar imediatamente os 5 Pilares para o Atelier (`🎨 Testar Tema no Atelier (Depto 08) ➔`) com aviso de governança não-bloqueante caso a votação 4/4 ainda não tenha sido realizada.
 
-*   **🎨 REESTRUTURAÇÃO COMPLETA DOS DEPTOS `07 (MARKETING DE PRODUTO)` & `08 (ATELIER CRIATIVO)` EM ACCORDIONS & FLUXO `JSON DE LEITURA` ➔ `JSON DE ESCRITA` (`/admin/marketing` & `/admin/atelier`) ✅:**
-    *   **Faixa da Equipe Agêntica nos Deptos `07` e `08`:** Inseridos no topo de `/admin/marketing` os 3 Agentes do Tripoint (*Content Creator*, *Trios 3x3 Balenciaga*, *Vault Coupon*) e no topo de `/admin/atelier` os 4 Agentes (*Curador de Matrizes 300 DPI & MDV 26*, *Lookbook 9:16*, *Content Creator*, *Whimsy Injector*), todos clicáveis com modal de dossiê técnico.
-    *   **`Depto 07 · Marketing de Produto` (`/admin/marketing`) em 3 Accordions:**
-        1. `🧭 1. FASE 0 (Ponto de Partida): Carta Conceitual da Coleção — Os 4 Pilares Fundadores` (aberto por padrão, com botão de avanço direto para o Atelier ao aprovar 4/4).
-        2. `★ 2. FASE 2 (Etapa 5): Publicação da Peça Única na Vitrine Canônica (Grid 3x3 Balenciaga)` (recolhido por padrão).
-        3. `📱 3. Visual Merchandising no Instagram (Trios 3x3 Balenciaga) & Motor "EU TENHO CUPOM!"` (recolhido por padrão).
-    *   **`Depto 08 · Atelier Criativo` (`/admin/atelier`) — Solução de Layout & UX Amigável Validada em Produção:**
-        *   **Clique na Imagem = Amplia (Lightbox) vs. Clique no Botão = Seleciona / Desmarca (Toggle):** Na janela da Magnific API, clicar na miniatura da imagem abre o **Modal Lightbox em alta resolução** (`🔍 Ampliar`) para análise cuidadosa; a seleção só ocorre ao clicar no botão **`[ 🎯 Selecionar Referência ]`**, e clicar novamente em **`[ ✓ Referência Selecionada (Clique p/ Desmarcar) ]`** desmarca a imagem na hora.
-        *   **Matriz Ativa em 100% da Largura & Acervo Recolhido Embaixo:** Eliminada a divisão de 2 colunas lado a lado que espremia o layout. A **Matriz Ativa** ocupa 100% da largura com contenção `pre-wrap / word-break` (zero vazamento lateral do `<pre>` ou do `SHA-256`), e o **Acervo de Matrizes Salvas** fica posicionado **embaixo da Matriz Ativa, recolhido por padrão**.
-        *   **Fluxo Limpo (`JSON de Leitura` ➔ `JSON de Escrita` ➔ `Gerar Imagem` ➔ `Aprovar e Enviar ao Flávio/Jurídico`):**
-            1. **Passo 1:** Escolhe a referência na Magnific e decompõe na íntegra gerando o **`JSON de Leitura`** (0 alterações automáticas).
-            2. **Passo 2:** Apresenta as 26 propriedades organizadas em 4 abas temáticas limpas (Grid 2 colunas). Conforme o criador altera valores (ex: `#04 Sujeito Primário`, `#09 Geometria`), o card ganha borda verde (`✏️ Alterada no JSON de Escrita`), preserva a leitura original com botão `↺ Restaurar Leitura`, atualiza o contador `✏️ X de 26 Propriedades Editadas` e compila o **Prompt to Image** para gerar a imagem na Magnific Mystic API.
-            3. **Passo 3:** O JSON **não é enviado automaticamente na leitura**. Somente após gerar uma imagem aprovada ("Gerou uma boa!"), o criador clica em **`[ ✅ Gostei da Arte! Salvar JSON de Escrita & Enviar ao Flávio (Depto 01 · Blockchain) ]`**, congelando o JSON de Escrita, calculando o Hash **SHA-256** e enviando-o para a bandeja do Jurídico (`/admin/juridico`).
+*   **🎨 ESTÚDIO AUTORAL DINÂMICO, ISOLAMENTO ANTI-REA, CHAVE `👤 SUJEITO HUMANO (SIM/NÃO)` & PROCESSAMENTO MATRICIAL EM LOTE NO `DEPTO 08 · ATELIER CRIATIVO` (`/admin/atelier`, `/api/atelier/magnific`, `/api/artworks` & `src/lib/artworks.ts`) ✅:**
+    *   **Expurgo Definitivo das Artes Estáticas de Teste (`AVA-TEST-001` Bailarina de Jazz, `ART-CUBISTA-01`, `ART-CORUJA-02`, `ART-ALTINHA-03`):** Removido o auto-seed legado em `/api/artworks` e adicionada limpeza automática no `GET /api/artworks` + endpoint `DELETE /api/artworks?all=true`.
+    *   **Conexão Dinâmica `Depto 07` ➔ `Depto 08` & Seleção/Decomposição Matricial em Lote (`Promise.all`):**
+        *   O cabeçalho e as novas matrizes do `/admin/atelier` puxam dinamicamente o Nome, Tema, Estética, Mensagem e os **Lotes do Mix Dimona** salvos no `Depto 07`.
+        *   O criador pode clicar num lote do mix (ex.: `4× Dimona Prime T-Shirt`), selecionar múltiplas imagens na busca da Freepik/Magnific (`🎯 Selecionar p/ Lote`) e clicar em **`⚡ Decompor Lote em Paralelo`** para criar e abrir todas as matrizes simultaneamente.
+    *   **Isolamento Anti-REA de Direitos Autorais & Correção da Imagem Gerada em Produção (`base64 dataUrl`):**
+        *   A URL, ID e autor da imagem de referência da Freepik são descartados em memória RAM após a leitura; `preview_image_url` nasce vazio (`''`) e só é preenchido pela arte inédita gerada pela AVA.
+        *   Corrigido o `404` de arquivos estáticos pós-build do Next.js em produção: `task_status` em [`src/app/api/atelier/magnific/route.ts`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/api/atelier/magnific/route.ts) agora salva o backup em `public/imagens/projetos/Testes/` e retorna `data:image/...;base64,...` (`savedLocalUrl`), garantindo exibição imediata no Palco da Obra Gerada, Lightbox, Jurídico e Vitrine.
+    *   **Controle Humano Soberano: `👤 Sujeito Humano na Imagem: [ SIM | NÃO ]` + Chaves Individuais `[ 🟢 Ligada | ⚪ Desligada ]`:**
+        *   Quando marcado **`NÃO (Op-Art / Geometria / Texto)`**, as chaves anatômicas humanas (`#10` a `#13`) são desligadas automaticamente do Prompt to Image e o motor injeta diretriz estrita `Strictly abstract geometric / optical / graphic artwork. ZERO human figures...`, evitando qualquer contaminação de silhuetas humanas em artes geométricas.
+        *   Cada uma das 26 chaves possui também seu botão individual **`🟢 Ligada no Prompt` / `⚪ Desligada`** no comparativo lado a lado (`📖 JSON de Leitura` à esquerda × `✏️ JSON de Escrita` à direita), além da caixa **`⚡ Prompt to Image Compilado (100% Editável)`** e da auditoria do **Agente Curador de Matrizes 300 DPI**.
+    *   **PDF Oficial Atualizado (`Star-Ink` ➔ `AVA Sem Limites`):** Regenerados [`public/PDF/MATRIZ_24_CHAVES_ESTRUTURAIS_JSON.pdf`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/public/PDF/MATRIZ_24_CHAVES_ESTRUTURAIS_JSON.pdf) e [`docs/atelier/MATRIZ_24_CHAVES_ESTRUTURAIS_JSON.pdf`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/docs/atelier/MATRIZ_24_CHAVES_ESTRUTURAIS_JSON.pdf) com 100% da identidade **AVA Sem Limites** e as 26 chaves documentadas para apresentação ao Tripoint.
 
-*   **📑 CONSOLIDAÇÃO DO DOCUMENTO ÚNICO DE REUNIÃO (`docs/REUNIAO/03_PLANO_CUSTOS_FIXOS_ASSINATURAS_E_MEI.md`) & INTELIGÊNCIA DE FORNECEDORES ✅:**
-    *   **Documento Único Atualizado (208+ linhas):** Unifica a **Pauta #1 (Plataforma Agêntica via OpenRouter `~R$ 145/mês` + Magnific/Freepik API 5-em-1 `R$ 80/mês` + Bling ERP `R$ 89/mês` + VPS `R$ 48/mês` + Malha de 20+ APIs dos 10 Pontos de Venda, totalizando `~R$ 439,91/mês` para toda a empresa)** e a **Pauta #2 (Minuta do Acordo Societário Pré-LTDA Igualitário 4/4 Registrado em Blockchain `.ots`)**, sob a premissa de equilíbrio societário (20 anos de expertise dos sócios × estrutura tecnológica construída pelo Genera sem cobrança retroativa de desenvolvimento).
-    *   **Inteligência de Fornecedores & Etiquetas Private Label:**
-        *   **Printful Descartada:** Confirmado que no Brasil a Printful apenas estampa sobre camisas fornecidas pela própria Dimona (atravessadora).
-        *   **Dimona B2B / Dropsimples (RJ):** Permite configurar a conta B2B para envio **sem etiqueta Dimona na gola (White Label)** imediato ou contratação do **Kit de Etiqueta Interna Personalizada (`AVA Sem Limites`)** nas linhas Prime, Quality, Estonada e Oversized.
-        *   **Fábrica King (SP):** Retorno oficial via WhatsApp confirmando que estão finalizando a implantação de uma **API própria 100% automatizada** (já que 90% do público deles é formado por lojistas), o que permitirá plugar a Fábrica King em SP diretamente no nosso `Depto 04 · Produção` como segundo parque fabril direto.
+*   **🎯 PRÓXIMA TAREFA IMEDIATA (PARA A PRÓXIMA SESSÃO):**
+    1. **Economia de Cota:** Na abertura da próxima conversa, ler **apenas o `docs/SESSION_HANDOVER.md`**.
+    2. **Ensaio Final E2E para a Reunião de Segunda-Feira com o Tripoint:**
+       * Testar o fluxo completo com os 5 Pilares + Preços Dimona no `Depto 07` (`/admin/marketing`) ➔ Decomposição e Geração Op-Art em lote no `Depto 08` (`/admin/atelier`) ➔ Registro Blockchain no `Depto 01` (`/admin/juridico`) ➔ Precificação no `Depto 02` (`/admin/financeiro`) ➔ Publicação da Vitrine no `Depto 07` (`/`).
 
-*   **🎯 PRÓXIMA TAREFA IMEDIATA (PARA CONTINUARMOS AMANHÃ):**
-    1. **Importante para economia de cota:** Na abertura da conversa de amanhã, ler **apenas o `docs/SESSION_HANDOVER.md`**.
-    2. **Testes Práticos no Novo `/admin/atelier` (Magnific API ao Vivo) & Continuação da Formatação em Accordions nos Demais Departamentos:**
-       * Realizar com o Genera um teste prático completo da esteira no `/admin/atelier` (Ampliar imagem no Lightbox ➔ Selecionar Referência ➔ Decompor `JSON de Leitura` ➔ Editar Propriedades criando o `JSON de Escrita` ➔ Gerar imagem via Magnific Mystic API ➔ Enviar ao Jurídico/Blockchain) visando a demonstração de segunda-feira para o Tripoint.
-       * Caso necessário, estender a organização de Accordions para os demais departamentos (`01 · Jurídico`, `02 · Financeiro`, `03 · Arquitetura`, `04 · Produção`, `05 · SAC`, `06 · Mkt de Vendas`).
+---
+
+## 1.0-AAAAA. Histórico da Sessão Anterior (26–27/11/2026 · Noite/Madrugada)
 
 ---
 

@@ -106,6 +106,7 @@ export default function BoardroomPopup({
   // Palco (chat vs vídeo híbrido)
   const [stageMode, setStageMode] = useState<'chat' | 'hybrid'>('chat');
   const [micActive, setMicActive] = useState<boolean>(true);
+  const [micLevel, setMicLevel] = useState<number>(0); // 0 a 100 (Sensor de Áudio / VU Meter em tempo real)
   const [camActive, setCamActive] = useState<boolean>(false);
   const [screenShareActive, setScreenShareActive] = useState<boolean>(false);
   const [jitsiLive, setJitsiLive] = useState<boolean>(false);
@@ -113,7 +114,113 @@ export default function BoardroomPopup({
   const localVideoRef = useRef<HTMLVideoElement | null>(null);
   const screenVideoRef = useRef<HTMLVideoElement | null>(null);
   const localStreamRef = useRef<MediaStream | null>(null);
+  const micOnlyStreamRef = useRef<MediaStream | null>(null);
   const screenStreamRef = useRef<MediaStream | null>(null);
+  const audioCtxRef = useRef<AudioContext | null>(null);
+  const rafAudioRef = useRef<number | null>(null);
+
+  const stopAudioMeter = useCallback(() => {
+    if (rafAudioRef.current) {
+      cancelAnimationFrame(rafAudioRef.current);
+      rafAudioRef.current = null;
+    }
+    if (audioCtxRef.current) {
+      audioCtxRef.current.close().catch(() => {});
+      audioCtxRef.current = null;
+    }
+    setMicLevel(0);
+  }, []);
+
+  const startAudioMeter = useCallback(
+    (stream: MediaStream) => {
+      stopAudioMeter();
+      const audioTracks = stream.getAudioTracks();
+      if (!audioTracks || audioTracks.length === 0) return;
+
+      try {
+        const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+        const ctx = new AudioCtx();
+        audioCtxRef.current = ctx;
+
+        const source = ctx.createMediaStreamSource(stream);
+        const analyser = ctx.createAnalyser();
+        analyser.fftSize = 256;
+        analyser.smoothingTimeConstant = 0.55;
+        source.connect(analyser);
+
+        const dataArray = new Uint8Array(analyser.frequencyBinCount);
+
+        const tick = () => {
+          const activeTrack = stream.getAudioTracks()[0];
+          if (!activeTrack || !activeTrack.enabled || activeTrack.readyState !== 'live') {
+            setMicLevel(0);
+          } else {
+            analyser.getByteFrequencyData(dataArray);
+            let sum = 0;
+            for (let i = 0; i < dataArray.length; i++) {
+              sum += dataArray[i];
+            }
+            const avg = sum / dataArray.length;
+            const normalized = Math.min(100, Math.round((avg / 68) * 100));
+            setMicLevel(normalized);
+          }
+          rafAudioRef.current = requestAnimationFrame(tick);
+        };
+
+        rafAudioRef.current = requestAnimationFrame(tick);
+      } catch {
+        // Fallback silencioso caso o navegador bloqueie AudioContext
+      }
+    },
+    [stopAudioMeter]
+  );
+
+  // Ativa o sensor do microfone automaticamente ao abrir a aba Vídeo (mesmo antes de ligar a câmera)
+  useEffect(() => {
+    let cancelled = false;
+
+    const ensureAudioProbe = async () => {
+      if (!isOpen || stageMode !== 'hybrid' || !micActive) {
+        stopAudioMeter();
+        return;
+      }
+
+      // Se a câmera já estiver ligada e tiver trilha de áudio, usa o stream dela
+      if (localStreamRef.current && localStreamRef.current.getAudioTracks().length > 0) {
+        localStreamRef.current.getAudioTracks().forEach((t) => {
+          t.enabled = true;
+        });
+        startAudioMeter(localStreamRef.current);
+        return;
+      }
+
+      // Caso contrário, abre um stream dedicado de microfone para o sensor funcionar independente da câmera
+      try {
+        if (!micOnlyStreamRef.current || micOnlyStreamRef.current.getAudioTracks().every((t) => t.readyState !== 'live')) {
+          const audioStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+          if (cancelled) {
+            audioStream.getTracks().forEach((t) => t.stop());
+            return;
+          }
+          micOnlyStreamRef.current = audioStream;
+        }
+        if (micOnlyStreamRef.current) {
+          micOnlyStreamRef.current.getAudioTracks().forEach((t) => {
+            t.enabled = true;
+          });
+          startAudioMeter(micOnlyStreamRef.current);
+        }
+      } catch {
+        setMicLevel(0);
+      }
+    };
+
+    ensureAudioProbe();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen, stageMode, micActive, startAudioMeter, stopAudioMeter]);
 
   // Controle real de Câmera e Microfone locais (WebRTC Nativo)
   const toggleRealCamera = async () => {
@@ -128,24 +235,46 @@ export default function BoardroomPopup({
       try {
         const stream = await navigator.mediaDevices.getUserMedia({
           video: true,
-          audio: micActive,
+          audio: true,
+        });
+        stream.getAudioTracks().forEach((t) => {
+          t.enabled = micActive;
         });
         localStreamRef.current = stream;
         if (localVideoRef.current) localVideoRef.current.srcObject = stream;
         setCamActive(true);
+        if (micActive) {
+          startAudioMeter(stream);
+        }
       } catch (err) {
         alert('Não foi possível acessar a câmera ou permissão negada.');
       }
     }
   };
 
+  // Garante que o elemento <video> receba o stream assim que o React renderizar camActive=true
+  useEffect(() => {
+    if (camActive && localVideoRef.current && localStreamRef.current) {
+      localVideoRef.current.srcObject = localStreamRef.current;
+    }
+  }, [camActive, stageMode]);
+
   const toggleRealMic = () => {
+    const nextMic = !micActive;
     if (localStreamRef.current) {
       localStreamRef.current.getAudioTracks().forEach((t) => {
-        t.enabled = !micActive;
+        t.enabled = nextMic;
       });
     }
-    setMicActive(!micActive);
+    if (micOnlyStreamRef.current) {
+      micOnlyStreamRef.current.getAudioTracks().forEach((t) => {
+        t.enabled = nextMic;
+      });
+    }
+    if (!nextMic) {
+      setMicLevel(0);
+    }
+    setMicActive(nextMic);
   };
 
   // Controle real de Compartilhamento de Tela (Screen Share Nativo do Navegador)
@@ -179,10 +308,12 @@ export default function BoardroomPopup({
   // Limpa streams quando fechar o popup
   useEffect(() => {
     return () => {
+      stopAudioMeter();
       localStreamRef.current?.getTracks().forEach((t) => t.stop());
+      micOnlyStreamRef.current?.getTracks().forEach((t) => t.stop());
       screenStreamRef.current?.getTracks().forEach((t) => t.stop());
     };
-  }, []);
+  }, [stopAudioMeter]);
 
   // Composer
   const [selectedRecipients, setSelectedRecipients] = useState<string[]>(['TODOS']);
@@ -852,10 +983,13 @@ export default function BoardroomPopup({
               <div className={styles.videoGrid4}>
                 {PARTNERS_INFO.map((p) => {
                   const isSelf = p.username === normalizedUser;
+                  const isVoiceModulating = isSelf && micActive && micLevel > 8;
                   return (
                     <div
                       key={p.username}
-                      className={`${styles.camCard} ${isSelf ? styles.camCardSpeaking : ''}`}
+                      className={`${styles.camCard} ${isSelf ? styles.camCardSpeaking : ''} ${
+                        isVoiceModulating ? styles.camCardVoiceActive : ''
+                      }`}
                     >
                       {isSelf && camActive ? (
                         <video
@@ -881,6 +1015,35 @@ export default function BoardroomPopup({
                           <div className={styles.camDept}>{p.dept}</div>
                         </>
                       )}
+
+                      {/* Sensor Visual de Áudio (VU Meter em Tempo Real no Rodapé do Card) */}
+                      {isSelf && (
+                        <div className={styles.camAudioBadge}>
+                          <span className={styles.camAudioDot} style={{
+                            background: !micActive
+                              ? '#DC2626'
+                              : micLevel > 8
+                              ? '#10B981'
+                              : '#6EE7B7',
+                            boxShadow: isVoiceModulating ? '0 0 8px #10B981' : 'none',
+                          }} />
+                          <span>
+                            {!micActive
+                              ? 'MIC MUDO'
+                              : micLevel > 8
+                              ? `CAPTANDO VOZ (${micLevel}%)`
+                              : 'MIC PRONTO'}
+                          </span>
+                          {micActive && (
+                            <div className={styles.vuMeterTrack} title={`Nível de Áudio: ${micLevel}%`}>
+                              <div
+                                className={styles.vuMeterFill}
+                                style={{ width: `${Math.max(6, micLevel)}%` }}
+                              />
+                            </div>
+                          )}
+                        </div>
+                      )}
                     </div>
                   );
                 })}
@@ -901,9 +1064,23 @@ export default function BoardroomPopup({
                   micActive ? adminStyles.executiveHeaderBtnActive : ''
                 }`}
                 onClick={toggleRealMic}
-                title="Ativar/Desativar Microfone Local"
+                title="Ativar/Desativar Microfone Local (Sensor de Áudio em Tempo Real)"
               >
-                🎙️ {micActive ? 'Mic ON' : 'Mic Mudo'}
+                <span>🎙️ {micActive ? 'Mic ON' : 'Mic Mudo'}</span>
+                {micActive && (
+                  <span className={styles.inlineVuBars} aria-hidden="true">
+                    {[18, 35, 55, 75].map((threshold, idx) => {
+                      const active = micLevel >= threshold;
+                      return (
+                        <span
+                          key={idx}
+                          className={`${styles.inlineVuBar} ${active ? styles.inlineVuBarActive : ''}`}
+                          style={{ height: `${5 + idx * 3}px` }}
+                        />
+                      );
+                    })}
+                  </span>
+                )}
               </button>
               <button
                 type="button"
