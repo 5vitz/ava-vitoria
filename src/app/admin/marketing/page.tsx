@@ -440,18 +440,21 @@ export default function MarketingPage() {
                   />
                 </div>
 
-                {/* 5º PILAR: DIMENSIONAMENTO DO MIX DA COLEÇÃO — 6 ACCORDIONS RETRÁTEIS (INICIALMENTE RECOLHIDOS) */}
+                {/* 5º PILAR: DIMENSIONAMENTO DO MIX DA COLEÇÃO — 6 ACCORDIONS RETRÁTEIS (INICIALMENTE RECOLHIDOS) + PREÇO OFICIAL DIMONA API v2 */}
                 <div className={`${styles.innerCardCompact} ${styles.flexColStack}`}>
                   <div className={styles.flexRowBetween}>
                     <div>
                       <div className={styles.decisionTitle}>
-                        📐 5. Dimensionamento do Mix da Coleção — Catálogo Oficial Dimona (Default: 0)
+                        📐 5. Dimensionamento do Mix da Coleção — Catálogo &amp; Tabela de Preços Oficial Dimona API v2 (975 SKUs · Default: 0)
                       </div>
                       <p className={styles.textBodySmall}>
-                        Clique em qualquer uma das <strong>6 Categorias da Dimona</strong> abaixo para expandir e preencher as quantidades desejadas. Tudo começa em <strong>0 (zero)</strong>.
+                        Clique em qualquer uma das <strong>6 Categorias da Dimona</strong> abaixo para expandir, comparar <strong>preços de custo PoD (1 Estampa vs. Frente+Costas), gramatura do tecido, cores e tamanhos</strong> e definir as quantidades da Vitrine.
                       </p>
                     </div>
                     <div className={styles.flexRowStart}>
+                      <span className={`${styles.statusPill} ${styles.statusPillSuccess}`}>
+                        🟢 API Dimona v2 · Preços Sincronizados
+                      </span>
                       <span
                         className={`${styles.statusPill} ${
                           totalMixPieces > 0 && totalMixPieces % 3 === 0
@@ -459,7 +462,12 @@ export default function MarketingPage() {
                             : styles.statusPillInfo
                         }`}
                       >
-                        📊 {activeSelectedItemsCount} Tipo(s) Ativo(s) · Total da Vitrine: {totalMixPieces} Peças ({Math.ceil(totalMixPieces / 3)} fileiras × 3 colunas)
+                        📊 {activeSelectedItemsCount} Modelo(s) · {totalMixPieces} Peças ({Math.ceil(totalMixPieces / 3)} fileiras × 3) · Custo Base PoD: R${' '}
+                        {DIMONA_CATALOG_ITEMS.reduce(
+                          (acc, it) =>
+                            acc + (Number(dimonaCounts[it.id]) || 0) * it.priceSinglePrint,
+                          0
+                        ).toFixed(2)}
                       </span>
                       {totalMixPieces > 0 && (
                         <button
@@ -484,6 +492,13 @@ export default function MarketingPage() {
                       const groupActiveTypes = groupItems.filter(
                         (it) => (Number(dimonaCounts[it.id]) || 0) > 0
                       ).length;
+                      const groupTotalCostSingle = groupItems.reduce(
+                        (acc, it) =>
+                          acc + (Number(dimonaCounts[it.id]) || 0) * it.priceSinglePrint,
+                        0
+                      );
+                      const minPrice = Math.min(...groupItems.map((i) => i.priceSinglePrint));
+                      const maxPrice = Math.max(...groupItems.map((i) => i.priceSinglePrint));
 
                       return (
                         <div key={groupName} className={styles.subAccordionBox}>
@@ -494,14 +509,16 @@ export default function MarketingPage() {
                             <div className={styles.flexRowStart}>
                               <strong>{groupName}</strong>
                               <span className={styles.textMutedSmall}>
-                                ({groupItems.length} modelos disponíveis)
+                                ({groupItems.length} modelos · R$ {minPrice.toFixed(2)} a R${' '}
+                                {maxPrice.toFixed(2)})
                               </span>
                             </div>
 
                             <div className={styles.flexRowStart}>
                               {groupTotalPieces > 0 ? (
                                 <span className={`${styles.statusPill} ${styles.statusPillSuccess}`}>
-                                  ✓ {groupActiveTypes} modelo(s) · {groupTotalPieces} peça(s)
+                                  ✓ {groupActiveTypes} modelo(s) · {groupTotalPieces} peça(s) · Custo R${' '}
+                                  {groupTotalCostSingle.toFixed(2)}
                                 </span>
                               ) : (
                                 <span className={styles.statusPill}>0 peças</span>
@@ -518,6 +535,11 @@ export default function MarketingPage() {
                                 {groupItems.map((item) => {
                                   const val = dimonaCounts[item.id] ?? 0;
                                   const isFilled = val > 0;
+                                  const subtotalSingle = val * item.priceSinglePrint;
+                                  const subtotalFrontBack = val * item.priceFrontBack;
+                                  const hasSecondPrintDiff =
+                                    Math.abs(item.priceFrontBack - item.priceSinglePrint) > 0.01;
+
                                   return (
                                     <div
                                       key={item.id}
@@ -525,18 +547,77 @@ export default function MarketingPage() {
                                         isFilled ? styles.keyCardModified : ''
                                       }`}
                                     >
-                                      <label className={styles.formLabel} style={{ margin: 0 }}>
-                                        {item.label}
-                                      </label>
-                                      <input
-                                        type="number"
-                                        min={0}
-                                        value={val}
-                                        onChange={(e) =>
-                                          handleDimonaCountChange(item.id, Number(e.target.value))
-                                        }
-                                        className={styles.formInput}
-                                      />
+                                      <div>
+                                        <label className={styles.formLabel} style={{ margin: 0 }}>
+                                          {item.label}
+                                        </label>
+                                        <div className={styles.textMutedSmall}>
+                                          {item.fabricSpec}
+                                        </div>
+                                      </div>
+
+                                      <div className={styles.dimonaCardBottomGroup}>
+                                        <input
+                                          type="number"
+                                          min={0}
+                                          value={val}
+                                          onChange={(e) =>
+                                            handleDimonaCountChange(item.id, Number(e.target.value))
+                                          }
+                                          className={styles.formInput}
+                                        />
+
+                                        {/* BLOCO DE PREÇO & ESPECIFICAÇÕES ABAIXO DA CAIXA DE QUANTIDADE */}
+                                        <div className={styles.dimonaPriceFooter}>
+                                          <div className={styles.dimonaPriceHighlightRow}>
+                                            <span>
+                                              💰 1 Estampa:{' '}
+                                              <strong>
+                                                R$ {item.priceSinglePrint.toFixed(2).replace('.', ',')}
+                                              </strong>
+                                            </span>
+                                            {hasSecondPrintDiff ? (
+                                              <span>
+                                                Frente+Costas:{' '}
+                                                <strong>
+                                                  R$ {item.priceFrontBack.toFixed(2).replace('.', ',')}
+                                                </strong>
+                                              </span>
+                                            ) : (
+                                              <span>Estampa Única</span>
+                                            )}
+                                          </div>
+
+                                          <div className={styles.dimonaMetaBadgeRow}>
+                                            <span>
+                                              🎨 {item.colorsCount} cor(es) · 📏 {item.sizesRange}
+                                            </span>
+                                            <span>{item.skuCount} SKUs</span>
+                                          </div>
+
+                                          {isFilled && (
+                                            <div
+                                              className={styles.dimonaPriceHighlightRow}
+                                              style={{
+                                                borderTop: '1px solid rgba(0,0,0,0.12)',
+                                                paddingTop: '3px',
+                                                marginTop: '2px',
+                                              }}
+                                            >
+                                              <span className={styles.textSuccess}>
+                                                ✓ Lote ({val} un.): R${' '}
+                                                {subtotalSingle.toFixed(2).replace('.', ',')}
+                                              </span>
+                                              {hasSecondPrintDiff && (
+                                                <span className={styles.textMutedSmall}>
+                                                  (F+C: R${' '}
+                                                  {subtotalFrontBack.toFixed(2).replace('.', ',')})
+                                                </span>
+                                              )}
+                                            </div>
+                                          )}
+                                        </div>
+                                      </div>
                                     </div>
                                   );
                                 })}

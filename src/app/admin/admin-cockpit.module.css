@@ -1583,7 +1583,7 @@
 
 .dimonaCatalogGrid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(245px, 1fr));
   gap: 10px;
   align-items: stretch;
 }
@@ -1599,6 +1599,46 @@
   gap: 8px;
   box-sizing: border-box;
   transition: all 0.2s ease;
+}
+
+.dimonaCardBottomGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: auto;
+}
+
+.dimonaPriceFooter {
+  background: var(--admin-surface-card-subtle);
+  border: 1px dashed rgba(0, 0, 0, 0.22);
+  border-radius: 3px;
+  padding: 6px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 11px;
+  line-height: 1.35;
+  color: var(--admin-text-secondary);
+}
+
+.dimonaPriceHighlightRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px;
+  font-weight: 700;
+  color: var(--admin-text-primary);
+}
+
+.dimonaMetaBadgeRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px;
+  font-size: 10.5px;
+  color: var(--admin-text-muted);
 }
 
 .stockGalleryGrid {
