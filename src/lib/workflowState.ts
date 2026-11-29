@@ -22,22 +22,80 @@ export interface DecisionQueueItem {
   resolvedAt?: string;
 }
 
+export interface DimonaCatalogProductType {
+  id: string;
+  group: string;
+  label: string;
+  style: string;
+  prefix: string;
+}
+
+// Catálogo Oficial Completo da Dimona (Extraído de Dropsimples _ Catálogo de SKU's .xlsx — 975 SKUs)
+export const DIMONA_CATALOG_ITEMS: DimonaCatalogProductType[] = [
+  // 1. Camisetas Masculinas / Unissex (T-Shirt & Oversized)
+  { id: "dimona_oversized", group: "1. Camisetas & Oversized (Unissex/Masc)", label: "Dimona Oversized (Heavy 220g)", style: "Oversized", prefix: "OVER" },
+  { id: "dimona_prime_tshirt", group: "1. Camisetas & Oversized (Unissex/Masc)", label: "Dimona Prime (180g Pele de Pêssego) — T-Shirt", style: "T-Shirt", prefix: "PRIME" },
+  { id: "dimona_pima_tshirt", group: "1. Camisetas & Oversized (Unissex/Masc)", label: "Dimona Pima (Algodão Peruano) — T-Shirt", style: "T-Shirt", prefix: "PIMA" },
+  { id: "estonada_prime_tshirt", group: "1. Camisetas & Oversized (Unissex/Masc)", label: "Estonada Prime Vintage — T-Shirt", style: "T-Shirt", prefix: "ESTON" },
+  { id: "dimona_quality_tshirt", group: "1. Camisetas & Oversized (Unissex/Masc)", label: "Dimona Quality 30.1 — T-Shirt", style: "T-Shirt", prefix: "QUAL" },
+  { id: "dimona_classic_tshirt", group: "1. Camisetas & Oversized (Unissex/Masc)", label: "Dimona Classic 30.1 — T-Shirt", style: "T-Shirt", prefix: "CLAS" },
+  { id: "quality_manga_longa", group: "1. Camisetas & Oversized (Unissex/Masc)", label: "Quality Manga Longa", style: "Manga Longa", prefix: "MLONGA" },
+
+  // 2. Feminino (Baby Long & Cropped)
+  { id: "dimona_prime_babylong", group: "2. Linha Feminina (Baby Long & Cropped)", label: "Dimona Prime — Baby Long Feminina", style: "Baby Long", prefix: "FEM-PRI" },
+  { id: "dimona_pima_babylong", group: "2. Linha Feminina (Baby Long & Cropped)", label: "Dimona Pima — Baby Long Feminina", style: "Baby Long", prefix: "FEM-PIM" },
+  { id: "estonada_prime_babylong", group: "2. Linha Feminina (Baby Long & Cropped)", label: "Estonada Prime — Baby Long Feminina", style: "Baby Long", prefix: "FEM-EST" },
+  { id: "dimona_quality_babylong", group: "2. Linha Feminina (Baby Long & Cropped)", label: "Dimona Quality — Baby Long Feminina", style: "Baby Long", prefix: "FEM-QUA" },
+  { id: "dimona_classic_babylong", group: "2. Linha Feminina (Baby Long & Cropped)", label: "Dimona Classic — Baby Long Feminina", style: "Baby Long", prefix: "FEM-CLA" },
+  { id: "cropped_quality", group: "2. Linha Feminina (Baby Long & Cropped)", label: "Cropped Quality Feminino", style: "Cropped", prefix: "CROP" },
+
+  // 3. Regatas & Linha Sport UV
+  { id: "dimona_quality_regata", group: "3. Regatas & Linha Sport UV", label: "Dimona Quality — Regata Algodão", style: "Regata", prefix: "REG-ALG" },
+  { id: "sport_uv_tshirt", group: "3. Regatas & Linha Sport UV", label: "Dimona Sport UV — T-Shirt Dry", style: "T-Shirt", prefix: "UV-TSH" },
+  { id: "sport_uv_regata_masc", group: "3. Regatas & Linha Sport UV", label: "Dimona Sport UV — Regata Masculina", style: "Regata Masc", prefix: "UV-REGM" },
+  { id: "sport_uv_regata_fem", group: "3. Regatas & Linha Sport UV", label: "Dimona Sport UV — Regata Feminina", style: "Reg Fem", prefix: "UV-REGF" },
+  { id: "sport_uv_babylong", group: "3. Regatas & Linha Sport UV", label: "Dimona Sport UV — Baby Look Long Leg", style: "Baby Lk", prefix: "UV-FEM" },
+  { id: "sport_uv_manga_longa", group: "3. Regatas & Linha Sport UV", label: "Dimona Sport UV — Manga Longa", style: "Manga Longa", prefix: "UV-ML" },
+
+  // 4. Moletons & Casacos Prime
+  { id: "moletom_canguru_prime", group: "4. Moletons & Casacos Prime Unissex", label: "Moletom Canguru Prime (Capuz e Bolso)", style: "Moletom", prefix: "MOL-CANG" },
+  { id: "moletom_blusao_prime", group: "4. Moletons & Casacos Prime Unissex", label: "Moletom Blusão Prime (Gola Careca)", style: "Moletom", prefix: "MOL-BLUS" },
+  { id: "casaco_moletom_zipper", group: "4. Moletons & Casacos Prime Unissex", label: "Casaco Moletom Prime (Zíper, Capuz e Bolso)", style: "Moletom", prefix: "MOL-ZIP" },
+
+  // 5. Bonés
+  { id: "bone_prime_confort_inteiro", group: "5. Bonés (Prime & Americano)", label: "Boné Prime Comfort Inteiro (Fivela Metal)", style: "Boné", prefix: "BONE-PRI" },
+  { id: "bone_prime_tela", group: "5. Bonés (Prime & Americano)", label: "Boné Prime com Tela (Trucker)", style: "Boné", prefix: "BONE-TEL" },
+  { id: "bone_quality_inteiro", group: "5. Bonés (Prime & Americano)", label: "Boné Quality Americano Inteiro", style: "Boné", prefix: "BONE-QIN" },
+  { id: "bone_quality_tela", group: "5. Bonés (Prime & Americano)", label: "Boné Quality Americano Tela", style: "Boné", prefix: "BONE-QTE" },
+
+  // 6. Infantil, Pet & Acessórios Lifestyle
+  { id: "quality_infantil", group: "6. Infantil, Pet & Acessórios Lifestyle", label: "Camiseta Quality Infantil", style: "T-Shirt", prefix: "INF-QUA" },
+  { id: "classic_infantil", group: "6. Infantil, Pet & Acessórios Lifestyle", label: "Camiseta Classic Infantil", style: "T-Shirt", prefix: "INF-CLA" },
+  { id: "body_bebe", group: "6. Infantil, Pet & Acessórios Lifestyle", label: "Body Bebê", style: "Body Bebê", prefix: "BEBE" },
+  { id: "pet_tshirt", group: "6. Infantil, Pet & Acessórios Lifestyle", label: "Camiseta Pet", style: "Pet", prefix: "PET" },
+  { id: "ecobag", group: "6. Infantil, Pet & Acessórios Lifestyle", label: "Ecobag Algodão", style: "Ecobag", prefix: "ECOBAG" },
+  { id: "avental_brim", group: "6. Infantil, Pet & Acessórios Lifestyle", label: "Avental de Brim", style: "Avental", prefix: "AVENT" },
+  { id: "copo_termico", group: "6. Infantil, Pet & Acessórios Lifestyle", label: "Copo Térmico Inox", style: "Copo", prefix: "COPO" },
+  { id: "caneca_ceramica", group: "6. Infantil, Pet & Acessórios Lifestyle", label: "Caneca Branca / Mágica", style: "Caneca", prefix: "CANECA" },
+  { id: "poster_fineart_canvas", group: "6. Infantil, Pet & Acessórios Lifestyle", label: "Pôster Fine Art / Canvas (A5 a A0)", style: "Poster", prefix: "POSTER" },
+];
+
+export function createZeroDimonaCounts(): Record<string, number> {
+  const map: Record<string, number> = {};
+  for (const item of DIMONA_CATALOG_ITEMS) {
+    map[item.id] = 0;
+  }
+  return map;
+}
+
 export interface CollectionMixPlan {
-  camisetasMasculinas: number;
-  camisetasFemininas: number;
-  camisetasRegataUnisex: number;
-  bones: number;
-  bermudas: number;
+  dimonaCounts: Record<string, number>;
   totalPieces: number;
 }
 
 export const DEFAULT_COLLECTION_MIX_PLAN: CollectionMixPlan = {
-  camisetasMasculinas: 4,
-  camisetasFemininas: 4,
-  camisetasRegataUnisex: 8,
-  bones: 4,
-  bermudas: 4,
-  totalPieces: 24,
+  dimonaCounts: createZeroDimonaCounts(),
+  totalPieces: 0,
 };
 
 export interface CollectionCharter {
@@ -48,7 +106,7 @@ export interface CollectionCharter {
   themeTrend: string;       // 2. Um Tema - Uma Tendência
   aesthetic: string;        // 3. Uma Estética
   brandMessage: string;     // 4. Uma Mensagem Clara e Bem Definida (Valores A·V·A)
-  productMix?: CollectionMixPlan; // 5. Dimensionamento do Mix da Coleção (Tipos & Quantidades)
+  productMix?: CollectionMixPlan; // 5. Dimensionamento do Mix da Coleção (Catálogo Dimona · Default 0)
   proposedBy: string;       // Tripoint
   status: "RASCUNHO_SALVO" | "EM_VOTACAO_URNA" | "HOMOLOGADA_4_4";
   decisionId?: string;

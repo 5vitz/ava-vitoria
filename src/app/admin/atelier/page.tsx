@@ -11,6 +11,7 @@ import {
   DEFAULT_MATRIX_JAZZ_3D,
   compilePromptFromMatrix26,
 } from '@/lib/artworks';
+import { DIMONA_CATALOG_ITEMS } from '@/lib/workflowState';
 import { AGENTS_DOSSIER, AgentDossier } from '../agentDossierData';
 import AgentDossierModal from '../AgentDossierModal';
 
@@ -984,7 +985,7 @@ export default function AtelierPage() {
           </div>
           <div className={styles.flexRowStart}>
             <Link href="/admin/marketing" className={styles.btnSecondary}>
-              🧭 Ver Fase 0 (4 Pilares no Depto 07)
+              🧭 Ver Fase 0 (5 Pilares no Depto 07)
             </Link>
             <a
               href="/PDF/MATRIZ_24_CHAVES_ESTRUTURAIS_JSON.pdf"
@@ -1110,72 +1111,61 @@ export default function AtelierPage() {
 
               {openStep1Magnific && (
                 <div className={styles.accordionBody}>
-                  {/* FAIXA DE CONEXÃO DIRETA COM O DEPTO 07: OS 4 PILARES + LOTES DO MIX DA COLEÇÃO */}
+                  {/* FAIXA DE CONEXÃO DIRETA COM O DEPTO 07: OS 5 PILARES + LOTES DO CATÁLOGO DIMONA */}
                   <div className={`${styles.innerCard} ${styles.flexColStack}`}>
                     <div className={styles.flexRowBetween}>
                       <div>
                         <div className={styles.decisionTitle}>
-                          📐 Planejamento Matricial Importado do Depto 07: {wfState?.activeCharter?.name || 'Coleção Nova Era — Peça Única'} ({wfState?.activeCharter?.season || 'Verão'}/{wfState?.activeCharter?.year || 2027})
+                          📐 Os 5 Pilares Importados do Depto 07: {wfState?.activeCharter?.name || 'Coleção Nova Era — Peça Única'} ({wfState?.activeCharter?.season || 'Verão'}/{wfState?.activeCharter?.year || 2027})
                         </div>
                         <p className={styles.textBodySmall}>
                           <strong>Tema:</strong> {wfState?.activeCharter?.themeTrend || 'Reload OP ART - anos 60'} · <strong>Estética:</strong> {wfState?.activeCharter?.aesthetic || 'Uso de Preto & Branco - Criação de Ilusão de Ótica'} · <strong>Mensagem:</strong> &ldquo;{wfState?.activeCharter?.brandMessage || 'O Futuro contém o Passado!'}&rdquo;
                         </p>
                       </div>
                       <span className={`${styles.statusPill} ${styles.statusPillSuccess}`}>
-                        📊 Mix Total da Vitrine: {wfState?.activeCharter?.productMix?.totalPieces ?? 24} Peças
+                        📊 5º Pilar (Mix Total da Vitrine): {wfState?.activeCharter?.productMix?.totalPieces ?? 0} Peças Dimensionadas
                       </span>
                     </div>
 
                     <div className={styles.flexRowBetween}>
                       <div className={styles.flexRowStart}>
-                        <span className={styles.kpiLabel}>🎯 Escolha o Lote de Produtos p/ Selecionar Referências:</span>
-                        {[
-                          {
-                            id: 'camisetasMasculinas',
-                            label: '👕 Camisetas Masculinas',
-                            prefix: 'MASC',
-                            targetCount: wfState?.activeCharter?.productMix?.camisetasMasculinas ?? 4,
-                          },
-                          {
-                            id: 'camisetasFemininas',
-                            label: '👚 Camisetas Femininas',
-                            prefix: 'FEM',
-                            targetCount: wfState?.activeCharter?.productMix?.camisetasFemininas ?? 4,
-                          },
-                          {
-                            id: 'camisetasRegataUnisex',
-                            label: '🎽 Regatas Unisex',
-                            prefix: 'REG',
-                            targetCount: wfState?.activeCharter?.productMix?.camisetasRegataUnisex ?? 8,
-                          },
-                          {
-                            id: 'bones',
-                            label: '🧢 Bonés',
-                            prefix: 'BONE',
-                            targetCount: wfState?.activeCharter?.productMix?.bones ?? 4,
-                          },
-                          {
-                            id: 'bermudas',
-                            label: '🩳 Bermudas',
-                            prefix: 'BERM',
-                            targetCount: wfState?.activeCharter?.productMix?.bermudas ?? 4,
-                          },
-                        ].map((cat) => (
-                          <button
-                            key={cat.id}
-                            type="button"
-                            onClick={() => setActiveBatchCategory(cat)}
-                            className={`${styles.executiveHeaderBtn} ${
-                              activeBatchCategory.id === cat.id ? styles.executiveHeaderBtnActive : ''
-                            }`}
-                          >
-                            {cat.label} ({cat.targetCount} un)
-                          </button>
-                        ))}
+                        <span className={styles.kpiLabel}>🎯 Lotes Dimensionados no Depto 07 (Catálogo Dimona):</span>
+                        {(() => {
+                          const counts = wfState?.activeCharter?.productMix?.dimonaCounts || {};
+                          const activeCats = DIMONA_CATALOG_ITEMS.filter(
+                            (it) => (Number(counts[it.id]) || 0) > 0
+                          ).map((it) => ({
+                            id: it.id,
+                            label: it.label,
+                            prefix: it.prefix,
+                            targetCount: Number(counts[it.id]) || 1,
+                          }));
+
+                          if (activeCats.length === 0) {
+                            return (
+                              <span className={styles.textMutedSmall}>
+                                Nenhum tipo com quantidade &gt; 0 definido ainda no 5º Pilar do Depto 07 (Modo Livre Ativo: selecione quantas imagens desejar abaixo).
+                              </span>
+                            );
+                          }
+
+                          return activeCats.map((cat) => (
+                            <button
+                              key={cat.id}
+                              type="button"
+                              onClick={() => setActiveBatchCategory(cat)}
+                              className={`${styles.executiveHeaderBtn} ${
+                                activeBatchCategory.id === cat.id ? styles.executiveHeaderBtnActive : ''
+                              }`}
+                            >
+                              {cat.label} ({cat.targetCount} un)
+                            </button>
+                          ));
+                        })()}
                       </div>
 
                       <span className={`${styles.statusPill} ${styles.statusPillInfo}`}>
-                        Selecionadas neste Lote: {selectedBatchRefs.length} / {activeBatchCategory.targetCount} imagens
+                        Selecionadas neste Lote: {selectedBatchRefs.length} imagem(ns)
                       </span>
                     </div>
                   </div>

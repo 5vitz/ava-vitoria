@@ -4,7 +4,11 @@ import React, { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
 import AdminHeader from '../AdminHeader';
 import styles from '../admin-cockpit.module.css';
-import { WorkflowPersistentState } from '@/lib/workflowState';
+import {
+  WorkflowPersistentState,
+  DIMONA_CATALOG_ITEMS,
+  createZeroDimonaCounts,
+} from '@/lib/workflowState';
 import { AGENTS_DOSSIER, AgentDossier } from '../agentDossierData';
 import AgentDossierModal from '../AgentDossierModal';
 
@@ -19,7 +23,7 @@ export default function MarketingPage() {
   const [openFase2Vitrine, setOpenFase2Vitrine] = useState(false);
   const [openTriosAndCoupon, setOpenTriosAndCoupon] = useState(false);
 
-  // Fase 0 — Os 4 Pilares da Coleção (Inicializados com o preenchimento do Genera)
+  // Fase 0 — Os 5 Pilares da Coleção (Inicializados com o preenchimento do Genera e 0 em todos os tipos da Dimona)
   const [colName, setColName] = useState('Coleção Nova Era — Peça Única');
   const [colSeason, setColSeason] = useState('Verão');
   const [colYear, setColYear] = useState('2027');
@@ -29,22 +33,22 @@ export default function MarketingPage() {
   );
   const [colMessage, setColMessage] = useState('O Futuro contém o Passado!');
 
-  // 5º Pilar (Dimensionamento do Mix da Coleção p/ Vitrine 3x3 & Processamento em Lote no Atelier)
-  const [mixMasc, setMixMasc] = useState<number>(4);
-  const [mixFem, setMixFem] = useState<number>(4);
-  const [mixRegata, setMixRegata] = useState<number>(8);
-  const [mixBones, setMixBones] = useState<number>(4);
-  const [mixBermudas, setMixBermudas] = useState<number>(4);
+  // 5º Pilar: Dimensionamento do Mix da Coleção (Todos os 35 Tipos Oficiais do Catálogo Dimona com 0 por default!)
+  const [dimonaCounts, setDimonaCounts] = useState<Record<string, number>>(() =>
+    createZeroDimonaCounts()
+  );
 
-  const totalMixPieces =
-    Number(mixMasc || 0) +
-    Number(mixFem || 0) +
-    Number(mixRegata || 0) +
-    Number(mixBones || 0) +
-    Number(mixBermudas || 0);
+  const totalMixPieces = Object.values(dimonaCounts).reduce(
+    (sum, val) => sum + (Number(val) || 0),
+    0
+  );
 
-  // Fase 2 (Etapa 5) — Quantidade de cards na Vitrine 3x3 (Sincronizada com o Total do Mix)
-  const [cardsCount, setCardsCount] = useState(24);
+  const activeSelectedItemsCount = Object.values(dimonaCounts).filter(
+    (v) => (Number(v) || 0) > 0
+  ).length;
+
+  // Fase 2 (Etapa 5) — Quantidade de cards na Vitrine 3x3
+  const [cardsCount, setCardsCount] = useState(9);
 
   // Campanha "EU TENHO CUPOM!"
   const [couponCode, setCouponCode] = useState('3AMIGOSAVA');
@@ -63,14 +67,13 @@ export default function MarketingPage() {
           setColTheme(data.state.activeCharter.themeTrend);
           setColAesthetic(data.state.activeCharter.aesthetic);
           setColMessage(data.state.activeCharter.brandMessage);
-          if (data.state.activeCharter.productMix) {
-            const pm = data.state.activeCharter.productMix;
-            setMixMasc(pm.camisetasMasculinas ?? 4);
-            setMixFem(pm.camisetasFemininas ?? 4);
-            setMixRegata(pm.camisetasRegataUnisex ?? 8);
-            setMixBones(pm.bones ?? 4);
-            setMixBermudas(pm.bermudas ?? 4);
-            if (pm.totalPieces > 0) setCardsCount(pm.totalPieces);
+          if (data.state.activeCharter.productMix?.dimonaCounts) {
+            setDimonaCounts({
+              ...createZeroDimonaCounts(),
+              ...data.state.activeCharter.productMix.dimonaCounts,
+            });
+            const tot = data.state.activeCharter.productMix.totalPieces || 0;
+            if (tot > 0) setCardsCount(tot);
           }
         }
       }
@@ -88,20 +91,24 @@ export default function MarketingPage() {
     setTimeout(() => setFeedback(null), 7500);
   };
 
-  // Salva os 4 Pilares + Dimensionamento do Mix no Banco de Dados SEM submeter para a Urna de Votação 4/4
+  const handleDimonaCountChange = (id: string, value: number) => {
+    const cleanVal = Math.max(0, Number(value) || 0);
+    setDimonaCounts((prev) => ({
+      ...prev,
+      [id]: cleanVal,
+    }));
+  };
+
+  // Salva os 5 Pilares no Banco de Dados SEM submeter para a Urna de Votação 4/4
   const handleSaveCharterDraft = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     setSubmitting(true);
     try {
       const productMix = {
-        camisetasMasculinas: Number(mixMasc || 0),
-        camisetasFemininas: Number(mixFem || 0),
-        camisetasRegataUnisex: Number(mixRegata || 0),
-        bones: Number(mixBones || 0),
-        bermudas: Number(mixBermudas || 0),
+        dimonaCounts,
         totalPieces: totalMixPieces,
       };
-      setCardsCount(totalMixPieces || 24);
+      if (totalMixPieces > 0) setCardsCount(totalMixPieces);
       const res = await fetch('/api/admin/workflow', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -121,10 +128,10 @@ export default function MarketingPage() {
         setWfState(data.state);
         showToast(data.message);
       } else {
-        showToast(data.error || 'Erro ao salvar os 4 Pilares no Banco de Dados.');
+        showToast(data.error || 'Erro ao salvar os 5 Pilares no Banco de Dados.');
       }
     } catch {
-      showToast('Erro de conexão ao salvar os 4 Pilares.');
+      showToast('Erro de conexão ao salvar os 5 Pilares.');
     } finally {
       setSubmitting(false);
     }
@@ -134,14 +141,10 @@ export default function MarketingPage() {
     setSubmitting(true);
     try {
       const productMix = {
-        camisetasMasculinas: Number(mixMasc || 0),
-        camisetasFemininas: Number(mixFem || 0),
-        camisetasRegataUnisex: Number(mixRegata || 0),
-        bones: Number(mixBones || 0),
-        bermudas: Number(mixBermudas || 0),
+        dimonaCounts,
         totalPieces: totalMixPieces,
       };
-      setCardsCount(totalMixPieces || 24);
+      if (totalMixPieces > 0) setCardsCount(totalMixPieces);
       const res = await fetch('/api/admin/workflow', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -195,7 +198,7 @@ export default function MarketingPage() {
   const handlePublishSinglePieceStorefront = async () => {
     const isCharterVoted = wfState?.activeCharter?.status === 'HOMOLOGADA_4_4';
     const governanceNotice = !isCharterVoted
-      ? ' (⚠️ Aviso: Os 4 Pilares da Coleção ainda não foram submetidos à votação 4/4 — publicação realizada em modo de autonomia criativa).'
+      ? ' (⚠️ Aviso: Os 5 Pilares da Coleção ainda não foram submetidos à votação 4/4 — publicação realizada em modo de autonomia criativa).'
       : '';
     setSubmitting(true);
     try {
@@ -238,6 +241,9 @@ export default function MarketingPage() {
     AGENTS_DOSSIER.vault_coupon,
   ].filter(Boolean);
 
+  // Agrupa os 35 itens oficiais do catálogo Dimona nas 6 famílias de produtos
+  const dimonaGroups = Array.from(new Set(DIMONA_CATALOG_ITEMS.map((i) => i.group)));
+
   return (
     <div className={styles.adminLayout}>
       <AdminHeader />
@@ -247,7 +253,7 @@ export default function MarketingPage() {
           <div>
             <h1 className={styles.moduleTitle}>Depto 07 · Marketing de Produto</h1>
             <p className={styles.moduleSubtitle}>
-              Sócio Titular: <strong>Tripoint</strong> · Concepção Estratégica dos 4 Pilares da Coleção (4x ao Ano), Visual Merchandising da Vitrine Canônica e Trios 3x3 Instagram
+              Sócio Titular: <strong>Tripoint</strong> · Concepção Estratégica dos 5 Pilares da Coleção (4x ao Ano), Dimensionamento do Catálogo Dimona, Visual Merchandising da Vitrine Canônica e Trios 3x3 Instagram
             </p>
           </div>
           <div className={styles.flexRowStart}>
@@ -294,7 +300,7 @@ export default function MarketingPage() {
         )}
 
         {/* =================================================================== */}
-        {/* ACCORDION 1 · FASE 0 (PONTO DE PARTIDA): OS 4 PILARES DA COLEÇÃO     */}
+        {/* ACCORDION 1 · FASE 0 (PONTO DE PARTIDA): OS 5 PILARES DA COLEÇÃO     */}
         {/* =================================================================== */}
         <section className={`${styles.moduleCard} ${styles.moduleCardSpaced}`}>
           <div
@@ -303,10 +309,10 @@ export default function MarketingPage() {
           >
             <div className={styles.accordionTitleGroup}>
               <h2 className={styles.cardHeadingNoBorder}>
-                🧭 1. FASE 0 (Ponto de Partida): Carta Conceitual da Coleção — Os 4 Pilares Fundadores
+                🧭 1. FASE 0 (Ponto de Partida): Carta Conceitual da Coleção — Os 5 Pilares Fundadores
               </h2>
               <p className={styles.textBodySmall}>
-                <em>&ldquo;Planejar errado é o mesmo que planejar errar!&rdquo;</em> — Salve os 4 Pilares (1. Nome · 2. Tema/Tendência · 3. Estética · 4. Mensagem A·V·A) no Banco de Dados para realizar testes livres no <strong>Atelier (Depto 08)</strong>, podendo alterar o tema a qualquer momento ou submeter à Urna 4/4 quando desejar.
+                <em>&ldquo;Planejar errado é o mesmo que planejar errar!&rdquo;</em> — Salve os 5 Pilares (1. Nome · 2. Tema/Tendência · 3. Estética · 4. Mensagem A·V·A · 5. Dimensionamento do Catálogo Dimona) no Banco de Dados para realizar testes e lotes livres no <strong>Atelier (Depto 08)</strong>.
               </p>
             </div>
 
@@ -425,80 +431,73 @@ export default function MarketingPage() {
                   />
                 </div>
 
-                {/* 5. DIMENSIONAMENTO DO MIX DA COLEÇÃO (TIPOS & QUANTIDADES P/ VITRINE 3X3 E LOTES DO ATELIER) */}
+                {/* 5º PILAR: DIMENSIONAMENTO DO MIX DA COLEÇÃO — CATÁLOGO COMPLETO DIMONA (DEFAULT 0) */}
                 <div className={`${styles.innerCardCompact} ${styles.flexColStack}`}>
                   <div className={styles.flexRowBetween}>
                     <div>
                       <div className={styles.decisionTitle}>
-                        📐 5. Dimensionamento do Mix da Coleção (Planejamento de Vitrine 3x3 &amp; Lotes para o Atelier)
+                        📐 5. Dimensionamento do Mix da Coleção — Catálogo Oficial Dimona (Default: 0)
                       </div>
                       <p className={styles.textBodySmall}>
-                        Defina a quantidade de peças por categoria. Esse dimensionamento organiza as sessões de geração em lote no <strong>Atelier (Depto 08)</strong> e determina o tamanho exato da <strong>Vitrine Oficial (`/`)</strong>.
+                        Todas as opções de peças disponibilizadas pela <strong>Dimona Dropsimples (975 SKUs)</strong> começam em <strong>0 (zero)</strong>. Preencha apenas as quantidades dos tipos que entrarão nesta Coleção — eles formarão os lotes do <strong>Atelier (Depto 08)</strong> e o total de cards da <strong>Vitrine Oficial (`/`)</strong>.
                       </p>
                     </div>
-                    <span
-                      className={`${styles.statusPill} ${
-                        totalMixPieces % 3 === 0
-                          ? styles.statusPillSuccess
-                          : styles.statusPillWarning
-                      }`}
-                    >
-                      📊 Total da Vitrine: {totalMixPieces} Peças ({Math.ceil(totalMixPieces / 3)} fileiras × 3 colunas)
-                    </span>
+                    <div className={styles.flexRowStart}>
+                      <span
+                        className={`${styles.statusPill} ${
+                          totalMixPieces > 0 && totalMixPieces % 3 === 0
+                            ? styles.statusPillSuccess
+                            : styles.statusPillInfo
+                        }`}
+                      >
+                        📊 {activeSelectedItemsCount} Tipo(s) Ativo(s) · Total da Vitrine: {totalMixPieces} Peças ({Math.ceil(totalMixPieces / 3)} fileiras × 3 colunas)
+                      </span>
+                      {totalMixPieces > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => setDimonaCounts(createZeroDimonaCounts())}
+                          className={styles.btnSecondary}
+                        >
+                          ↺ Zerar Todas as Caixinhas (0)
+                        </button>
+                      )}
+                    </div>
                   </div>
 
-                  <div className={styles.autoGridSmall}>
-                    <div>
-                      <label className={styles.formLabel}>👕 Camisetas Masculinas</label>
-                      <input
-                        type="number"
-                        min={0}
-                        value={mixMasc}
-                        onChange={(e) => setMixMasc(Number(e.target.value))}
-                        className={styles.formInput}
-                      />
-                    </div>
-                    <div>
-                      <label className={styles.formLabel}>👚 Camisetas Femininas</label>
-                      <input
-                        type="number"
-                        min={0}
-                        value={mixFem}
-                        onChange={(e) => setMixFem(Number(e.target.value))}
-                        className={styles.formInput}
-                      />
-                    </div>
-                    <div>
-                      <label className={styles.formLabel}>🎽 Camisetas Regata Unisex</label>
-                      <input
-                        type="number"
-                        min={0}
-                        value={mixRegata}
-                        onChange={(e) => setMixRegata(Number(e.target.value))}
-                        className={styles.formInput}
-                      />
-                    </div>
-                    <div>
-                      <label className={styles.formLabel}>🧢 Bonés</label>
-                      <input
-                        type="number"
-                        min={0}
-                        value={mixBones}
-                        onChange={(e) => setMixBones(Number(e.target.value))}
-                        className={styles.formInput}
-                      />
-                    </div>
-                    <div>
-                      <label className={styles.formLabel}>🩳 Bermudas</label>
-                      <input
-                        type="number"
-                        min={0}
-                        value={mixBermudas}
-                        onChange={(e) => setMixBermudas(Number(e.target.value))}
-                        className={styles.formInput}
-                      />
-                    </div>
-                  </div>
+                  {dimonaGroups.map((groupName) => {
+                    const groupItems = DIMONA_CATALOG_ITEMS.filter((i) => i.group === groupName);
+                    return (
+                      <div key={groupName} className={`${styles.innerCard} ${styles.flexColTight}`}>
+                        <div className={styles.decisionTitle}>{groupName}</div>
+                        <div className={styles.autoGridSmall}>
+                          {groupItems.map((item) => {
+                            const val = dimonaCounts[item.id] ?? 0;
+                            const isFilled = val > 0;
+                            return (
+                              <div
+                                key={item.id}
+                                className={isFilled ? styles.keyCardModified : ''}
+                                style={{ padding: isFilled ? '6px 8px' : '0', borderRadius: '3px' }}
+                              >
+                                <label className={styles.formLabel}>
+                                  {item.label}
+                                </label>
+                                <input
+                                  type="number"
+                                  min={0}
+                                  value={val}
+                                  onChange={(e) =>
+                                    handleDimonaCountChange(item.id, Number(e.target.value))
+                                  }
+                                  className={styles.formInput}
+                                />
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    );
+                  })}
                 </div>
 
                 <div className={styles.flexRowBetween}>
@@ -508,7 +507,7 @@ export default function MarketingPage() {
                       disabled={submitting}
                       className={styles.btnPrimary}
                     >
-                      💾 Salvar 4 Pilares + Mix ({totalMixPieces} Peças) no BD (Sem Submeter à Votação)
+                      💾 Salvar 5 Pilares ({totalMixPieces} Peças) no BD (Sem Submeter à Votação)
                     </button>
 
                     <button
@@ -517,7 +516,7 @@ export default function MarketingPage() {
                       disabled={submitting}
                       className={styles.btnSecondary}
                     >
-                      🗳️ Submeter para Votação na Urna (4/4)
+                      🗳️ Submeter 5 Pilares para Votação na Urna (4/4)
                     </button>
 
                     {charter?.status === 'EM_VOTACAO_URNA' && (
