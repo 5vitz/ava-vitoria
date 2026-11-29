@@ -19,19 +19,15 @@ export default function MarketingPage() {
   const [openFase2Vitrine, setOpenFase2Vitrine] = useState(false);
   const [openTriosAndCoupon, setOpenTriosAndCoupon] = useState(false);
 
-  // Fase 0 — Os 4 Pilares da Coleção
-  const [colName, setColName] = useState('Coleção Sem Limites — Peça Única');
-  const [colSeason, setColSeason] = useState('Outono');
+  // Fase 0 — Os 4 Pilares da Coleção (Inicializados com o preenchimento do Genera)
+  const [colName, setColName] = useState('Coleção Nova Era — Peça Única');
+  const [colSeason, setColSeason] = useState('Verão');
   const [colYear, setColYear] = useState('2027');
-  const [colTheme, setColTheme] = useState(
-    'Movimento Cinético Urbano & Liberdade Escultórica em 3D (Escorço 75° Eixo Z)'
-  );
+  const [colTheme, setColTheme] = useState('Reload OP ART - anos 60');
   const [colAesthetic, setColAesthetic] = useState(
-    'Estética da Subtração: 63% Espaço Negativo, Traço Fino 1px Hairline, Contraste Chiaroscuro e Acento Ouro Ocre (#C29E5D)'
+    'Uso de Preto & Branco - Criação de Ilusão de Ótica'
   );
-  const [colMessage, setColMessage] = useState(
-    'Atitude para saltar além do óbvio, Valorização da arte autoral e Amizade que move a rua sem limites.'
-  );
+  const [colMessage, setColMessage] = useState('O Futuro contém o Passado!');
 
   // Fase 2 (Etapa 5) — Quantidade de cards na Vitrine 3x3
   const [cardsCount, setCardsCount] = useState(9);
@@ -66,11 +62,42 @@ export default function MarketingPage() {
 
   const showToast = (msg: string) => {
     setFeedback(msg);
-    setTimeout(() => setFeedback(null), 6500);
+    setTimeout(() => setFeedback(null), 7500);
   };
 
-  const handleProposeCharter = async (e: React.FormEvent) => {
-    e.preventDefault();
+  // Salva os 4 Pilares no Banco de Dados SEM submeter para a Urna de Votação 4/4
+  const handleSaveCharterDraft = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    setSubmitting(true);
+    try {
+      const res = await fetch('/api/admin/workflow', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'SAVE_COLLECTION_CHARTER_DRAFT',
+          name: colName,
+          season: colSeason,
+          year: Number(colYear),
+          themeTrend: colTheme,
+          aesthetic: colAesthetic,
+          brandMessage: colMessage,
+        }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        setWfState(data.state);
+        showToast(data.message);
+      } else {
+        showToast(data.error || 'Erro ao salvar os 4 Pilares no Banco de Dados.');
+      }
+    } catch {
+      showToast('Erro de conexão ao salvar os 4 Pilares.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleProposeCharter = async () => {
     setSubmitting(true);
     try {
       const res = await fetch('/api/admin/workflow', {
@@ -123,6 +150,10 @@ export default function MarketingPage() {
   };
 
   const handlePublishSinglePieceStorefront = async () => {
+    const isCharterVoted = wfState?.activeCharter?.status === 'HOMOLOGADA_4_4';
+    const governanceNotice = !isCharterVoted
+      ? ' (⚠️ Aviso: Os 4 Pilares da Coleção ainda não foram submetidos à votação 4/4 — publicação realizada em modo de autonomia criativa).'
+      : '';
     setSubmitting(true);
     try {
       const res = await fetch('/api/admin/workflow', {
@@ -136,7 +167,7 @@ export default function MarketingPage() {
       const data = await res.json();
       if (data.success) {
         setWfState(data.state);
-        showToast(data.message);
+        showToast(`${data.message}${governanceNotice}`);
       } else {
         showToast(data.error || 'Erro ao publicar na vitrine.');
       }
@@ -171,14 +202,14 @@ export default function MarketingPage() {
       <main className={styles.mainContainer}>
         <div className={styles.deptModuleHeader}>
           <div>
-            <h1 className={styles.moduleTitle}>Depto 07 · Marketing de Produto (Ponto de Partida · Fase 0 &amp; Fase 2)</h1>
+            <h1 className={styles.moduleTitle}>Depto 07 · Marketing de Produto</h1>
             <p className={styles.moduleSubtitle}>
               Sócio Titular: <strong>Tripoint</strong> · Concepção Estratégica dos 4 Pilares da Coleção (4x ao Ano), Visual Merchandising da Vitrine Canônica e Trios 3x3 Instagram
             </p>
           </div>
           <div className={styles.flexRowStart}>
             <Link href="/admin/atelier" className={styles.btnPrimary}>
-              🎨 Ir para Depto 08 · Atelier &amp; Magnific API ➔
+              🎨 Ir para Depto 08 · Atelier Criativo ➔
             </Link>
             <span className={styles.partnerOwnerBadge}>
               👤 Titular: Tripoint
@@ -232,7 +263,7 @@ export default function MarketingPage() {
                 🧭 1. FASE 0 (Ponto de Partida): Carta Conceitual da Coleção — Os 4 Pilares Fundadores
               </h2>
               <p className={styles.textBodySmall}>
-                <em>&ldquo;Planejar errado é o mesmo que planejar errar!&rdquo;</em> — Os 4 Pilares (1. Nome · 2. Tema/Tendência · 3. Estética · 4. Mensagem A·V·A) aprovados na Urna 4/4 alimentam automaticamente o <strong>Decompositor JSON de 26 Chaves &amp; Magnific API</strong> no Atelier (Depto 08).
+                <em>&ldquo;Planejar errado é o mesmo que planejar errar!&rdquo;</em> — Salve os 4 Pilares (1. Nome · 2. Tema/Tendência · 3. Estética · 4. Mensagem A·V·A) no Banco de Dados para realizar testes livres no <strong>Atelier (Depto 08)</strong>, podendo alterar o tema a qualquer momento ou submeter à Urna 4/4 quando desejar.
               </p>
             </div>
 
@@ -242,12 +273,16 @@ export default function MarketingPage() {
                   className={`${styles.statusPill} ${
                     charter.status === 'HOMOLOGADA_4_4'
                       ? styles.statusPillSuccess
+                      : charter.status === 'RASCUNHO_SALVO'
+                      ? styles.statusPillInfo
                       : styles.statusPillWarning
                   }`}
                 >
                   {charter.status === 'HOMOLOGADA_4_4'
-                    ? '✓ COLEÇÃO HOMOLOGADA 4/4'
-                    : '⏳ AGUARDANDO VOTAÇÃO 4/4'}
+                    ? '✓ Coleção Homologada 4/4'
+                    : charter.status === 'RASCUNHO_SALVO'
+                    ? '💾 Salvo no BD (Não Submetido à Votação)'
+                    : '⏳ Aguardando Votação 4/4'}
                 </span>
               ) : (
                 <span className={styles.statusPill}>1º Passo do Roteiro</span>
@@ -266,7 +301,7 @@ export default function MarketingPage() {
 
           {openFase0 && (
             <div className={styles.accordionBody}>
-              <form onSubmit={handleProposeCharter} className={styles.flexColStack}>
+              <form onSubmit={handleSaveCharterDraft} className={styles.flexColStack}>
                 <div className={styles.autoGridSmall}>
                   <div>
                     <label className={styles.formLabel}>
@@ -354,7 +389,16 @@ export default function MarketingPage() {
                       disabled={submitting}
                       className={styles.btnPrimary}
                     >
-                      🗳️ 1. Submeter 4 Pilares da Coleção para Votação na Urna (4/4)
+                      💾 Salvar 4 Pilares no BD (Sem Submeter à Votação)
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={handleProposeCharter}
+                      disabled={submitting}
+                      className={styles.btnSecondary}
+                    >
+                      🗳️ Submeter para Votação na Urna (4/4)
                     </button>
 
                     {charter?.status === 'EM_VOTACAO_URNA' && (
@@ -364,13 +408,13 @@ export default function MarketingPage() {
                         disabled={submitting}
                         className={styles.btnSuccess}
                       >
-                        ⚡ 2. Homologar Votação 4/4 dos Sócios Agora &amp; Destravar Atelier (08)
+                        ⚡ Homologar Votação 4/4 Agora
                       </button>
                     )}
 
-                    {charter?.status === 'HOMOLOGADA_4_4' && (
+                    {charter && (
                       <Link href="/admin/atelier" className={styles.btnSuccess}>
-                        🎨 Avançar para FASE 1: Buscar Imagem de Referência (Magnific API) &amp; Decompor JSON 26 Chaves no Atelier (08) ➔
+                        🎨 Testar Tema no Atelier (Depto 08) ➔
                       </Link>
                     )}
                   </div>

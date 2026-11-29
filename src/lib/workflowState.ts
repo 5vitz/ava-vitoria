@@ -31,7 +31,7 @@ export interface CollectionCharter {
   aesthetic: string;        // 3. Uma Estética
   brandMessage: string;     // 4. Uma Mensagem Clara e Bem Definida (Valores A·V·A)
   proposedBy: string;       // Tripoint
-  status: "EM_VOTACAO_URNA" | "HOMOLOGADA_4_4";
+  status: "RASCUNHO_SALVO" | "EM_VOTACAO_URNA" | "HOMOLOGADA_4_4";
   decisionId?: string;
   collectionDbId?: string;
   createdAt: string;

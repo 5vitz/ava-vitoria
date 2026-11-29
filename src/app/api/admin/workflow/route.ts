@@ -225,6 +225,66 @@ export async function POST(req: Request) {
     }
 
     // =========================================================================
+    // FASE 0 (ETAPA 0.0): SALVAR OS 4 PILARES NO BD SEM SUBMETER À VOTAÇÃO
+    // =========================================================================
+    if (action === "SAVE_COLLECTION_CHARTER_DRAFT") {
+      const { name, season, year, themeTrend, aesthetic, brandMessage } = body;
+      if (!name || !themeTrend || !aesthetic || !brandMessage) {
+        return NextResponse.json(
+          { success: false, error: "Os 4 Pilares da Coleção (Nome, Tema/Tendência, Estética e Mensagem A·V·A) são obrigatórios para salvar." },
+          { status: 400 }
+        );
+      }
+
+      const charterId = state.activeCharter?.id || `charter-${Date.now()}`;
+      const cleanName = name.trim();
+      const cleanSeason = season || "Verão";
+      const cleanYear = Number(year) || 2027;
+
+      const slugBase = cleanName
+        .toLowerCase()
+        .replace(/[^\w\s-]/g, "")
+        .replace(/[\s_-]+/g, "-");
+
+      const existingCol = await prisma.collection.findFirst({
+        where: { name: cleanName },
+      });
+
+      const col =
+        existingCol ||
+        (await prisma.collection.create({
+          data: {
+            name: cleanName,
+            slug: `${slugBase}-${Date.now()}`,
+            year: cleanYear,
+            season: cleanSeason,
+          },
+        }));
+
+      state.activeCharter = {
+        id: charterId,
+        name: cleanName,
+        season: cleanSeason,
+        year: cleanYear,
+        themeTrend: themeTrend.trim(),
+        aesthetic: aesthetic.trim(),
+        brandMessage: brandMessage.trim(),
+        proposedBy: "Tripoint (07 · Marketing de Produto)",
+        status: "RASCUNHO_SALVO",
+        collectionDbId: col.id,
+        createdAt: state.activeCharter?.createdAt || new Date().toISOString(),
+      };
+
+      await saveWorkflowState(state);
+      return NextResponse.json({
+        success: true,
+        message: `💾 Os 4 Pilares da Coleção "${cleanName}" (${cleanSeason}/${cleanYear}) foram salvos no Banco de Dados (sem submeter à votação)! Você já pode testar e ajustar livremente no Atelier (Depto 08).`,
+        state,
+        reports: computeReports(state),
+      });
+    }
+
+    // =========================================================================
     // FASE 0 (ETAPA 0.1): PROPOR OS 4 PILARES DA COLEÇÃO (07 · MKT DE PRODUTO -> URNA 4/4)
     // =========================================================================
     if (action === "PROPOSE_COLLECTION_CHARTER") {

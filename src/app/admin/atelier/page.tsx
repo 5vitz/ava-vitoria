@@ -414,8 +414,12 @@ export default function AtelierPage() {
       if (wfData.success) {
         setWfState(wfData.state);
         await fetchArtworks(savedArt.code);
+        const isCharterVoted = wfData.state?.activeCharter?.status === 'HOMOLOGADA_4_4';
+        const unvotedWarning = !isCharterVoted
+          ? ' ⚠️ Aviso de Governança: Os 4 Pilares da Coleção (Depto 07) estão salvos no BD, mas ainda não foram submetidos à votação 4/4 (prosseguindo em modo de autonomia criativa).'
+          : '';
         triggerFeedback(
-          `✅ JSON de Escrita salvo (SHA-256: ${savedArt.coa_hash_sha256?.slice(0, 16)}...) e enviado para a bandeja do Flávio (Depto 01 · Jurídico) para Registro na Blockchain!`
+          `✅ JSON de Escrita salvo (SHA-256: ${savedArt.coa_hash_sha256?.slice(0, 16)}...) e enviado para a bandeja do Flávio (Depto 01 · Jurídico) para Registro na Blockchain!${unvotedWarning}`
         );
       }
     } finally {
