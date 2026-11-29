@@ -233,21 +233,25 @@ export default function BoardroomPopup({
       setCamActive(false);
     } else {
       try {
-        const stream = await navigator.mediaDevices.getUserMedia({
+        // Pede estritamente o vídeo para nunca conflitar com o stream de áudio que já está ativo no Sensor VU Meter
+        const videoStream = await navigator.mediaDevices.getUserMedia({
           video: true,
-          audio: true,
+          audio: false,
         });
-        stream.getAudioTracks().forEach((t) => {
-          t.enabled = micActive;
-        });
-        localStreamRef.current = stream;
-        if (localVideoRef.current) localVideoRef.current.srcObject = stream;
+        localStreamRef.current = videoStream;
+        if (localVideoRef.current) localVideoRef.current.srcObject = videoStream;
         setCamActive(true);
-        if (micActive) {
-          startAudioMeter(stream);
+      } catch (err: unknown) {
+        const errName = err instanceof Error ? err.name : '';
+        if (errName === 'NotReadableError' || errName === 'TrackStartError') {
+          alert(
+            'A câmera já está em uso por outro navegador ou aplicativo (ex.: feche ou desligue a câmera na aba do Firefox para usá-la no Chrome).'
+          );
+        } else {
+          alert(
+            'Permissão da câmera bloqueada no navegador. Clique no ícone de configurações (ao lado de ava-vitoria.com.br na barra de endereços) e permita o uso da Câmera.'
+          );
         }
-      } catch (err) {
-        alert('Não foi possível acessar a câmera ou permissão negada.');
       }
     }
   };
@@ -288,10 +292,17 @@ export default function BoardroomPopup({
       setScreenShareActive(false);
     } else {
       try {
-        const stream = await navigator.mediaDevices.getDisplayMedia({
-          video: true,
+        const displayOptions = {
+          video: {
+            displaySurface: 'browser',
+          },
           audio: true,
-        });
+          selfBrowserSurface: 'include',
+          surfaceSwitching: 'include',
+          preferCurrentTab: false,
+        } as DisplayMediaStreamOptions;
+
+        const stream = await navigator.mediaDevices.getDisplayMedia(displayOptions);
         screenStreamRef.current = stream;
         stream.getVideoTracks()[0].onended = () => {
           setScreenShareActive(false);
