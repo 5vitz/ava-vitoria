@@ -65,6 +65,14 @@ async function downloadImageToTempOrBuffer(imageUrl: string): Promise<{ buffer: 
     fs.mkdirSync(tempDir, { recursive: true });
   }
 
+  if (imageUrl.startsWith('data:image/')) {
+    const base64Part = imageUrl.split(',')[1] || '';
+    const buf = Buffer.from(base64Part, 'base64');
+    const tempFilePath = path.join(tempDir, `ref_temp_${Date.now()}.png`);
+    fs.writeFileSync(tempFilePath, buf);
+    return { buffer: buf, localTempPath: tempFilePath };
+  }
+
   if (imageUrl.startsWith('/')) {
     const localPath = path.join(process.cwd(), 'public', imageUrl);
     if (fs.existsSync(localPath)) {
@@ -197,6 +205,7 @@ export async function GET(req: NextRequest) {
       const generatedList: string[] = data?.data?.generated || data?.generated || [];
 
       let savedLocalUrl: string | null = null;
+      let displayUrl: string | null = generatedList[0] || null;
 
       if (status === 'COMPLETED' && generatedList.length > 0) {
         try {
@@ -204,14 +213,20 @@ export async function GET(req: NextRequest) {
           const imgRes = await fetch(remoteUrl);
           if (imgRes.ok) {
             const arrBuf = await imgRes.arrayBuffer();
+            const buffer = Buffer.from(arrBuf);
+            const contentType = imgRes.headers.get('content-type') || 'image/png';
+            const ext = contentType.includes('png') ? 'png' : 'jpg';
             const outDir = path.join(process.cwd(), 'public', 'imagens', 'projetos', 'Testes');
             if (!fs.existsSync(outDir)) {
               fs.mkdirSync(outDir, { recursive: true });
             }
-            const fileName = `MAGNIFIC_${endpointType.toUpperCase()}_${taskId.slice(0, 8)}.jpg`;
+            const fileName = `MAGNIFIC_${endpointType.toUpperCase()}_${taskId.slice(0, 8)}.${ext}`;
             const fullOutPath = path.join(outDir, fileName);
-            fs.writeFileSync(fullOutPath, Buffer.from(arrBuf));
+            fs.writeFileSync(fullOutPath, buffer);
             savedLocalUrl = `/imagens/projetos/Testes/${fileName}`;
+            // Em produção (Next.js build), arquivos criados dinamicamente em public/ após o build podem dar 404.
+            // Retornamos dataUrl / remoteUrl para renderizar na tela instantaneamente sem erro de rota estática!
+            displayUrl = `data:${contentType};base64,${buffer.toString('base64')}`;
           }
         } catch (saveErr) {
           console.error('Aviso: falha ao persistir cópia local da imagem Magnific:', saveErr);
@@ -223,7 +238,8 @@ export async function GET(req: NextRequest) {
         taskId,
         status,
         generatedUrls: generatedList,
-        savedLocalUrl: savedLocalUrl || generatedList[0] || null,
+        savedLocalUrl: displayUrl || savedLocalUrl || generatedList[0] || null,
+        archivedDiskPath: savedLocalUrl,
         raw: data,
       });
     } catch (err: any) {
