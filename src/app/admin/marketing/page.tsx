@@ -29,8 +29,22 @@ export default function MarketingPage() {
   );
   const [colMessage, setColMessage] = useState('O Futuro contém o Passado!');
 
-  // Fase 2 (Etapa 5) — Quantidade de cards na Vitrine 3x3
-  const [cardsCount, setCardsCount] = useState(9);
+  // 5º Pilar (Dimensionamento do Mix da Coleção p/ Vitrine 3x3 & Processamento em Lote no Atelier)
+  const [mixMasc, setMixMasc] = useState<number>(4);
+  const [mixFem, setMixFem] = useState<number>(4);
+  const [mixRegata, setMixRegata] = useState<number>(8);
+  const [mixBones, setMixBones] = useState<number>(4);
+  const [mixBermudas, setMixBermudas] = useState<number>(4);
+
+  const totalMixPieces =
+    Number(mixMasc || 0) +
+    Number(mixFem || 0) +
+    Number(mixRegata || 0) +
+    Number(mixBones || 0) +
+    Number(mixBermudas || 0);
+
+  // Fase 2 (Etapa 5) — Quantidade de cards na Vitrine 3x3 (Sincronizada com o Total do Mix)
+  const [cardsCount, setCardsCount] = useState(24);
 
   // Campanha "EU TENHO CUPOM!"
   const [couponCode, setCouponCode] = useState('3AMIGOSAVA');
@@ -49,6 +63,15 @@ export default function MarketingPage() {
           setColTheme(data.state.activeCharter.themeTrend);
           setColAesthetic(data.state.activeCharter.aesthetic);
           setColMessage(data.state.activeCharter.brandMessage);
+          if (data.state.activeCharter.productMix) {
+            const pm = data.state.activeCharter.productMix;
+            setMixMasc(pm.camisetasMasculinas ?? 4);
+            setMixFem(pm.camisetasFemininas ?? 4);
+            setMixRegata(pm.camisetasRegataUnisex ?? 8);
+            setMixBones(pm.bones ?? 4);
+            setMixBermudas(pm.bermudas ?? 4);
+            if (pm.totalPieces > 0) setCardsCount(pm.totalPieces);
+          }
         }
       }
     } catch (err) {
@@ -65,11 +88,20 @@ export default function MarketingPage() {
     setTimeout(() => setFeedback(null), 7500);
   };
 
-  // Salva os 4 Pilares no Banco de Dados SEM submeter para a Urna de Votação 4/4
+  // Salva os 4 Pilares + Dimensionamento do Mix no Banco de Dados SEM submeter para a Urna de Votação 4/4
   const handleSaveCharterDraft = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     setSubmitting(true);
     try {
+      const productMix = {
+        camisetasMasculinas: Number(mixMasc || 0),
+        camisetasFemininas: Number(mixFem || 0),
+        camisetasRegataUnisex: Number(mixRegata || 0),
+        bones: Number(mixBones || 0),
+        bermudas: Number(mixBermudas || 0),
+        totalPieces: totalMixPieces,
+      };
+      setCardsCount(totalMixPieces || 24);
       const res = await fetch('/api/admin/workflow', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -81,6 +113,7 @@ export default function MarketingPage() {
           themeTrend: colTheme,
           aesthetic: colAesthetic,
           brandMessage: colMessage,
+          productMix,
         }),
       });
       const data = await res.json();
@@ -100,6 +133,15 @@ export default function MarketingPage() {
   const handleProposeCharter = async () => {
     setSubmitting(true);
     try {
+      const productMix = {
+        camisetasMasculinas: Number(mixMasc || 0),
+        camisetasFemininas: Number(mixFem || 0),
+        camisetasRegataUnisex: Number(mixRegata || 0),
+        bones: Number(mixBones || 0),
+        bermudas: Number(mixBermudas || 0),
+        totalPieces: totalMixPieces,
+      };
+      setCardsCount(totalMixPieces || 24);
       const res = await fetch('/api/admin/workflow', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -111,6 +153,7 @@ export default function MarketingPage() {
           themeTrend: colTheme,
           aesthetic: colAesthetic,
           brandMessage: colMessage,
+          productMix,
         }),
       });
       const data = await res.json();
@@ -382,6 +425,82 @@ export default function MarketingPage() {
                   />
                 </div>
 
+                {/* 5. DIMENSIONAMENTO DO MIX DA COLEÇÃO (TIPOS & QUANTIDADES P/ VITRINE 3X3 E LOTES DO ATELIER) */}
+                <div className={`${styles.innerCardCompact} ${styles.flexColStack}`}>
+                  <div className={styles.flexRowBetween}>
+                    <div>
+                      <div className={styles.decisionTitle}>
+                        📐 5. Dimensionamento do Mix da Coleção (Planejamento de Vitrine 3x3 &amp; Lotes para o Atelier)
+                      </div>
+                      <p className={styles.textBodySmall}>
+                        Defina a quantidade de peças por categoria. Esse dimensionamento organiza as sessões de geração em lote no <strong>Atelier (Depto 08)</strong> e determina o tamanho exato da <strong>Vitrine Oficial (`/`)</strong>.
+                      </p>
+                    </div>
+                    <span
+                      className={`${styles.statusPill} ${
+                        totalMixPieces % 3 === 0
+                          ? styles.statusPillSuccess
+                          : styles.statusPillWarning
+                      }`}
+                    >
+                      📊 Total da Vitrine: {totalMixPieces} Peças ({Math.ceil(totalMixPieces / 3)} fileiras × 3 colunas)
+                    </span>
+                  </div>
+
+                  <div className={styles.autoGridSmall}>
+                    <div>
+                      <label className={styles.formLabel}>👕 Camisetas Masculinas</label>
+                      <input
+                        type="number"
+                        min={0}
+                        value={mixMasc}
+                        onChange={(e) => setMixMasc(Number(e.target.value))}
+                        className={styles.formInput}
+                      />
+                    </div>
+                    <div>
+                      <label className={styles.formLabel}>👚 Camisetas Femininas</label>
+                      <input
+                        type="number"
+                        min={0}
+                        value={mixFem}
+                        onChange={(e) => setMixFem(Number(e.target.value))}
+                        className={styles.formInput}
+                      />
+                    </div>
+                    <div>
+                      <label className={styles.formLabel}>🎽 Camisetas Regata Unisex</label>
+                      <input
+                        type="number"
+                        min={0}
+                        value={mixRegata}
+                        onChange={(e) => setMixRegata(Number(e.target.value))}
+                        className={styles.formInput}
+                      />
+                    </div>
+                    <div>
+                      <label className={styles.formLabel}>🧢 Bonés</label>
+                      <input
+                        type="number"
+                        min={0}
+                        value={mixBones}
+                        onChange={(e) => setMixBones(Number(e.target.value))}
+                        className={styles.formInput}
+                      />
+                    </div>
+                    <div>
+                      <label className={styles.formLabel}>🩳 Bermudas</label>
+                      <input
+                        type="number"
+                        min={0}
+                        value={mixBermudas}
+                        onChange={(e) => setMixBermudas(Number(e.target.value))}
+                        className={styles.formInput}
+                      />
+                    </div>
+                  </div>
+                </div>
+
                 <div className={styles.flexRowBetween}>
                   <div className={styles.flexRowStart}>
                     <button
@@ -389,7 +508,7 @@ export default function MarketingPage() {
                       disabled={submitting}
                       className={styles.btnPrimary}
                     >
-                      💾 Salvar 4 Pilares no BD (Sem Submeter à Votação)
+                      💾 Salvar 4 Pilares + Mix ({totalMixPieces} Peças) no BD (Sem Submeter à Votação)
                     </button>
 
                     <button

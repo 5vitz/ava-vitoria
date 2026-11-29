@@ -114,6 +114,15 @@ const INITIAL_SEED_ARTWORKS = [
 
 export async function GET() {
   try {
+    // Limpa automaticamente os 4 registros estáticos legados de teste caso ainda existam no banco PostgreSQL
+    await prisma.artwork.deleteMany({
+      where: {
+        code: {
+          in: ["AVA-TEST-001", "ART-CUBISTA-01", "ART-CORUJA-02", "ART-ALTINHA-03"],
+        },
+      },
+    });
+
     const dbArtworks = await prisma.artwork.findMany({
       orderBy: { created_at: "asc" },
     });

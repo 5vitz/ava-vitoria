@@ -22,6 +22,24 @@ export interface DecisionQueueItem {
   resolvedAt?: string;
 }
 
+export interface CollectionMixPlan {
+  camisetasMasculinas: number;
+  camisetasFemininas: number;
+  camisetasRegataUnisex: number;
+  bones: number;
+  bermudas: number;
+  totalPieces: number;
+}
+
+export const DEFAULT_COLLECTION_MIX_PLAN: CollectionMixPlan = {
+  camisetasMasculinas: 4,
+  camisetasFemininas: 4,
+  camisetasRegataUnisex: 8,
+  bones: 4,
+  bermudas: 4,
+  totalPieces: 24,
+};
+
 export interface CollectionCharter {
   id: string;
   name: string;             // 1. Um Nome
@@ -30,6 +48,7 @@ export interface CollectionCharter {
   themeTrend: string;       // 2. Um Tema - Uma Tendência
   aesthetic: string;        // 3. Uma Estética
   brandMessage: string;     // 4. Uma Mensagem Clara e Bem Definida (Valores A·V·A)
+  productMix?: CollectionMixPlan; // 5. Dimensionamento do Mix da Coleção (Tipos & Quantidades)
   proposedBy: string;       // Tripoint
   status: "RASCUNHO_SALVO" | "EM_VOTACAO_URNA" | "HOMOLOGADA_4_4";
   decisionId?: string;

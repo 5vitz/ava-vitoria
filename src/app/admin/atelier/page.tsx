@@ -55,6 +55,27 @@ export default function AtelierPage() {
   const [stockApiSource, setStockApiSource] = useState<string>('MAGNIFIC_LIVE_API');
   const [stockApiNotice, setStockApiNotice] = useState<string | null>(null);
   const [selectedRefImage, setSelectedRefImage] = useState<MagnificResourceItem | null>(null);
+  const [selectedBatchRefs, setSelectedBatchRefs] = useState<MagnificResourceItem[]>([]);
+  const [activeBatchCategory, setActiveBatchCategory] = useState<{
+    id: string;
+    label: string;
+    prefix: string;
+    targetCount: number;
+  }>({
+    id: 'camisetasMasculinas',
+    label: '👕 Camisetas Masculinas',
+    prefix: 'MASC',
+    targetCount: 4,
+  });
+  const [batchGeneratedArtworks, setBatchGeneratedArtworks] = useState<
+    Array<{
+      artwork: ArtworkRecord;
+      readingBaseline: WritingMatrix26;
+      scannerMetrics: any;
+    }>
+  >([]);
+  const [activeBatchIndex, setActiveBatchIndex] = useState<number>(0);
+
   const [zoomedRefImage, setZoomedRefImage] = useState<MagnificResourceItem | null>(null);
   const [customRefUrlInput, setCustomRefUrlInput] = useState('');
   const [decomposingRef, setDecomposingRef] = useState(false);
@@ -107,14 +128,12 @@ export default function AtelierPage() {
     setHasHumanSubject(nextHasHuman);
     setManualPromptOverride(null);
     if (!nextHasHuman) {
-      // Desliga automaticamente os fatores humanos/anatômicos
       setDisabledKeysSet((prev) => {
         const next = new Set(prev);
         for (const hk of HUMAN_FACTOR_KEYS) next.add(hk);
         return next;
       });
     } else {
-      // Religa os fatores humanos quando Sujeito Humano = SIM
       setDisabledKeysSet((prev) => {
         const next = new Set(prev);
         for (const hk of HUMAN_FACTOR_KEYS) next.delete(hk);
@@ -134,6 +153,77 @@ export default function AtelierPage() {
       }
       return next;
     });
+  };
+
+  // Alterna uma imagem na Seleção Múltipla em Lote (Matricial)
+  const handleToggleRefInBatch = (item: MagnificResourceItem) => {
+    setCustomRefUrlInput('');
+    setSelectedBatchRefs((prev) => {
+      const exists = prev.some((r) => r.id === item.id);
+      const next = exists ? prev.filter((r) => r.id !== item.id) : [...prev, item];
+      setSelectedRefImage(next[next.length - 1] || null);
+      return next;
+    });
+  };
+
+  // Cria uma matriz inicial dinâmica baseada nos 4 Pilares + Mix que foram digitados no Depto 07 (NUNCA na Bailarina estática!)
+  const buildDynamicCharterMatrix = (charterData: any, catLabel = 'Camiseta Masculina', seqNum = 1): {
+    artwork: ArtworkRecord;
+    readingBaseline: WritingMatrix26;
+  } => {
+    const colName = charterData?.name || 'Coleção Nova Era — Peça Única';
+    const colTheme = charterData?.themeTrend || 'Reload OP ART - anos 60';
+    const colAesthetic = charterData?.aesthetic || 'Uso de Preto & Branco - Criação de Ilusão de Ótica';
+    const colMessage = charterData?.brandMessage || 'O Futuro contém o Passado!';
+    const code = `AVA-OPART-${String(seqNum).padStart(3, '0')}`;
+
+    const dynamicMatrix: WritingMatrix26 = {
+      '01_ontological_essence': `${colTheme} — "${colMessage}" (${colName}).`,
+      '02_archetypal_symbolism': `[Fator Humano Desabilitado — Geometria & Ilusão Óptica Pura]`,
+      '03_emotional_gravity': `[Fator Humano Desabilitado — Precisão Matemática e Movimento Retiniano]`,
+      '04_primary_subject': `${colTheme} (${catLabel}) — ${colAesthetic} (strictly abstract geometric Op-Art pattern, ZERO human figures, ZERO people).`,
+      '05_satellite_elements': 'Camadas geométricas concêntricas e gradientes ópticos em preto e branco.',
+      '06_narrative_context': 'Fundo monocromático limpo com 64% de área clara e integração orgânica à peça.',
+      '07_typography_and_epigraphy': 'Ausência de tipografia sobreposta (foco 100% na geometria Op-Art).',
+      '08_spatial_density_ratio': '64% de espaço aberto / área clara vs. 36% de linhas e sombras pretas de alto contraste.',
+      '09_compositional_geometry': `Geometria óptica centrada em "${colTheme}" com efeito de profundidade tridimensional.`,
+      '10_focal_anchor_point': 'Ponto focal ancorado no centro geométrico da composição.',
+      '11_dynamic_force_vectors': 'Vetores ópticos e repetição linear criando ilusão de movimento.',
+      '12_lighting_source_and_angle': 'Sombreamento volumétrico entre as camadas geométricas criando relevo 3D.',
+      '13_chiaroscuro_depth': `Contraste chiaroscuro estrito: ${colAesthetic}.`,
+      '14_chromatic_hierarchy': 'Monocromia estrita Preto & Branco (Black #000000 & Pure White #FFFFFF).',
+      '15_scale_and_proportions': '[Fator Anatômico Desabilitado — Proporção Geométrica Modular 1080×1440]',
+      '16_visual_silence_level': 'Equilíbrio matemático nas zonas periféricas do grid 3x3.',
+      '17_linework_typology': 'Linhas geométricas vetoriais de alta precisão e modulação Op-Art.',
+      '18_stroke_weight_and_pressure': 'Espessura de linha nítida (1.35px) calibrada para serigrafia 300 DPI.',
+      '19_mass_and_fill_treatment': 'Volumes ópticos construídos exclusivamente por linhas e sombras graduadas.',
+      '20_edge_definition': 'Bordas geométricas ultra-nítidas sem ruído externo.',
+      '21_texture_and_surface_grain': 'Superfície gráfica lisa e vetorial para estamparia 300 DPI.',
+      '22_optical_effects': `${colAesthetic} (${colTheme}).`,
+      '23_framing_and_containment': 'Geometria integrada à peça sem moldura externa artificial.',
+      '24_medium_simulation': 'Matriz Fine-Art 300 DPI homologada para Silk HD (Dimona 3435×4680px) e DTG Kornit (4200×4800px).',
+      '25_zonal_complexity_map': 'Telemetria MDV 3x3: Área Clara=64.2% | Traço=1.35px | Eixo=Geométrico Op-Art',
+      '26_autonomous_signature_dna': `${colName}: ${colTheme} — "${colMessage}"`,
+    };
+
+    return {
+      readingBaseline: dynamicMatrix,
+      artwork: {
+        id: `new-${Date.now()}-${seqNum}`,
+        code,
+        title: `${colTheme} (${catLabel} #${seqNum})`,
+        concept: `${colAesthetic} · ${colMessage}`,
+        project_folder: colName,
+        is_registered: false,
+        coa_hash_sha256: 'Calculado ao salvar o JSON de Escrita',
+        mutated_keys_count: 0,
+        writing_matrix_26: { ...dynamicMatrix },
+        master_print_dimona_url: '3435 × 4680 px (300 DPI — Zero Margem)',
+        master_print_reserva_url: '4200 × 4800 px (300 DPI — PNG Transparente)',
+        preview_image_url: '',
+        default_supplier: 'DIMONA',
+      },
+    };
   };
 
   // Estado para criação de Nova Arte Matriz
@@ -189,8 +279,19 @@ export default function AtelierPage() {
     try {
       const res = await fetch('/api/admin/workflow', { cache: 'no-store' });
       const data = await res.json();
-      if (data.success) {
+      if (data.success && data.state) {
         setWfState(data.state);
+        // Puxa dinamicamente os dados que foram digitados no Depto 07 (4 Pilares + Mix)!
+        if (!selectedArtwork) {
+          const init = buildDynamicCharterMatrix(
+            data.state.activeCharter,
+            'Camiseta Masculina',
+            1
+          );
+          setSelectedArtwork(init.artwork);
+          setReadingMatrixBaseline(init.readingBaseline);
+          setReadingRefTitle(data.state.activeCharter?.themeTrend || 'Reload OP ART - anos 60');
+        }
       }
     } catch (err) {
       console.error('Erro ao buscar workflow no Atelier:', err);
@@ -225,71 +326,138 @@ export default function AtelierPage() {
     }
   };
 
-  // Extrai a Gramática Visual (JSON de Leitura) guiada pela escolha humana (hasHumanSubject: SIM | NÃO)
+  // Decompõe 1 ou MÚLTIPLAS imagens selecionadas em Lote (Processamento em Paralelo / Matricial!)
   const handleDecomposeReferenceToReadingJson = async () => {
-    const refUrl = customRefUrlInput.trim() || selectedRefImage?.previewUrl || '';
-    const refTitle = customRefUrlInput.trim()
-      ? 'Estudo Visual Contemporâneo'
-      : selectedRefImage?.title || 'Estudo Visual Contemporâneo';
+    const batchTargets: Array<{ url: string; title: string; type: string }> =
+      customRefUrlInput.trim().length > 0
+        ? [
+            {
+              url: customRefUrlInput.trim(),
+              title: `${wfState?.activeCharter?.themeTrend || 'Op-Art'} — ${activeBatchCategory.label}`,
+              type: 'vector',
+            },
+          ]
+        : selectedBatchRefs.length > 0
+        ? selectedBatchRefs.map((r) => ({
+            url: r.previewUrl,
+            title: r.title,
+            type: r.type || 'vector',
+          }))
+        : selectedRefImage
+        ? [
+            {
+              url: selectedRefImage.previewUrl,
+              title: selectedRefImage.title,
+              type: selectedRefImage.type || 'vector',
+            },
+          ]
+        : [];
 
-    if (!refUrl) {
-      triggerFeedback('⚠️ Selecione primeiro uma Imagem de Estudo na grade acima para extrair o JSON de Leitura.');
+    if (batchTargets.length === 0) {
+      triggerFeedback('⚠️ Selecione 1 ou mais Imagens de Referência na grade acima para decompor em lote.');
       return;
     }
+
     setDecomposingRef(true);
     try {
-      const res = await fetch('/api/atelier/magnific', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          action: 'DECOMPOSE_REFERENCE_TO_MATRIX26',
-          referenceUrl: refUrl,
-          referenceTitle: refTitle,
-          referenceType: selectedRefImage?.type || 'vector',
-          hasHumanSubject,
-        }),
-      });
-      const data = await res.json();
-      if (data.success && data.readingMatrix26) {
-        setLastScannerMetrics(data.scannerMetrics);
-        setReadingMatrixBaseline(data.readingMatrix26);
-        setReadingRefTitle('Estudo de Gramática Visual MDV');
+      const activeCollectionFolder =
+        wfState?.activeCharter?.name || 'Coleção Nova Era — Peça Única';
+      const activeConcept =
+        wfState?.activeCharter?.themeTrend
+          ? `${wfState.activeCharter.themeTrend} · ${wfState.activeCharter.aesthetic || ''}`
+          : 'Reload OP ART - anos 60 · Uso de Preto & Branco - Ilusão de Ótica';
+
+      // Processamento Matricial em Paralelo (Promise.all) para todas as imagens selecionadas no lote!
+      const results = await Promise.all(
+        batchTargets.map(async (target, idx) => {
+          const res = await fetch('/api/atelier/magnific', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              action: 'DECOMPOSE_REFERENCE_TO_MATRIX26',
+              referenceUrl: target.url,
+              referenceTitle: target.title,
+              referenceType: target.type,
+              hasHumanSubject,
+            }),
+          });
+          const data = await res.json();
+          const seq = idx + 1;
+          const code = `AVA-${activeBatchCategory.prefix}-${String(seq).padStart(2, '0')}`;
+          const matrix: WritingMatrix26 = data.readingMatrix26;
+
+          const artRecord: ArtworkRecord = {
+            id: `new-${Date.now()}-${seq}`,
+            code,
+            title: `${target.title} (${activeBatchCategory.label.replace(/^[^\wÀ-ÿ]+/, '')} #${seq}/${batchTargets.length})`,
+            concept: activeConcept,
+            project_folder: activeCollectionFolder,
+            is_registered: false,
+            coa_hash_sha256: 'Calculado ao salvar o JSON de Escrita',
+            mutated_keys_count: 0,
+            writing_matrix_26: { ...matrix },
+            master_print_dimona_url: '3435 × 4680 px (300 DPI — Zero Margem)',
+            master_print_reserva_url: '4200 × 4800 px (300 DPI — PNG Transparente)',
+            preview_image_url: '',
+            default_supplier: 'DIMONA',
+          };
+
+          return {
+            artwork: artRecord,
+            readingBaseline: matrix,
+            scannerMetrics: data.scannerMetrics,
+            recommendedDisabledKeys: data.recommendedDisabledKeys,
+          };
+        })
+      );
+
+      const validResults = results.filter((r) => Boolean(r.readingBaseline));
+      if (validResults.length > 0) {
+        setBatchGeneratedArtworks(validResults);
+        setActiveBatchIndex(0);
+        const first = validResults[0];
+        setLastScannerMetrics(first.scannerMetrics);
+        setReadingMatrixBaseline(first.readingBaseline);
+        setReadingRefTitle(first.artwork.title);
+        setSelectedArtwork(first.artwork);
         setManualPromptOverride(null);
 
-        if (Array.isArray(data.recommendedDisabledKeys)) {
-          setDisabledKeysSet(new Set(data.recommendedDisabledKeys));
+        if (Array.isArray(first.recommendedDisabledKeys)) {
+          setDisabledKeysSet(new Set(first.recommendedDisabledKeys));
         }
 
-        const nextCode = `AVA-OPART-${String(artworks.length + 1).padStart(3, '0')}`;
-        const activeCollectionFolder = wfState?.activeCharter?.name || 'Coleção Nova Era — Peça Única';
-
-        // Cria sempre uma NOVA Matriz Autoral do zero (sem reaproveitar AVA-TEST-001 da Bailarina)
-        setSelectedArtwork({
-          id: `new-${Date.now()}`,
-          code: nextCode,
-          title: refTitle,
-          concept: wfState?.activeCharter?.themeTrend || 'Reload OP ART - anos 60 · Uso de Preto & Branco - Ilusão de Ótica',
-          project_folder: activeCollectionFolder,
-          is_registered: false,
-          coa_hash_sha256: 'Calculado ao salvar o JSON de Escrita',
-          mutated_keys_count: 0,
-          writing_matrix_26: { ...data.readingMatrix26 },
-          master_print_dimona_url: '3435 × 4680 px (300 DPI — Zero Margem)',
-          master_print_reserva_url: '4200 × 4800 px (300 DPI — PNG Transparente)',
-          preview_image_url: '',
-          default_supplier: 'DIMONA',
-        });
         setOpenStep2MatrixEditor(true);
         setAxisFilter('ESSENTIAL_8');
-        triggerFeedback(data.message);
+        triggerFeedback(
+          `⚡ Processamento Matricial Concluído! ${validResults.length} Prompt(s) de Leitura e Escrita gerados em paralelo para "${activeBatchCategory.label}" (Coleção: ${activeCollectionFolder}).`
+        );
       } else {
-        triggerFeedback(data.error || 'Erro ao extrair gramática visual.');
+        triggerFeedback('Erro ao decompor lote de referências.');
       }
     } catch {
-      triggerFeedback('Erro de conexão ao extrair gramática visual.');
+      triggerFeedback('Erro de conexão ao processar lote de referências.');
     } finally {
       setDecomposingRef(false);
     }
+  };
+
+  const handleSelectBatchMatrixTab = (index: number) => {
+    const item = batchGeneratedArtworks[index];
+    if (!item) return;
+    // Salva alterações feitas na peça anterior dentro do array do lote antes de trocar de aba
+    if (selectedArtwork && batchGeneratedArtworks[activeBatchIndex]) {
+      setBatchGeneratedArtworks((prev) =>
+        prev.map((entry, idx) =>
+          idx === activeBatchIndex ? { ...entry, artwork: selectedArtwork } : entry
+        )
+      );
+    }
+    setActiveBatchIndex(index);
+    setSelectedArtwork(item.artwork);
+    setReadingMatrixBaseline(item.readingBaseline);
+    setLastScannerMetrics(item.scannerMetrics);
+    setReadingRefTitle(item.artwork.title);
+    setManualPromptOverride(null);
   };
 
   const handleGenerateMysticFromWritingJson = async () => {
@@ -394,12 +562,18 @@ export default function AtelierPage() {
           resultUrl: data.savedLocalUrl || null,
         });
         if (data.status === 'COMPLETED' && data.savedLocalUrl && selectedArtwork) {
-          setSelectedArtwork({
+          const updatedArt = {
             ...selectedArtwork,
             preview_image_url: data.savedLocalUrl,
-          });
+          };
+          setSelectedArtwork(updatedArt);
+          setBatchGeneratedArtworks((prev) =>
+            prev.map((entry, idx) =>
+              idx === activeBatchIndex ? { ...entry, artwork: updatedArt } : entry
+            )
+          );
           triggerFeedback(
-            `★ Imagem gerada pelo JSON de Escrita na Magnific API e arquivada em ${data.savedLocalUrl}! Se gostou do resultado, salve e envie ao Jurídico (Flávio) no Passo 3.`
+            `★ Imagem gerada pelo JSON de Escrita na Magnific API e carregada no palco abaixo! Se gostou do resultado, salve e envie ao Jurídico (Flávio) no Passo 3.`
           );
         } else {
           triggerFeedback(
@@ -494,11 +668,6 @@ export default function AtelierPage() {
         if (selectCode) {
           const found = data.artworks.find((a: ArtworkRecord) => a.code === selectCode);
           if (found) setSelectedArtwork(found);
-        } else if (!selectedArtwork && data.artworks.length > 0) {
-          setSelectedArtwork(data.artworks[0]);
-        } else if (selectedArtwork) {
-          const updated = data.artworks.find((a: ArtworkRecord) => a.id === selectedArtwork.id);
-          if (updated) setSelectedArtwork(updated);
         }
       }
     } catch (err) {
@@ -941,6 +1110,76 @@ export default function AtelierPage() {
 
               {openStep1Magnific && (
                 <div className={styles.accordionBody}>
+                  {/* FAIXA DE CONEXÃO DIRETA COM O DEPTO 07: OS 4 PILARES + LOTES DO MIX DA COLEÇÃO */}
+                  <div className={`${styles.innerCard} ${styles.flexColStack}`}>
+                    <div className={styles.flexRowBetween}>
+                      <div>
+                        <div className={styles.decisionTitle}>
+                          📐 Planejamento Matricial Importado do Depto 07: {wfState?.activeCharter?.name || 'Coleção Nova Era — Peça Única'} ({wfState?.activeCharter?.season || 'Verão'}/{wfState?.activeCharter?.year || 2027})
+                        </div>
+                        <p className={styles.textBodySmall}>
+                          <strong>Tema:</strong> {wfState?.activeCharter?.themeTrend || 'Reload OP ART - anos 60'} · <strong>Estética:</strong> {wfState?.activeCharter?.aesthetic || 'Uso de Preto & Branco - Criação de Ilusão de Ótica'} · <strong>Mensagem:</strong> &ldquo;{wfState?.activeCharter?.brandMessage || 'O Futuro contém o Passado!'}&rdquo;
+                        </p>
+                      </div>
+                      <span className={`${styles.statusPill} ${styles.statusPillSuccess}`}>
+                        📊 Mix Total da Vitrine: {wfState?.activeCharter?.productMix?.totalPieces ?? 24} Peças
+                      </span>
+                    </div>
+
+                    <div className={styles.flexRowBetween}>
+                      <div className={styles.flexRowStart}>
+                        <span className={styles.kpiLabel}>🎯 Escolha o Lote de Produtos p/ Selecionar Referências:</span>
+                        {[
+                          {
+                            id: 'camisetasMasculinas',
+                            label: '👕 Camisetas Masculinas',
+                            prefix: 'MASC',
+                            targetCount: wfState?.activeCharter?.productMix?.camisetasMasculinas ?? 4,
+                          },
+                          {
+                            id: 'camisetasFemininas',
+                            label: '👚 Camisetas Femininas',
+                            prefix: 'FEM',
+                            targetCount: wfState?.activeCharter?.productMix?.camisetasFemininas ?? 4,
+                          },
+                          {
+                            id: 'camisetasRegataUnisex',
+                            label: '🎽 Regatas Unisex',
+                            prefix: 'REG',
+                            targetCount: wfState?.activeCharter?.productMix?.camisetasRegataUnisex ?? 8,
+                          },
+                          {
+                            id: 'bones',
+                            label: '🧢 Bonés',
+                            prefix: 'BONE',
+                            targetCount: wfState?.activeCharter?.productMix?.bones ?? 4,
+                          },
+                          {
+                            id: 'bermudas',
+                            label: '🩳 Bermudas',
+                            prefix: 'BERM',
+                            targetCount: wfState?.activeCharter?.productMix?.bermudas ?? 4,
+                          },
+                        ].map((cat) => (
+                          <button
+                            key={cat.id}
+                            type="button"
+                            onClick={() => setActiveBatchCategory(cat)}
+                            className={`${styles.executiveHeaderBtn} ${
+                              activeBatchCategory.id === cat.id ? styles.executiveHeaderBtnActive : ''
+                            }`}
+                          >
+                            {cat.label} ({cat.targetCount} un)
+                          </button>
+                        ))}
+                      </div>
+
+                      <span className={`${styles.statusPill} ${styles.statusPillInfo}`}>
+                        Selecionadas neste Lote: {selectedBatchRefs.length} / {activeBatchCategory.targetCount} imagens
+                      </span>
+                    </div>
+                  </div>
+
                   {/* Barra de Busca na Janela Magnific / Freepik Stock API com Paginação & Seletor de Quantidade */}
                   <form
                     onSubmit={(e) => handleSearchMagnificStock(1, stockLimit, e)}
@@ -948,7 +1187,7 @@ export default function AtelierPage() {
                   >
                     <div className={styles.flexRowBetween}>
                       <div className={styles.decisionTitle}>
-                        🌐 Janela Visual: Acervo Magnific / Freepik Stock Content API (250M+ Referências)
+                        🌐 Janela Visual: Acervo Magnific / Freepik Stock Content API (Selecione 1 ou até {activeBatchCategory.targetCount} imagens em lote)
                       </div>
                       <div className={styles.flexRowStart}>
                         <span className={styles.textMutedSmall}>
@@ -966,7 +1205,7 @@ export default function AtelierPage() {
                           type="text"
                           value={stockSearchTerm}
                           onChange={(e) => setStockSearchTerm(e.target.value)}
-                          placeholder="Ex: skateboard, op art geometric 3d, jazz dancer, streetwear..."
+                          placeholder="Ex: op art geometric 3d, black and white optical illusion..."
                           className={styles.formInput}
                         />
                       </div>
@@ -1041,11 +1280,11 @@ export default function AtelierPage() {
                       <div className={styles.textMutedSmall}>{stockApiNotice}</div>
                     )}
 
-                    {/* Grade Visual de Miniaturas dentro do Painel: Clique na imagem = Amplia (Lightbox) | Clique no botão = Seleciona / Desmarca */}
+                    {/* Grade Visual de Miniaturas dentro do Painel: Clique na imagem = Amplia (Lightbox) | Clique no botão = Adiciona / Remove do Lote */}
                     <div className={styles.stockGalleryGrid}>
                       {stockResources.map((item) => {
-                        const isChosen =
-                          !customRefUrlInput && selectedRefImage?.id === item.id;
+                        const batchIndex = selectedBatchRefs.findIndex((r) => r.id === item.id);
+                        const isChosen = !customRefUrlInput && batchIndex !== -1;
                         return (
                           <div
                             key={item.id}
@@ -1077,23 +1316,18 @@ export default function AtelierPage() {
                               type="button"
                               onClick={(e) => {
                                 e.stopPropagation();
-                                if (isChosen) {
-                                  setSelectedRefImage(null);
-                                } else {
-                                  setSelectedRefImage(item);
-                                  setCustomRefUrlInput('');
-                                }
+                                handleToggleRefInBatch(item);
                               }}
                               className={isChosen ? styles.btnPrimary : styles.btnSecondary}
                               title={
                                 isChosen
-                                  ? 'Clique novamente para desmarcar esta referência'
-                                  : 'Clique para selecionar esta imagem como referência'
+                                  ? 'Clique para remover esta imagem do lote'
+                                  : 'Clique para adicionar esta imagem ao lote selecionado'
                               }
                             >
                               {isChosen
-                                ? '✓ Referência Selecionada (Clique p/ Desmarcar)'
-                                : '🎯 Selecionar Referência'}
+                                ? `✓ Selecionada no Lote (#${batchIndex + 1} de ${selectedBatchRefs.length}) — Desmarcar`
+                                : `🎯 Selecionar p/ Lote (${activeBatchCategory.prefix})`}
                             </button>
                           </div>
                         );
@@ -1101,39 +1335,37 @@ export default function AtelierPage() {
                     </div>
                   </form>
 
-                  {/* Disparo Limpo da Decomposição Integral -> Gera o JSON de Leitura com Decisão Humana (Sujeito Humano: SIM / NÃO) */}
+                  {/* Disparo Limpo da Decomposição Matricial em Paralelo -> Gera 1 ou N JSONs de Leitura simultaneamente */}
                   <div className={`${styles.innerCard} ${styles.flexColStack}`}>
                     <div className={styles.flexRowBetween}>
                       <div>
                         <div className={styles.decisionTitle}>
-                          🔬 Decomposição Integral (MDV Python Scanner ➔ JSON de Leitura)
+                          🔬 Decomposição Matricial em Paralelo (MDV Python Scanner ➔ {selectedBatchRefs.length || 1} Prompt(s) de Leitura)
                         </div>
                         <p className={styles.textBodySmall}>
-                          Antes de decompor, defina se a referência possui <strong>Sujeito Humano</strong>. Quando marcado <strong>NÃO</strong> (ex: Op-Art, Geometria ou Tipografia), os fatores humanos da análise ficam desabilitados e nem entram na geração do prompt.
+                          Selecione <strong>1 ou várias imagens</strong> acima (ex: as {activeBatchCategory.targetCount} de <strong>{activeBatchCategory.label}</strong>), defina se há <strong>Sujeito Humano (SIM / NÃO)</strong> e clique abaixo para gerar todos os Prompts de Leitura e Escrita em paralelo!
                         </p>
                       </div>
-                      {customRefUrlInput || selectedRefImage ? (
+                      {customRefUrlInput || selectedBatchRefs.length > 0 ? (
                         <div className={styles.flexRowStart}>
                           <span className={`${styles.statusPill} ${styles.statusPillSuccess}`}>
-                            Selecionada:{' '}
-                            {customRefUrlInput
-                              ? 'URL Customizada'
-                              : selectedRefImage?.title.slice(0, 32)}
+                            Lote Ativo ({activeBatchCategory.label}): {selectedBatchRefs.length} imagem(ns) selecionada(s)
                           </span>
                           <button
                             type="button"
                             onClick={() => {
+                              setSelectedBatchRefs([]);
                               setSelectedRefImage(null);
                               setCustomRefUrlInput('');
                             }}
                             className={styles.btnSecondary}
                           >
-                            ✕ Limpar Seleção
+                            ✕ Limpar Lote Selecionado
                           </button>
                         </div>
                       ) : (
                         <span className={`${styles.statusPill} ${styles.statusPillWarning}`}>
-                          Nenhuma referência selecionada
+                          Nenhuma referência selecionada no lote
                         </span>
                       )}
                     </div>
@@ -1179,13 +1411,13 @@ export default function AtelierPage() {
                           type="button"
                           onClick={handleDecomposeReferenceToReadingJson}
                           disabled={
-                            decomposingRef || (!selectedRefImage && !customRefUrlInput.trim())
+                            decomposingRef || (selectedBatchRefs.length === 0 && !customRefUrlInput.trim())
                           }
                           className={styles.btnPrimary}
                         >
                           {decomposingRef
-                            ? '🔬 Extraindo Pixels & Gerando JSON de Leitura...'
-                            : `⚡ Decompor Imagem na Íntegra (Sujeito Humano: ${hasHumanSubject ? 'SIM' : 'NÃO'})`}
+                            ? `🔬 Processando Lote de ${selectedBatchRefs.length || 1} Imagem(ns) em Paralelo...`
+                            : `⚡ Decompor ${selectedBatchRefs.length || 1} Imagem(ns) do Lote em Paralelo (Sujeito Humano: ${hasHumanSubject ? 'SIM' : 'NÃO'})`}
                         </button>
                       </div>
 
@@ -1210,14 +1442,19 @@ export default function AtelierPage() {
               >
                 <div className={styles.accordionTitleGroup}>
                   <h2 className={styles.cardHeadingNoBorder}>
-                    🎨 PASSO 2: Editor Limpo de Propriedades (JSON de Leitura ➔ JSON de Escrita) &amp; Gerador de Imagens Magnific
+                    🎨 PASSO 2: Editor Matricial de Propriedades (JSON de Leitura ➔ JSON de Escrita) &amp; Gerador Magnific
                   </h2>
                   <p className={styles.textBodySmall}>
-                    Ligue ou desligue chaves desnecessárias com 1 clique, edite os valores que desejar e gere a nova imagem na Magnific API.
+                    Sincronizado dinamicamente com a <strong>{wfState?.activeCharter?.name || 'Coleção Nova Era — Peça Única'}</strong> (Depto 07). Alterne entre as peças do lote, ligue/desligue chaves e gere as artes.
                   </p>
                 </div>
 
                 <div className={styles.accordionRightGroup}>
+                  {batchGeneratedArtworks.length > 1 && (
+                    <span className={`${styles.statusPill} ${styles.statusPillSuccess}`}>
+                      ⚡ Lote Matricial: {batchGeneratedArtworks.length} Peças Prontas
+                    </span>
+                  )}
                   <span className={styles.statusPill}>
                     🎛️ {26 - disabledKeysSet.size} Chaves Ligadas · {disabledKeysSet.size} Desligadas
                   </span>
@@ -1243,14 +1480,26 @@ export default function AtelierPage() {
 
               {openStep2MatrixEditor && (
                 <div className={styles.accordionBody}>
-                  {!selectedArtwork && (
-                    <div className={styles.innerCard}>
-                      <div className={styles.decisionTitle}>
-                        🧭 Nenhuma Obra Carregada na Matriz Ativa (Banco de Dados Limpo · 0 Testes)
+                  {/* SELETOR DE ABAS DAS PEÇAS DO LOTE PROCESSADO EM PARALELO */}
+                  {batchGeneratedArtworks.length > 1 && (
+                    <div className={`${styles.innerCardCompact} ${styles.flexRowBetween}`}>
+                      <div className={styles.flexRowStart}>
+                        <strong className={styles.textPrimaryBold}>
+                          🗂️ Peças do Lote Processadas em Paralelo ({batchGeneratedArtworks.length}):
+                        </strong>
+                        {batchGeneratedArtworks.map((entry, idx) => (
+                          <button
+                            key={entry.artwork.code}
+                            type="button"
+                            onClick={() => handleSelectBatchMatrixTab(idx)}
+                            className={`${styles.executiveHeaderBtn} ${
+                              activeBatchIndex === idx ? styles.executiveHeaderBtnActive : ''
+                            }`}
+                          >
+                            #{idx + 1} · {entry.artwork.code} ({entry.artwork.title.slice(0, 24)})
+                          </button>
+                        ))}
                       </div>
-                      <p className={styles.textBodySmall}>
-                        Para começar um teste do zero: escolha uma imagem para estudo na janela da Magnific/Freepik no <strong>Passo 1</strong> acima, marque <strong>Sujeito Humano: SIM ou NÃO</strong> e clique em <strong>⚡ Decompor Imagem na Íntegra</strong>.
-                      </p>
                     </div>
                   )}
 
@@ -1263,7 +1512,7 @@ export default function AtelierPage() {
                             Estúdio Autoral AVA: {selectedArtwork.code} — {selectedArtwork.title}
                           </h3>
                           <p className={styles.textBodySmall}>
-                            🛡️ <strong>Isolamento Autoral Ativo (Anti-REA):</strong> À esquerda está o <strong>JSON de Leitura</strong> e à direita o seu <strong>JSON de Escrita</strong>. Chaves desligadas ficam fora do Prompt to Image.
+                            🛡️ <strong>Conectado ao Depto 07 ({selectedArtwork.project_folder}):</strong> {selectedArtwork.concept}. À esquerda está o <strong>JSON de Leitura</strong> e à direita o seu <strong>JSON de Escrita</strong>.
                           </p>
                         </div>
 

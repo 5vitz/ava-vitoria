@@ -225,10 +225,10 @@ export async function POST(req: Request) {
     }
 
     // =========================================================================
-    // FASE 0 (ETAPA 0.0): SALVAR OS 4 PILARES NO BD SEM SUBMETER À VOTAÇÃO
+    // FASE 0 (ETAPA 0.0): SALVAR OS 4 PILARES + MIX DA COLEÇÃO NO BD SEM SUBMETER À VOTAÇÃO
     // =========================================================================
     if (action === "SAVE_COLLECTION_CHARTER_DRAFT") {
-      const { name, season, year, themeTrend, aesthetic, brandMessage } = body;
+      const { name, season, year, themeTrend, aesthetic, brandMessage, productMix } = body;
       if (!name || !themeTrend || !aesthetic || !brandMessage) {
         return NextResponse.json(
           { success: false, error: "Os 4 Pilares da Coleção (Nome, Tema/Tendência, Estética e Mensagem A·V·A) são obrigatórios para salvar." },
@@ -240,6 +240,20 @@ export async function POST(req: Request) {
       const cleanName = name.trim();
       const cleanSeason = season || "Verão";
       const cleanYear = Number(year) || 2027;
+
+      const mix = {
+        camisetasMasculinas: Number(productMix?.camisetasMasculinas ?? 4),
+        camisetasFemininas: Number(productMix?.camisetasFemininas ?? 4),
+        camisetasRegataUnisex: Number(productMix?.camisetasRegataUnisex ?? 8),
+        bones: Number(productMix?.bones ?? 4),
+        bermudas: Number(productMix?.bermudas ?? 4),
+        totalPieces:
+          Number(productMix?.camisetasMasculinas ?? 4) +
+          Number(productMix?.camisetasFemininas ?? 4) +
+          Number(productMix?.camisetasRegataUnisex ?? 8) +
+          Number(productMix?.bones ?? 4) +
+          Number(productMix?.bermudas ?? 4),
+      };
 
       const slugBase = cleanName
         .toLowerCase()
@@ -269,6 +283,7 @@ export async function POST(req: Request) {
         themeTrend: themeTrend.trim(),
         aesthetic: aesthetic.trim(),
         brandMessage: brandMessage.trim(),
+        productMix: mix,
         proposedBy: "Tripoint (07 · Marketing de Produto)",
         status: "RASCUNHO_SALVO",
         collectionDbId: col.id,
@@ -278,7 +293,7 @@ export async function POST(req: Request) {
       await saveWorkflowState(state);
       return NextResponse.json({
         success: true,
-        message: `💾 Os 4 Pilares da Coleção "${cleanName}" (${cleanSeason}/${cleanYear}) foram salvos no Banco de Dados (sem submeter à votação)! Você já pode testar e ajustar livremente no Atelier (Depto 08).`,
+        message: `💾 Os 4 Pilares + Dimensionamento (${mix.totalPieces} peças no Mix da Vitrine) da Coleção "${cleanName}" foram salvos no Banco de Dados! Você já pode trabalhar em lote no Atelier (Depto 08).`,
         state,
         reports: computeReports(state),
       });
@@ -288,7 +303,7 @@ export async function POST(req: Request) {
     // FASE 0 (ETAPA 0.1): PROPOR OS 4 PILARES DA COLEÇÃO (07 · MKT DE PRODUTO -> URNA 4/4)
     // =========================================================================
     if (action === "PROPOSE_COLLECTION_CHARTER") {
-      const { name, season, year, themeTrend, aesthetic, brandMessage } = body;
+      const { name, season, year, themeTrend, aesthetic, brandMessage, productMix } = body;
       if (!name || !themeTrend || !aesthetic || !brandMessage) {
         return NextResponse.json(
           { success: false, error: "Os 4 Pilares da Coleção (Nome, Tema/Tendência, Estética e Mensagem A·V·A) são obrigatórios." },
@@ -299,6 +314,20 @@ export async function POST(req: Request) {
       const charterId = `charter-${Date.now()}`;
       const decisionId = `DEC-COL-${Date.now().toString().slice(-4)}`;
 
+      const mix = {
+        camisetasMasculinas: Number(productMix?.camisetasMasculinas ?? 4),
+        camisetasFemininas: Number(productMix?.camisetasFemininas ?? 4),
+        camisetasRegataUnisex: Number(productMix?.camisetasRegataUnisex ?? 8),
+        bones: Number(productMix?.bones ?? 4),
+        bermudas: Number(productMix?.bermudas ?? 4),
+        totalPieces:
+          Number(productMix?.camisetasMasculinas ?? 4) +
+          Number(productMix?.camisetasFemininas ?? 4) +
+          Number(productMix?.camisetasRegataUnisex ?? 8) +
+          Number(productMix?.bones ?? 4) +
+          Number(productMix?.bermudas ?? 4),
+      };
+
       state.activeCharter = {
         id: charterId,
         name: name.trim(),
@@ -307,6 +336,7 @@ export async function POST(req: Request) {
         themeTrend: themeTrend.trim(),
         aesthetic: aesthetic.trim(),
         brandMessage: brandMessage.trim(),
+        productMix: mix,
         proposedBy: "Tripoint (07 · Marketing de Produto)",
         status: "EM_VOTACAO_URNA",
         decisionId,
@@ -318,9 +348,9 @@ export async function POST(req: Request) {
       state.decisionsQueue.unshift({
         id: decisionId,
         depto: "Fase 0 · 07 · Marketing de Produto (Tripoint)",
-        tag: "Ponto de Partida · 4 Pilares da Coleção",
-        title: `Homologação da Coleção: "${name.trim()}" (${season || "Outono"}/${year || 2027})`,
-        description: `1. Nome: ${name.trim()} | 2. Tema/Tendência: ${themeTrend.trim()} | 3. Estética: ${aesthetic.trim()} | 4. Mensagem A·V·A: "${brandMessage.trim()}". ("Planejar errado é planejar errar" — exige Consenso 4/4 para destravar o Atelier).`,
+        tag: "Ponto de Partida · 4 Pilares + Mix da Coleção",
+        title: `Homologação da Coleção: "${name.trim()}" (${season || "Outono"}/${year || 2027} · ${mix.totalPieces} Peças)`,
+        description: `1. Nome: ${name.trim()} | 2. Tema/Tendência: ${themeTrend.trim()} | 3. Estética: ${aesthetic.trim()} | 4. Mensagem A·V·A: "${brandMessage.trim()}" | 5. Mix (${mix.totalPieces} peças): ${mix.camisetasMasculinas} Masc, ${mix.camisetasFemininas} Fem, ${mix.camisetasRegataUnisex} Regatas, ${mix.bones} Bonés, ${mix.bermudas} Bermudas.`,
         actionPrimary: "Homologar Coleção & Destravar Atelier (08)",
         timeAgo: "Acaba de entrar na Urna",
         votes: {
@@ -336,7 +366,7 @@ export async function POST(req: Request) {
       await saveWorkflowState(state);
       return NextResponse.json({
         success: true,
-        message: `Carta Conceitual da Coleção "${name}" enviada para a Urna de Votação 4/4 na Diretoria Executiva!`,
+        message: `Carta Conceitual da Coleção "${name}" (${mix.totalPieces} peças dimensionadas) enviada para a Urna de Votação 4/4!`,
         state,
         reports: computeReports(state),
       });
