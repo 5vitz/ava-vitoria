@@ -22,6 +22,15 @@ export default function MarketingPage() {
   const [openFase0, setOpenFase0] = useState(true);
   const [openFase2Vitrine, setOpenFase2Vitrine] = useState(false);
   const [openTriosAndCoupon, setOpenTriosAndCoupon] = useState(false);
+  // As 6 Categorias do Catálogo Dimona nascem recolhidas por padrão!
+  const [openDimonaGroups, setOpenDimonaGroups] = useState<Record<string, boolean>>({});
+
+  const toggleDimonaGroup = (groupName: string) => {
+    setOpenDimonaGroups((prev) => ({
+      ...prev,
+      [groupName]: !prev[groupName],
+    }));
+  };
 
   // Fase 0 — Os 5 Pilares da Coleção (Inicializados com o preenchimento do Genera e 0 em todos os tipos da Dimona)
   const [colName, setColName] = useState('Coleção Nova Era — Peça Única');
@@ -431,7 +440,7 @@ export default function MarketingPage() {
                   />
                 </div>
 
-                {/* 5º PILAR: DIMENSIONAMENTO DO MIX DA COLEÇÃO — CATÁLOGO COMPLETO DIMONA (DEFAULT 0) */}
+                {/* 5º PILAR: DIMENSIONAMENTO DO MIX DA COLEÇÃO — 6 ACCORDIONS RETRÁTEIS (INICIALMENTE RECOLHIDOS) */}
                 <div className={`${styles.innerCardCompact} ${styles.flexColStack}`}>
                   <div className={styles.flexRowBetween}>
                     <div>
@@ -439,7 +448,7 @@ export default function MarketingPage() {
                         📐 5. Dimensionamento do Mix da Coleção — Catálogo Oficial Dimona (Default: 0)
                       </div>
                       <p className={styles.textBodySmall}>
-                        Todas as opções de peças disponibilizadas pela <strong>Dimona Dropsimples (975 SKUs)</strong> começam em <strong>0 (zero)</strong>. Preencha apenas as quantidades dos tipos que entrarão nesta Coleção — eles formarão os lotes do <strong>Atelier (Depto 08)</strong> e o total de cards da <strong>Vitrine Oficial (`/`)</strong>.
+                        Clique em qualquer uma das <strong>6 Categorias da Dimona</strong> abaixo para expandir e preencher as quantidades desejadas. Tudo começa em <strong>0 (zero)</strong>.
                       </p>
                     </div>
                     <div className={styles.flexRowStart}>
@@ -464,40 +473,80 @@ export default function MarketingPage() {
                     </div>
                   </div>
 
-                  {dimonaGroups.map((groupName) => {
-                    const groupItems = DIMONA_CATALOG_ITEMS.filter((i) => i.group === groupName);
-                    return (
-                      <div key={groupName} className={`${styles.innerCard} ${styles.flexColTight}`}>
-                        <div className={styles.decisionTitle}>{groupName}</div>
-                        <div className={styles.autoGridSmall}>
-                          {groupItems.map((item) => {
-                            const val = dimonaCounts[item.id] ?? 0;
-                            const isFilled = val > 0;
-                            return (
-                              <div
-                                key={item.id}
-                                className={isFilled ? styles.keyCardModified : ''}
-                                style={{ padding: isFilled ? '6px 8px' : '0', borderRadius: '3px' }}
-                              >
-                                <label className={styles.formLabel}>
-                                  {item.label}
-                                </label>
-                                <input
-                                  type="number"
-                                  min={0}
-                                  value={val}
-                                  onChange={(e) =>
-                                    handleDimonaCountChange(item.id, Number(e.target.value))
-                                  }
-                                  className={styles.formInput}
-                                />
+                  <div className={styles.flexColTight}>
+                    {dimonaGroups.map((groupName) => {
+                      const groupItems = DIMONA_CATALOG_ITEMS.filter((i) => i.group === groupName);
+                      const isOpen = Boolean(openDimonaGroups[groupName]);
+                      const groupTotalPieces = groupItems.reduce(
+                        (acc, it) => acc + (Number(dimonaCounts[it.id]) || 0),
+                        0
+                      );
+                      const groupActiveTypes = groupItems.filter(
+                        (it) => (Number(dimonaCounts[it.id]) || 0) > 0
+                      ).length;
+
+                      return (
+                        <div key={groupName} className={styles.subAccordionBox}>
+                          <div
+                            className={styles.subAccordionHeader}
+                            onClick={() => toggleDimonaGroup(groupName)}
+                          >
+                            <div className={styles.flexRowStart}>
+                              <strong>{groupName}</strong>
+                              <span className={styles.textMutedSmall}>
+                                ({groupItems.length} modelos disponíveis)
+                              </span>
+                            </div>
+
+                            <div className={styles.flexRowStart}>
+                              {groupTotalPieces > 0 ? (
+                                <span className={`${styles.statusPill} ${styles.statusPillSuccess}`}>
+                                  ✓ {groupActiveTypes} modelo(s) · {groupTotalPieces} peça(s)
+                                </span>
+                              ) : (
+                                <span className={styles.statusPill}>0 peças</span>
+                              )}
+                              <span className={styles.accordionToggleBtn}>
+                                {isOpen ? '▲ Recolher' : '▼ Expandir Categoria'}
+                              </span>
+                            </div>
+                          </div>
+
+                          {isOpen && (
+                            <div className={styles.subAccordionContent}>
+                              <div className={styles.dimonaCatalogGrid}>
+                                {groupItems.map((item) => {
+                                  const val = dimonaCounts[item.id] ?? 0;
+                                  const isFilled = val > 0;
+                                  return (
+                                    <div
+                                      key={item.id}
+                                      className={`${styles.dimonaInputCard} ${
+                                        isFilled ? styles.keyCardModified : ''
+                                      }`}
+                                    >
+                                      <label className={styles.formLabel} style={{ margin: 0 }}>
+                                        {item.label}
+                                      </label>
+                                      <input
+                                        type="number"
+                                        min={0}
+                                        value={val}
+                                        onChange={(e) =>
+                                          handleDimonaCountChange(item.id, Number(e.target.value))
+                                        }
+                                        className={styles.formInput}
+                                      />
+                                    </div>
+                                  );
+                                })}
                               </div>
-                            );
-                          })}
+                            </div>
+                          )}
                         </div>
-                      </div>
-                    );
-                  })}
+                      );
+                    })}
+                  </div>
                 </div>
 
                 <div className={styles.flexRowBetween}>

@@ -1581,6 +1581,26 @@
   border: 1px dashed rgba(0, 0, 0, 0.22) !important;
 }
 
+.dimonaCatalogGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 10px;
+  align-items: stretch;
+}
+
+.dimonaInputCard {
+  background: var(--admin-surface-card);
+  border: var(--admin-border-card);
+  border-radius: var(--admin-radius-card);
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 8px;
+  box-sizing: border-box;
+  transition: all 0.2s ease;
+}
+
 .stockGalleryGrid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
