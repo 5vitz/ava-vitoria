@@ -7,6 +7,7 @@ import { usePathname } from 'next/navigation';
 import { getSession, signOut } from 'next-auth/react';
 import ChangePasswordModal from './ChangePasswordModal';
 import BoardroomPopup, { GuestCredentialItem } from './BoardroomPopup';
+import DepartmentInboxTray from './DepartmentInboxTray';
 import styles from './admin-cockpit.module.css';
 
 interface DeptLink {
@@ -126,7 +127,8 @@ export default function AdminHeader() {
     }
   };
 
-  const isDiretoriaActive = pathname === '/admin/diretoria' || pathname === '/admin';
+  const isDiretoriaActive =
+    pathname === '/admin/diretoria' || pathname.startsWith('/admin/diretoria/');
 
   const onlinePartnersCount = PARTNERS_PRESENCE.filter((p) => {
     const isCurrent = p.username === normalizedUsername;
@@ -278,6 +280,8 @@ export default function AdminHeader() {
             })}
           </div>
         </nav>
+
+        <DepartmentInboxTray />
       </div>
 
       <BoardroomPopup

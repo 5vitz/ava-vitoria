@@ -46,16 +46,23 @@ Para impedir que o chat vire uma lista desorganizada onde não se encontra nada:
 - **Fluxo 2 — Convocação de Reunião em Primeiro Lugar:**
   O sócio clica em **`[ 🚨 CONVOCAR REUNIÃO ]`**, a Sala abre, ele grava o **Nome da Pauta**, o sistema convoca os sócios e ele anexa o documento durante a reunião.
 
-### 2.4. Seletor `ANEXAR / ENVIAR PARA:` + Checkbox `"Enviar para mim também"`
-- Barra de seleção de destinatários integrada ao compositor da Sala:
-  - Opções: **`[ TODOS ]`** | **`[ Flávio ]`** | **`[ Armando ]`** | **`[ Tripoint ]`** | **`[ Gustavo ]`** (+ **`[ 🔑 Convidado Nível 2 ]`** quando conectado, ex.: `🔑 Contador`).
-  - **Bloqueio de Auto-Seleção Primária:** O botão do próprio sócio logado fica desabilitado na seleção principal.
-  - **Caixinha `☑️ Enviar para mim também`:** Quando marcada, o próprio sócio remetente também recebe no seu WhatsApp/E-mail o protocolo e o alerta do anexo disparado pelo Agente Porteiro.
+### 2.4. Roteamento Operacional Interdepartamental `📤 DE (Remetente · Depto)` ➔ `📥 PARA (Destinatário · Depto)` & Caixa de Entrada nos Departamentos (`DepartmentInboxTray.tsx`)
+- A Sala de Reuniões funciona como o **Hub Oficial de Uploads Operacionais da Plataforma** (mesmo sem convocar reunião de vídeo).
+- **Linha 1 (`📤 DE — Remetente & Departamento de Origem`):** O sócio logado seleciona por qual dos seus 2 departamentos está despachando o arquivo (ex.: Tripoint assina como `Tripoint · 08 Atelier`; Armando assina como `Armando · 03 Arq & TI` ou `Armando · 04 Produção`) + checkbox `☑️ Arquivar cópia no meu Depto`.
+- **Linha 2 (`📥 PARA — Destinatário & Departamento de Destino`):** Botões explícitos de **Sócio + Departamento (`01` a `08`)**, todos 100% clicáveis (inclusive os próprios departamentos do remetente):
+  - `[ 🏛️ TODOS (01 a 08) ]`
+  - `[ Flávio · 01 Jurídico ]` | `[ Flávio · 02 Financeiro ]`
+  - `[ Armando · 03 Arq & TI ]` | `[ Armando · 04 Produção ]`
+  - `[ Gustavo · 05 SAC ]` | `[ Gustavo · 06 Mkt Vendas ]`
+  - `[ Tripoint · 07 Mkt Produto ]` | `[ Tripoint · 08 Atelier ]`
+  - *(+ `[ 🔑 Convidado Nível 2 ]` quando ativo)*.
+- **Caixa de Entrada Operacional Automática (`src/app/admin/DepartmentInboxTray.tsx`):**
+  - Todo arquivo anexado na Sala de Reuniões aterrissa automaticamente dentro da página do(s) Departamento(s) selecionado(s) em `📥 PARA` (ex.: `/admin/producao` quando o Tripoint envia as matrizes 300 DPI no padrão Dimona para `Armando · 04 Produção`), exibindo um Accordion no topo do departamento com contador de arquivos, `DE ➔ PARA`, Assunto, Descrição e botões `[ ⬇ Baixar / Abrir ]` e `[ 💬 Ver na Sala ]`.
 
 ### 2.5. O Agente "Porteiro do Conselho" (Arauto Societário)
 - Atua como secretário executivo automatizado da Sala de Reuniões:
-  - A cada documento anexado, mensagem enviada ou reunião convocada, lê o **Assunto / Nome da Pauta**, o **Autor**, o **Arquivo** e os destinatários de **`ANEXAR / ENVIAR PARA`** (incluindo a flag `Enviar para mim também`).
-  - Publica instantaneamente na timeline da Sala o **Recibo de Protocolo Oficial**.
+  - A cada documento anexado, mensagem enviada ou reunião convocada, lê o **Assunto / Nome da Pauta**, o **`DE: [Sócio — Depto Origem]`**, o **Arquivo** e os destinatários de **`PARA: [Sócio — Depto Destino]`**.
+  - Publica instantaneamente na timeline da Sala o **Recibo de Protocolo Operacional** confirmando o roteamento para a Caixa de Entrada do(s) Departamento(s).
   - Dispara a notificação externa (WhatsApp / E-mail) avisando sobre o anexo e seu Assunto.
 
 ### 2.6. Controle de Senhas em 2 Níveis de Acesso (`🔑 Senha` — Sócios & Convidados Externos)
@@ -65,12 +72,16 @@ O acesso ao Painel exige senha, e o modal do botão **`🔑 Senha`** (com `580px
 - **🏛️ Senha Nível 2 (Acesso ao Painel + Sala de Reuniões):**
   Projetado para **Contador, Advogado ou Consultor Especialista**. Com a senha Nível 2, o convidado entra no Painel **e participa da Sala de Reuniões e Compartilhamentos**:
   1. Aparece identificado na barra superior de `CONECTADOS (4+1)` como **`🟢 🔑 Contador (Nível 2)`**;
-  2. Aparece automaticamente como opção selecionável na barra **`🎯 ANEXAR / ENVIAR PARA: [ 🔑 Contador ]`** para que os sócios possam anexar documentos diretamente para ele;
+  2. Aparece automaticamente como opção selecionável na barra **`📥 PARA: [ 🔑 Contador ]`** para que os sócios possam anexar documentos diretamente para ele;
   3. Ganha quadro próprio na **Sala de Vídeo** para participar da reunião com os 4 sócios.
 
-### 2.7. Ergonomia Visual e Anti-Quebra de Layout (Regras de CSS Homologadas no Protótipo)
+### 2.7. Ergonomia Visual, Sensor de Áudio (VU Meter) e Modo Cinema 100% no Compartilhamento de Tela
 - **Zero Barra de Rolagem Horizontal (`overflow-x: hidden`):** As mensagens e cards de anexos quebram linha automaticamente (`word-break: break-word` e `flex-wrap: wrap`), mantendo os botões **`BAIXAR / ABRIR`** e **`🚨 CONVOCAR REUNIÃO`** sempre 100% dentro do card da mensagem.
-- **Palco de Vídeo Compacto em Meia Página:** Quadros de câmera com altura otimizada (`min-height: 112px`) e barra de controles de vídeo (`🎙️ Mic`, `📹 Câmera`, `🖥️ Compartilhar Tela`, `⛶ Maximizar`, `✕ Sair Vídeo`) com `flex: 1 1 auto` e `flex-wrap: wrap` para nunca cortar botões nas bordas laterais.
+- **Sensor Visual de Áudio em Tempo Real (VU Meter via `Web Audio API / AnalyserNode`):**
+  - Funciona independentemente da câmera estar ligada ou desligada, exibindo no rodapé do card do sócio logado (`● VOZ (XX%)` com barra gráfica modulada + borda verde esmeralda pulsante `#10B981`) e 4 barras de equalizador dentro do botão `🎙️ Mic ON`.
+  - Os streams de vídeo (`{ video: true, audio: false }`) e áudio (`{ audio: true, video: false }`) são desacoplados para eliminar conflitos de hardware no Google Chrome.
+- **Modo Cinema 100% Tela Compartilhada (`.screenShareFullOverlay`):**
+  - Ao clicar em **`🖥️ Compartilhar Tela`** (configurado com `displaySurface: 'browser'` e `selfBrowserSurface: 'include'` para listar todas as abas abertas no Google Chrome), a apresentação assume **100% da janela (`100vw × 100vh`, `top: 0`, `left: 0` + `requestFullscreen()`)**, ocultando temporariamente os 4 cards de câmera e o chat para que a tela compartilhada nunca fique achatada, exibindo apenas uma barra superior de `44px` com o sensor de microfone e o botão vermelho **`⬅ Voltar / Encerrar Compartilhamento`**.
 - **Botão de Envio Compacto com Flecha em 45° para Cima (`↗`):** Botão quadrado preto sólido (`36×36px`) com ícone SVG de flecha inclinada a 45° para cima, maximizando a largura útil da caixa de texto (`msg-input`).
 
 ### 2.8. Nova Nomenclatura e Divisão Conceitual dos Departamentos (`05`, `06` e `07`)

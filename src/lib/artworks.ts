@@ -333,14 +333,21 @@ export interface ArtworkRecord {
   updated_at?: string;
 }
 
+export type SubjectCategory = "HUMAN" | "ORGANIC" | "GEOMETRIC" | "TYPOGRAPHY";
+
 export interface CompilePromptOptions {
   disabledKeys?: Set<keyof WritingMatrix26> | Array<keyof WritingMatrix26>;
   hasHumanSubject?: boolean;
+  subjectCategory?: SubjectCategory;
 }
 
 /**
  * Compila automaticamente o Prompt to Image estruturado a partir das 26 Chaves Canônicas,
- * omitindo chaves desabilitadas pelo Diretor Criativo e aplicando o modo Sujeito Humano (SIM / NÃO).
+ * omitindo chaves desabilitadas pelo Diretor Criativo e aplicando a Categoria Taxonômica do Sujeito:
+ * - HUMAN (Humano / Figurativo Humano)
+ * - ORGANIC (Orgânico / Animal / Ser Vivo Não-Humano / Natureza)
+ * - GEOMETRIC (Geométrico / Op-Art / Abstrato)
+ * - TYPOGRAPHY (Tipografia / Mensagem de Texto / Lettering Autoral)
  */
 export function compilePromptFromMatrix26(
   matrix: WritingMatrix26,
@@ -352,7 +359,21 @@ export function compilePromptFromMatrix26(
   const disabledSet = new Set<keyof WritingMatrix26>(
     options?.disabledKeys ? Array.from(options.disabledKeys) : []
   );
-  const hasHuman = options?.hasHumanSubject ?? true;
+
+  const category: SubjectCategory =
+    options?.subjectCategory ||
+    (options?.hasHumanSubject === true
+      ? "HUMAN"
+      : options?.hasHumanSubject === false
+      ? "GEOMETRIC"
+      : "GEOMETRIC");
+
+  const categoryHeaderMap: Record<SubjectCategory, string> = {
+    HUMAN: "CATEGORIA 1 · HUMANO / FIGURATIVO HUMANO",
+    ORGANIC: "CATEGORIA 2 · ORGÂNICO / SER VIVO (ANIMAL / FAUNA / FLORA)",
+    GEOMETRIC: "CATEGORIA 3 · GEOMÉTRICO / OP-ART & ABSTRATO",
+    TYPOGRAPHY: "CATEGORIA 4 · TIPOGRAFIA & MENSAGEM DE TEXTO AUTORAL",
+  };
 
   const valIfActive = (key: keyof WritingMatrix26): string => {
     if (disabledSet.has(key)) return "";
@@ -368,7 +389,7 @@ export function compilePromptFromMatrix26(
   };
 
   const lines: string[] = [
-    `OBRA AUTORAL AVA${title ? `: ${title}` : ""} (${hasHuman ? "MODO FIGURATIVO / SUJEITO HUMANO: SIM" : "MODO GEOMÉTRICO / OP-ART / TEXTO — SUJEITO HUMANO: NÃO"})`,
+    `OBRA AUTORAL AVA${title ? `: ${title}` : ""} (${categoryHeaderMap[category]})`,
   ];
 
   const seg1 = joinParts([
@@ -419,14 +440,22 @@ export function compilePromptFromMatrix26(
   if (seg6) lines.push(`• Fisiologia do Traço & 300 DPI: ${seg6}`);
 
   const seg7 = joinParts([
+    { label: "Tipografia & Epigrafia", text: valIfActive("07_typography_and_epigraphy") },
     { label: "Assinatura DNA", text: valIfActive("26_autonomous_signature_dna") },
-    { label: "Tipografia", text: valIfActive("07_typography_and_epigraphy") },
   ]);
-  if (seg7) lines.push(`• Diretriz Gráfica: ${seg7}`);
+  if (seg7) lines.push(`• Diretriz Gráfica & Tipográfica: ${seg7}`);
 
-  if (!hasHuman) {
+  if (category === "GEOMETRIC") {
     lines.push(
-      `• TRAVA NÃO-HUMANA ATIVA: Strictly abstract geometric / optical / graphic artwork. ZERO human figures, ZERO people, ZERO body parts, ZERO characters.`
+      `• TRAVA GEOMÉTRICA / OP-ART ATIVA: Strictly abstract geometric / optical artwork. ZERO human figures, ZERO animals, ZERO characters.`
+    );
+  } else if (category === "ORGANIC") {
+    lines.push(
+      `• TRAVA ORGÂNICA / SER VIVO ATIVA: Living organic subject (animal, fauna, flora, natural anatomy and expressive texture). ZERO human people or human faces.`
+    );
+  } else if (category === "TYPOGRAPHY") {
+    lines.push(
+      `• TRAVA TIPOGRÁFICA / MENSAGEM DE TEXTO ATIVA: Pure typographic / lettering graphic statement with razor-sharp calligraphy and vector kerning. ZERO human figures, ZERO animals.`
     );
   }
 

@@ -7,10 +7,44 @@ export async function GET(req: Request) {
   try {
     const { searchParams } = new URL(req.url);
     const pautaId = searchParams.get("pautaId");
+    const deptCode = searchParams.get("deptCode"); // Ex: "04", "01", "DIRETORIA"
+
+    // Filtro por Departamento para a Bandeja "📥 Arquivos & Documentos Recebidos da Sala de Reuniões"
+    if (deptCode) {
+      const allDocs = await prisma.boardChatMessage.findMany({
+        where: {
+          is_system_porteiro: false,
+          NOT: { attachment_name: null },
+        },
+        orderBy: { created_at: "desc" },
+        take: 60,
+      });
+
+      const filtered = allDocs.filter((m) => {
+        const recs = Array.isArray(m.recipients) ? m.recipients : [];
+        if (deptCode === "DIRETORIA") {
+          return recs.some((r) => {
+            const s = String(r || "");
+            return s === "TODOS" || s.includes("Diretoria");
+          });
+        }
+        return recs.some((r) => {
+          const s = String(r || "");
+          return (
+            s === "TODOS" ||
+            s.includes(`Depto ${deptCode}`) ||
+            s.includes(`${deptCode} ·`) ||
+            s.startsWith(`${deptCode} `)
+          );
+        });
+      });
+
+      return NextResponse.json({ messages: filtered });
+    }
 
     if (!pautaId) {
       return NextResponse.json(
-        { error: "pautaId é obrigatório" },
+        { error: "pautaId ou deptCode é obrigatório" },
         { status: 400 }
       );
     }
@@ -67,7 +101,7 @@ export async function POST(req: Request) {
         .toString()
         .toLowerCase();
     const authorName =
-      body.authorName || session?.user?.name || "Armando (03 · Arquitetura & 04 · Produção)";
+      body.authorName || session?.user?.name || "Armando — Depto 04 · Produção";
 
     const userMessage = await prisma.boardChatMessage.create({
       data: {
@@ -86,15 +120,15 @@ export async function POST(req: Request) {
       },
     });
 
-    // Agente Porteiro do Conselho (Arauto Societário) registra protocolo imediato
+    // Agente Porteiro do Conselho (Arauto Societário) registra protocolo imediato com DE -> PARA (Depto)
     const destLabel = recipients.includes("TODOS")
-      ? "TODOS os Sócios"
-      : recipients.join(", ");
+      ? "TODOS os Sócios & Departamentos (01 a 08)"
+      : recipients.join(" | ");
     const senderShort = authorName.split(" ")[0];
-    const copyNote = copySender ? ` + [Cópia para ${senderShort}]` : "";
+    const copyNote = copySender ? ` + [Cópia arquivada para ${senderShort}]` : "";
     const fileNotice = attachmentName
-      ? `o documento "${attachmentName}"`
-      : "uma mensagem";
+      ? `o arquivo "${attachmentName}"`
+      : "uma mensagem operacional";
 
     const porteiroMessage = await prisma.boardChatMessage.create({
       data: {
@@ -102,7 +136,7 @@ export async function POST(req: Request) {
         author_username: "porteiro_ia",
         author_name: "🤖 Agente Porteiro do Conselho (Arauto Societário)",
         subject,
-        content: `✅ Agente Porteiro notificou [${destLabel}]${copyNote}: Enviado alerta via WhatsApp/E-mail sobre ${fileNotice} com Assunto: "${subject}".`,
+        content: `✅ Protocolo Operacional Registrado · DE: [${authorName}] ➔ PARA: [${destLabel}]${copyNote}. Roteado automaticamente para a Caixa de Entrada do(s) Departamento(s) e notificado sobre ${fileNotice} (Assunto: "${subject}").`,
         recipients,
         copy_sender: copySender,
         is_system_porteiro: true,

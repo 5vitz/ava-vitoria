@@ -57,6 +57,17 @@ const PARTNERS_INFO = [
   { username: 'gustavo', name: 'Gustavo', initials: 'GU', dept: '05 · SAC / 06 · Mkt Vendas' },
 ];
 
+export const DEPARTMENTS_ROUTING = [
+  { code: '01', label: 'Flávio — Depto 01 · Jurídico', shortPill: 'Flávio · 01 Jurídico', owner: 'flavio', partnerName: 'Flávio', deptName: 'Depto 01 · Jurídico & Compliance', path: '/admin/juridico' },
+  { code: '02', label: 'Flávio — Depto 02 · Financeiro', shortPill: 'Flávio · 02 Financeiro', owner: 'flavio', partnerName: 'Flávio', deptName: 'Depto 02 · Financeiro, Fiscal & ERP', path: '/admin/financeiro' },
+  { code: '03', label: 'Armando — Depto 03 · Arquitetura & TI', shortPill: 'Armando · 03 Arq & TI', owner: 'armando', partnerName: 'Armando', deptName: 'Depto 03 · Arquitetura & TI', path: '/admin/engenharia' },
+  { code: '04', label: 'Armando — Depto 04 · Produção', shortPill: 'Armando · 04 Produção', owner: 'armando', partnerName: 'Armando', deptName: 'Depto 04 · Produção & Fornecedores', path: '/admin/producao' },
+  { code: '05', label: 'Gustavo — Depto 05 · SAC', shortPill: 'Gustavo · 05 SAC', owner: 'gustavo', partnerName: 'Gustavo', deptName: 'Depto 05 · SAC', path: '/admin/atendimento' },
+  { code: '06', label: 'Gustavo — Depto 06 · Mkt de Vendas', shortPill: 'Gustavo · 06 Mkt Vendas', owner: 'gustavo', partnerName: 'Gustavo', deptName: 'Depto 06 · Marketing de Vendas', path: '/admin/vendas' },
+  { code: '07', label: 'Tripoint — Depto 07 · Mkt de Produto', shortPill: 'Tripoint · 07 Mkt Produto', owner: 'tripoint', partnerName: 'Tripoint', deptName: 'Depto 07 · Marketing de Produto', path: '/admin/marketing' },
+  { code: '08', label: 'Tripoint — Depto 08 · Atelier', shortPill: 'Tripoint · 08 Atelier', owner: 'tripoint', partnerName: 'Tripoint', deptName: 'Depto 08 · Atelier Criativo', path: '/admin/atelier' },
+];
+
 export default function BoardroomPopup({
   isOpen,
   startLockedNewPauta,
@@ -359,6 +370,7 @@ export default function BoardroomPopup({
   const [msgText, setMsgText] = useState<string>('');
   const [pickedFile, setPickedFile] = useState<File | null>(null);
   const [sending, setSending] = useState<boolean>(false);
+  const [messagePriority, setMessagePriority] = useState<'NORMAL' | 'IMPORTANTE' | 'URGENTE'>('NORMAL');
 
   // Arraste livre da janela
   const draggingRef = useRef<boolean>(false);
@@ -366,6 +378,21 @@ export default function BoardroomPopup({
 
   const normalizedUser =
     currentUsername === 'admin' || !currentUsername ? 'armando' : currentUsername.toLowerCase();
+
+  // Departamentos que pertencem ao sócio logado (DE: Remetente — Depto Origem)
+  const myOwnedDepts = DEPARTMENTS_ROUTING.filter((d) => d.owner === normalizedUser);
+  const defaultSenderLabel =
+    myOwnedDepts.length > 0
+      ? myOwnedDepts[0].label
+      : `${currentDisplayName || 'Armando'} — Diretoria Executiva`;
+  const [senderDeptLabel, setSenderDeptLabel] = useState<string>(defaultSenderLabel);
+
+  useEffect(() => {
+    const owned = DEPARTMENTS_ROUTING.filter((d) => d.owner === normalizedUser);
+    if (owned.length > 0 && !owned.some((d) => d.label === senderDeptLabel)) {
+      setSenderDeptLabel(owned[0].label);
+    }
+  }, [normalizedUser, senderDeptLabel]);
 
   // Posicionamento cirúrgico da barra minimizada (Print 2 do Genera) e modo split
   const fitToRightCard = useCallback((shaded: boolean) => {
@@ -720,17 +747,21 @@ export default function BoardroomPopup({
         }
       }
 
-      const partnerObj = PARTNERS_INFO.find((p) => p.username === normalizedUser);
-      const authorLabel = partnerObj
-        ? `${partnerObj.name} (${partnerObj.dept})`
-        : currentDisplayName;
+      const authorLabel = senderDeptLabel || currentDisplayName;
+      const cleanSubj = subj.replace(/^\[(🔴 URGENTE|🟡 IMPORTANTE)\]\s*/i, '');
+      const prioritySubj =
+        messagePriority === 'URGENTE'
+          ? `[🔴 URGENTE] ${cleanSubj}`
+          : messagePriority === 'IMPORTANTE'
+          ? `[🟡 IMPORTANTE] ${cleanSubj}`
+          : cleanSubj;
 
       const msgRes = await fetch('/api/admin/boardroom/messages', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           pautaId: selectedPautaId,
-          subject: subj,
+          subject: prioritySubj,
           content: text,
           recipients: selectedRecipients,
           copySender: copyMe,
@@ -749,7 +780,20 @@ export default function BoardroomPopup({
         ]);
         setMsgText('');
         setPickedFile(null);
+        setMessagePriority('NORMAL');
         if (fileInputRef.current) fileInputRef.current.value = '';
+        // Dispara evento global para atualizar imediatamente a Caixa Postal do Departamento aberto atrás
+        window.dispatchEvent(
+          new CustomEvent('ava:boardroom-doc-sent', {
+            detail: {
+              priority: messagePriority,
+              subject: prioritySubj,
+              recipients: selectedRecipients,
+              sender: authorLabel,
+              attachmentName: uploadedMeta.attachmentName || null,
+            },
+          })
+        );
       }
     } catch {
       alert('Erro ao enviar mensagem ou documento.');
@@ -1235,14 +1279,14 @@ export default function BoardroomPopup({
                   className={`${styles.msgBubble} ${isOwn ? styles.msgBubbleOwn : ''}`}
                 >
                   <div className={styles.msgMeta}>
-                    <span className={styles.msgAuthor}>{m.author_name}</span>
+                    <span className={styles.msgAuthor}>📤 DE: {m.author_name}</span>
                     <span className={styles.msgTime}>{formatTime(m.created_at)}</span>
                   </div>
-                  <div className={styles.msgSubjectLine}>📌 Assunto: {m.subject}</div>
                   <div className={styles.msgRecipientsLine}>
-                    🎯 Anexado / Enviado para: {destDisplay}
-                    {m.copy_sender ? ` · ☑️ Cópia enviada para ${m.author_name.split(' ')[0]}` : ''}
+                    📥 <strong>PARA:</strong> {destDisplay}
+                    {m.copy_sender ? ` · ☑️ Cópia p/ Remetente (${m.author_name.split(' ')[0]})` : ''}
                   </div>
+                  <div className={styles.msgSubjectLine}>📌 Assunto: {m.subject}</div>
                   {m.content && <div className={styles.msgBody}>{m.content}</div>}
 
                   {m.attachment_name && (
@@ -1290,64 +1334,32 @@ export default function BoardroomPopup({
           <div ref={messagesEndRef} />
         </div>
 
-        {/* 6. COMPOSER COMPLETO */}
+        {/* 6. COMPOSER COMPLETO COM ROTEAMENTO DE: REMETENTE (DEPTO) -> PARA: DESTINATÁRIO (DEPTO) */}
         <div className={styles.composerPanel}>
-          <div className={styles.recipientsBar}>
+          {/* LINHA 1 DO ROTEAMENTO: DE (REMETENTE & SEU DEPARTAMENTO DE ORIGEM) */}
+          <div className={styles.recipientsBar} style={{ borderBottom: '1px dashed rgba(0,0,0,0.12)', paddingBottom: '5px' }}>
             <div className={styles.recipientsLeft}>
-              <span className={styles.recLabel}>🎯 Anexar / Enviar Para:</span>
-              <button
-                type="button"
-                className={`${styles.recPill} ${
-                  selectedRecipients.includes('TODOS') ? styles.recPillSelected : ''
-                }`}
-                onClick={() => handleToggleRecipient('TODOS')}
-              >
-                TODOS
-              </button>
-
-              {PARTNERS_INFO.map((p) => {
-                const isSelf = p.username === normalizedUser;
-                if (isSelf) {
+              <span className={styles.recLabel}>📤 DE (Remetente · Depto):</span>
+              {myOwnedDepts.length > 0 ? (
+                myOwnedDepts.map((dept) => {
+                  const active = senderDeptLabel === dept.label;
                   return (
                     <button
-                      key={p.username}
+                      key={dept.code}
                       type="button"
-                      className={`${styles.recPill} ${styles.recPillSelfDisabled}`}
-                      title="Você é o remetente logado"
-                      disabled
+                      className={`${styles.recPill} ${active ? styles.recPillSelected : ''}`}
+                      onClick={() => setSenderDeptLabel(dept.label)}
+                      title={`Assinar envio como ${dept.label}`}
                     >
-                      {p.name} (Você)
+                      {dept.shortPill}
                     </button>
                   );
-                }
-
-                const isSelected = selectedRecipients.includes(p.name);
-                return (
-                  <button
-                    key={p.username}
-                    type="button"
-                    className={`${styles.recPill} ${isSelected ? styles.recPillSelected : ''}`}
-                    onClick={() => handleToggleRecipient(p.name)}
-                  >
-                    {p.name}
-                  </button>
-                );
-              })}
-
-              {level2Guests.map((g) => {
-                const isSelected = selectedRecipients.includes(g.guest_name);
-                return (
-                  <button
-                    key={g.id}
-                    type="button"
-                    className={`${styles.recPill} ${isSelected ? styles.recPillSelected : ''}`}
-                    style={{ borderStyle: 'dashed' }}
-                    onClick={() => handleToggleRecipient(g.guest_name)}
-                  >
-                    🔑 {g.guest_name}
-                  </button>
-                );
-              })}
+                })
+              ) : (
+                <span className={`${styles.recPill} ${styles.recPillSelected}`}>
+                  {senderDeptLabel}
+                </span>
+              )}
             </div>
 
             <label className={styles.copyMeCheck}>
@@ -1356,18 +1368,89 @@ export default function BoardroomPopup({
                 checked={copyMe}
                 onChange={(e) => setCopyMe(e.target.checked)}
               />
-              <span>Enviar para mim também</span>
+              <span>Arquivar cópia no meu Depto</span>
             </label>
           </div>
 
-          <div className={styles.subjectRow}>
+          {/* LINHA 2 DO ROTEAMENTO: PARA (DESTINATÁRIO & DEPARTAMENTO DE DESTINO 01 A 08) */}
+          <div className={styles.recipientsBar}>
+            <div className={styles.recipientsLeft}>
+              <span className={styles.recLabel}>📥 PARA (Destinatário · Depto):</span>
+              <button
+                type="button"
+                className={`${styles.recPill} ${
+                  selectedRecipients.includes('TODOS') ? styles.recPillSelected : ''
+                }`}
+                onClick={() => handleToggleRecipient('TODOS')}
+                title="Enviar para Todos os 4 Sócios e Todos os 8 Departamentos"
+              >
+                🏛️ TODOS (01 a 08)
+              </button>
+
+              {DEPARTMENTS_ROUTING.map((dept) => {
+                const isSelected = selectedRecipients.includes(dept.label);
+                return (
+                  <button
+                    key={dept.code}
+                    type="button"
+                    className={`${styles.recPill} ${isSelected ? styles.recPillSelected : ''}`}
+                    onClick={() => handleToggleRecipient(dept.label)}
+                    title={`Enviar para ${dept.label} (aparecerá na Caixa de Entrada de ${dept.path})`}
+                  >
+                    {dept.shortPill}
+                  </button>
+                );
+              })}
+
+              {level2Guests.map((g) => {
+                const guestLabel = `${g.guest_name} (Convidado Nível 2)`;
+                const isSelected = selectedRecipients.includes(guestLabel);
+                return (
+                  <button
+                    key={g.id}
+                    type="button"
+                    className={`${styles.recPill} ${isSelected ? styles.recPillSelected : ''}`}
+                    style={{ borderStyle: 'dashed' }}
+                    onClick={() => handleToggleRecipient(guestLabel)}
+                  >
+                    🔑 {g.guest_name}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className={styles.subjectRow} style={{ display: 'flex', gap: '6px', alignItems: 'center', flexWrap: 'wrap' }}>
             <input
               type="text"
               className={styles.subjectInput}
+              style={{ flex: 1, minWidth: '180px' }}
               value={subject}
               onChange={(e) => setSubject(e.target.value)}
               placeholder="Assunto obrigatório do Anexo / Mensagem..."
             />
+            <div style={{ display: 'flex', gap: '4px', alignItems: 'center' }}>
+              <span className={styles.recLabel}>🔔 Alerta:</span>
+              {(
+                [
+                  { id: 'NORMAL', label: '🟢 Normal' },
+                  { id: 'IMPORTANTE', label: '🟡 Importante' },
+                  { id: 'URGENTE', label: '🔴 Urgente' },
+                ] as const
+              ).map((prio) => (
+                <button
+                  key={prio.id}
+                  type="button"
+                  onClick={() => setMessagePriority(prio.id)}
+                  className={`${styles.recPill} ${
+                    messagePriority === prio.id ? styles.recPillSelected : ''
+                  }`}
+                  title={`Definir nível de alerta na Caixa Postal do destinatário como ${prio.label}`}
+                >
+                  {prio.label}
+                </button>
+              ))}
+            </div>
           </div>
 
           {pickedFile && (

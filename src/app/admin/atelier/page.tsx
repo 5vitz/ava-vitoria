@@ -7,6 +7,7 @@ import styles from '../admin-cockpit.module.css';
 import {
   ArtworkRecord,
   WritingMatrix26,
+  SubjectCategory,
   MATRIX_26_KEYS_METADATA,
   DEFAULT_MATRIX_JAZZ_3D,
   compilePromptFromMatrix26,
@@ -82,6 +83,27 @@ export default function AtelierPage() {
   const [decomposingRef, setDecomposingRef] = useState(false);
   const [lastScannerMetrics, setLastScannerMetrics] = useState<any>(null);
 
+  // ITEM 1: Diretriz Humana de Leitura (Guiar a IA sobre qual elemento da imagem de referência deve ser realçado/potencializado)
+  const [humanReadingFocus, setHumanReadingFocus] = useState<string>('');
+  const [emphasisLevel, setEmphasisLevel] = useState<
+    'OBSERVACAO' | 'ALTO_REALCE' | 'PRIORIDADE_ABSOLUTA'
+  >('ALTO_REALCE');
+  const [editingReadingKey, setEditingReadingKey] = useState<keyof WritingMatrix26 | null>(null);
+
+  // ITEM 2: Copiloto Conversacional de Calibragem do JSON de Escrita (Tripoint <-> IA)
+  const [calibrationInstruction, setCalibrationInstruction] = useState<string>('');
+  const [calibratingAi, setCalibratingAi] = useState<boolean>(false);
+  const [calibrationHistory, setCalibrationHistory] = useState<
+    Array<{
+      id: string;
+      userMsg: string;
+      aiReply: string;
+      calibratedKeys: Array<keyof WritingMatrix26>;
+      previousMatrixSnapshot: WritingMatrix26;
+      timestamp: string;
+    }>
+  >([]);
+
   // JSON DE LEITURA (Decomposição 100% fiel da Imagem de Referência) vs JSON DE ESCRITA (Editado na Matriz Ativa)
   const [readingMatrixBaseline, setReadingMatrixBaseline] = useState<WritingMatrix26 | null>(null);
   const [readingRefTitle, setReadingRefTitle] = useState<string>('');
@@ -96,8 +118,9 @@ export default function AtelierPage() {
     resultUrl?: string | null;
   } | null>(null);
 
-  // Controle Soberano Humano: Sujeito Humano (SIM / NÃO) & Chaves Individuais Ligadas/Desligadas
-  const [hasHumanSubject, setHasHumanSubject] = useState<boolean>(false);
+  // ITEM 3: As 4 Categorias Taxonômicas do Sujeito (1. HUMAN | 2. ORGANIC | 3. GEOMETRIC | 4. TYPOGRAPHY)
+  const [subjectCategory, setSubjectCategory] = useState<SubjectCategory>('GEOMETRIC');
+  const hasHumanSubject = subjectCategory === 'HUMAN';
   const [disabledKeysSet, setDisabledKeysSet] = useState<Set<keyof WritingMatrix26>>(
     new Set([
       '02_archetypal_symbolism',
@@ -118,28 +141,28 @@ export default function AtelierPage() {
   const [zoomedGeneratedUrl, setZoomedGeneratedUrl] = useState<string | null>(null);
   const [feedbackMsg, setFeedbackMsg] = useState<string | null>(null);
 
-  const HUMAN_FACTOR_KEYS: Array<keyof WritingMatrix26> = [
-    '02_archetypal_symbolism',
-    '03_emotional_gravity',
-    '07_typography_and_epigraphy',
-    '15_scale_and_proportions',
-  ];
-
-  const handleToggleHumanSubjectMode = (nextHasHuman: boolean) => {
-    setHasHumanSubject(nextHasHuman);
+  const handleSelectSubjectCategory = (nextCat: SubjectCategory) => {
+    setSubjectCategory(nextCat);
     setManualPromptOverride(null);
-    if (!nextHasHuman) {
-      setDisabledKeysSet((prev) => {
-        const next = new Set(prev);
-        for (const hk of HUMAN_FACTOR_KEYS) next.add(hk);
-        return next;
-      });
+    if (nextCat === 'HUMAN') {
+      // Humano: ativa chaves anatômicas e emocionais, desliga tipografia por default
+      setDisabledKeysSet(new Set(['07_typography_and_epigraphy']));
+    } else if (nextCat === 'ORGANIC') {
+      // Orgânico / Ser Vivo (Cachorro, Coruja, Natureza): ativa anatomia orgânica e expressividade, desliga tipografia
+      setDisabledKeysSet(new Set(['07_typography_and_epigraphy']));
+    } else if (nextCat === 'TYPOGRAPHY') {
+      // Tipografia / Mensagem de Texto: LIGA chave #07 com prioridade máxima e desliga anatomia humana/animal (#02, #15)
+      setDisabledKeysSet(new Set(['02_archetypal_symbolism', '15_scale_and_proportions']));
     } else {
-      setDisabledKeysSet((prev) => {
-        const next = new Set(prev);
-        for (const hk of HUMAN_FACTOR_KEYS) next.delete(hk);
-        return next;
-      });
+      // Geométrico / Op-Art: desliga fatores humanos/anatômicos e tipografia
+      setDisabledKeysSet(
+        new Set([
+          '02_archetypal_symbolism',
+          '03_emotional_gravity',
+          '07_typography_and_epigraphy',
+          '15_scale_and_proportions',
+        ])
+      );
     }
   };
 
@@ -380,6 +403,9 @@ export default function AtelierPage() {
               referenceTitle: target.title,
               referenceType: target.type,
               hasHumanSubject,
+              subjectCategory,
+              humanReadingFocus,
+              emphasisLevel,
             }),
           });
           const data = await res.json();
@@ -430,7 +456,11 @@ export default function AtelierPage() {
         setOpenStep2MatrixEditor(true);
         setAxisFilter('ESSENTIAL_8');
         triggerFeedback(
-          `⚡ Processamento Matricial Concluído! ${validResults.length} Prompt(s) de Leitura e Escrita gerados em paralelo para "${activeBatchCategory.label}" (Coleção: ${activeCollectionFolder}).`
+          `⚡ Processamento Matricial Concluído! ${validResults.length} Prompt(s) de Leitura e Escrita gerados em paralelo na Categoria [${subjectCategory}]${
+            humanReadingFocus.trim()
+              ? ` realçando "${humanReadingFocus.trim()}"`
+              : ''
+          }.`
         );
       } else {
         triggerFeedback('Erro ao decompor lote de referências.');
@@ -440,6 +470,108 @@ export default function AtelierPage() {
     } finally {
       setDecomposingRef(false);
     }
+  };
+
+  // ITEM 1: Permite que o humano edite/potencialize diretamente qualquer chave do JSON de Leitura (e propague ao JSON de Escrita se desejar)
+  const handleReadingKeyDirectChange = (
+    key: keyof WritingMatrix26,
+    newVal: string,
+    syncToWriting = true
+  ) => {
+    setReadingMatrixBaseline((prev) => {
+      if (!prev) return prev;
+      return { ...prev, [key]: newVal };
+    });
+    if (syncToWriting && selectedArtwork) {
+      setManualPromptOverride(null);
+      setSelectedArtwork({
+        ...selectedArtwork,
+        writing_matrix_26: {
+          ...selectedArtwork.writing_matrix_26,
+          [key]: newVal,
+        },
+      });
+    }
+  };
+
+  // ITEM 2: Copiloto Conversacional de Calibragem do JSON de Escrita (Tripoint <-> IA)
+  const handleCalibrateWritingJsonWithAi = async (customText?: string) => {
+    if (!selectedArtwork) return;
+    const textToUse = (customText ?? calibrationInstruction).trim();
+    if (!textToUse) {
+      triggerFeedback('⚠️ Digite uma orientação de calibragem para a IA ajustar as chaves do JSON de Escrita.');
+      return;
+    }
+
+    setCalibratingAi(true);
+    try {
+      const previousSnapshot: WritingMatrix26 = { ...selectedArtwork.writing_matrix_26 };
+      const res = await fetch('/api/atelier/magnific', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'CALIBRATE_WRITING_MATRIX_WITH_AI',
+          instruction: textToUse,
+          currentWritingMatrix: selectedArtwork.writing_matrix_26,
+          readingMatrix: readingMatrixBaseline,
+          subjectCategory,
+        }),
+      });
+      const data = await res.json();
+      if (data.success && data.updatedWritingMatrix) {
+        const nextMatrix: WritingMatrix26 = data.updatedWritingMatrix;
+        let diff = 0;
+        if (readingMatrixBaseline) {
+          for (const m of MATRIX_26_KEYS_METADATA) {
+            if ((readingMatrixBaseline[m.key] || '').trim() !== (nextMatrix[m.key] || '').trim()) {
+              diff++;
+            }
+          }
+        }
+        const updatedArt: ArtworkRecord = {
+          ...selectedArtwork,
+          mutated_keys_count: diff,
+          writing_matrix_26: nextMatrix,
+        };
+        setSelectedArtwork(updatedArt);
+        setManualPromptOverride(null);
+
+        setCalibrationHistory((prev) => [
+          {
+            id: `cal-${Date.now()}`,
+            userMsg: textToUse,
+            aiReply: data.aiReply || 'Chaves calibradas com sucesso.',
+            calibratedKeys: data.calibratedKeys || [],
+            previousMatrixSnapshot: previousSnapshot,
+            timestamp: new Date().toLocaleTimeString('pt-BR', {
+              hour: '2-digit',
+              minute: '2-digit',
+            }),
+          },
+          ...prev,
+        ]);
+        setCalibrationInstruction('');
+        triggerFeedback(data.aiReply);
+      } else {
+        triggerFeedback(data.error || 'Erro ao calibrar chaves com a IA.');
+      }
+    } catch {
+      triggerFeedback('Erro de conexão ao calibrar chaves com o Copiloto IA.');
+    } finally {
+      setCalibratingAi(false);
+    }
+  };
+
+  const handleUndoCalibration = (entryId: string) => {
+    const entry = calibrationHistory.find((h) => h.id === entryId);
+    if (!entry || !selectedArtwork) return;
+    setSelectedArtwork({
+      ...selectedArtwork,
+      writing_matrix_26: { ...entry.previousMatrixSnapshot },
+    });
+    setCalibrationHistory((prev) => prev.filter((h) => h.id !== entryId));
+    setManualPromptOverride(null);
+    triggerFeedback('↺ Calibragem desfeita! Valores anteriores das chaves restaurados.');
   };
 
   const handleSelectBatchMatrixTab = (index: number) => {
@@ -469,7 +601,7 @@ export default function AtelierPage() {
         : compilePromptFromMatrix26(
             selectedArtwork.writing_matrix_26,
             selectedArtwork.title,
-            { disabledKeys: disabledKeysSet, hasHumanSubject }
+            { disabledKeys: disabledKeysSet, hasHumanSubject, subjectCategory }
           );
     setMysticGenerating(true);
     try {
@@ -954,7 +1086,7 @@ export default function AtelierPage() {
     ? compilePromptFromMatrix26(
         selectedArtwork.writing_matrix_26,
         selectedArtwork.title,
-        { disabledKeys: disabledKeysSet, hasHumanSubject }
+        { disabledKeys: disabledKeysSet, hasHumanSubject, subjectCategory }
       )
     : '';
 
@@ -969,6 +1101,33 @@ export default function AtelierPage() {
     AGENTS_DOSSIER.whimsy_injector,
   ].filter(Boolean);
 
+  const SUBJECT_CATEGORIES_META: Array<{
+    id: SubjectCategory;
+    label: string;
+    shortDesc: string;
+  }> = [
+    {
+      id: 'HUMAN',
+      label: '👤 1. Humano / Figurativo Humano',
+      shortDesc: 'Pessoas, personagens, atletas, silhuetas humanas',
+    },
+    {
+      id: 'ORGANIC',
+      label: '🐾 2. Orgânico / Ser Vivo & Natureza',
+      shortDesc: 'Cachorro, coruja, animais, fauna, flora (ZERO humanos)',
+    },
+    {
+      id: 'GEOMETRIC',
+      label: '📐 3. Geométrico / Op-Art & Abstrato',
+      shortDesc: 'Ilusão óptica, geometria pura (ZERO humanos/animais)',
+    },
+    {
+      id: 'TYPOGRAPHY',
+      label: '🔤 4. Tipografia & Mensagem de Texto',
+      shortDesc: 'Frases autorais, lettering, manifesto verbal (Chave #07 Protagonista)',
+    },
+  ];
+
   return (
     <div className={styles.adminLayout}>
       <AdminHeader />
@@ -980,12 +1139,15 @@ export default function AtelierPage() {
               Depto 08 · Atelier Criativo
             </h1>
             <p className={styles.moduleSubtitle}>
-              Sócio Titular: <strong>Tripoint</strong> · 1. Decomposição Integral da Imagem de Referência (<strong>JSON de Leitura</strong>) ➔ 2. Edição de Propriedades (<strong>JSON de Escrita</strong>) ➔ 3. Geração Magnific Mystic &amp; Envio ao Jurídico (Flávio)
+              Sócio Titular: <strong>Tripoint</strong> · 1. Decomposição Guiada da Imagem de Referência (<strong>JSON de Leitura</strong>) ➔ 2. Copiloto IA &amp; Edição de Propriedades (<strong>JSON de Escrita</strong>) ➔ 3. Geração Magnific Mystic, Vitrine (Fase 2) &amp; Blockchain (01)
             </p>
           </div>
           <div className={styles.flexRowStart}>
             <Link href="/admin/marketing" className={styles.btnSecondary}>
-              🧭 Ver Fase 0 (5 Pilares no Depto 07)
+              🧭 Ver Fase 0 (4 Pilares no Depto 07)
+            </Link>
+            <Link href="/admin/marketing?open=fase2" className={styles.btnPrimary}>
+              ★ Voltar para FASE 2 (Publicar na Vitrine · Depto 07) ➔
             </Link>
             <a
               href="/PDF/MATRIZ_24_CHAVES_ESTRUTURAIS_JSON.pdf"
@@ -1071,7 +1233,7 @@ export default function AtelierPage() {
               >
                 <div className={styles.accordionTitleGroup}>
                   <h2 className={styles.cardHeadingNoBorder}>
-                    🔍 PASSO 1 (Início do Atelier): Escolher Imagem de Referência (Magnific API) ➔ Decompor na Íntegra (JSON de Leitura)
+                    🔍 PASSO 1 (Início do Atelier): Escolher Imagem de Referência (Magnific API) ➔ Decompor com Diretriz Humana (JSON de Leitura)
                   </h2>
                   <p className={styles.textBodySmall}>
                     {wfState?.activeCharter ? (
@@ -1080,7 +1242,7 @@ export default function AtelierPage() {
                       </>
                     ) : (
                       <>
-                        Navegue no acervo de <strong>250M+ imagens da Magnific/Freepik API</strong> (com paginação até 100 itens por página), selecione uma referência e extraia o <strong>JSON de Leitura 100% fiel</strong>.
+                        Navegue no acervo de <strong>250M+ imagens da Magnific/Freepik API</strong> (com paginação até 100 itens por página), selecione uma referência e extraia o <strong>JSON de Leitura</strong>.
                       </>
                     )}
                   </p>
@@ -1111,19 +1273,19 @@ export default function AtelierPage() {
 
               {openStep1Magnific && (
                 <div className={styles.accordionBody}>
-                  {/* FAIXA DE CONEXÃO DIRETA COM O DEPTO 07: OS 5 PILARES + LOTES DO CATÁLOGO DIMONA */}
+                  {/* FAIXA DE CONEXÃO DIRETA COM O DEPTO 07: OS 4 PILARES + LOTES DO CATÁLOGO DIMONA */}
                   <div className={`${styles.innerCard} ${styles.flexColStack}`}>
                     <div className={styles.flexRowBetween}>
                       <div>
                         <div className={styles.decisionTitle}>
-                          📐 Os 5 Pilares Importados do Depto 07: {wfState?.activeCharter?.name || 'Coleção Nova Era — Peça Única'} ({wfState?.activeCharter?.season || 'Verão'}/{wfState?.activeCharter?.year || 2027})
+                          📐 Os 4 Pilares Importados do Depto 07: {wfState?.activeCharter?.name || 'Coleção Nova Era — Peça Única'} ({wfState?.activeCharter?.season || 'Verão'}/{wfState?.activeCharter?.year || 2027})
                         </div>
                         <p className={styles.textBodySmall}>
-                          <strong>Tema:</strong> {wfState?.activeCharter?.themeTrend || 'Reload OP ART - anos 60'} · <strong>Estética:</strong> {wfState?.activeCharter?.aesthetic || 'Uso de Preto & Branco - Criação de Ilusão de Ótica'} · <strong>Mensagem:</strong> &ldquo;{wfState?.activeCharter?.brandMessage || 'O Futuro contém o Passado!'}&rdquo;
+                          <strong>Tema / Tendência:</strong> {wfState?.activeCharter?.themeTrend || 'Reload OP ART - anos 60'} · <strong>Mensagem Específica da Coleção:</strong> &ldquo;{wfState?.activeCharter?.brandMessage || 'O Futuro contém o Passado!'}&rdquo;
                         </p>
                       </div>
                       <span className={`${styles.statusPill} ${styles.statusPillSuccess}`}>
-                        📊 5º Pilar (Mix Total da Vitrine): {wfState?.activeCharter?.productMix?.totalPieces ?? 0} Peças Dimensionadas
+                        📊 4º Pilar (Mix Total da Vitrine): {wfState?.activeCharter?.productMix?.totalPieces ?? 0} Peças Dimensionadas
                       </span>
                     </div>
 
@@ -1144,7 +1306,7 @@ export default function AtelierPage() {
                           if (activeCats.length === 0) {
                             return (
                               <span className={styles.textMutedSmall}>
-                                Nenhum tipo com quantidade &gt; 0 definido ainda no 5º Pilar do Depto 07 (Modo Livre Ativo: selecione quantas imagens desejar abaixo).
+                                Nenhum tipo com quantidade &gt; 0 definido ainda no 4º Pilar do Depto 07 (Modo Livre Ativo: selecione quantas imagens desejar abaixo).
                               </span>
                             );
                           }
@@ -1195,7 +1357,7 @@ export default function AtelierPage() {
                           type="text"
                           value={stockSearchTerm}
                           onChange={(e) => setStockSearchTerm(e.target.value)}
-                          placeholder="Ex: op art geometric 3d, black and white optical illusion..."
+                          placeholder="Ex: op art geometric 3d, dog illustration, typography streetwear..."
                           className={styles.formInput}
                         />
                       </div>
@@ -1330,10 +1492,10 @@ export default function AtelierPage() {
                     <div className={styles.flexRowBetween}>
                       <div>
                         <div className={styles.decisionTitle}>
-                          🔬 Decomposição Matricial em Paralelo (MDV Python Scanner ➔ {selectedBatchRefs.length || 1} Prompt(s) de Leitura)
+                          🔬 Decomposição Matricial em Paralelo (MDV Python Scanner + Diretriz Humana ➔ {selectedBatchRefs.length || 1} Prompt(s) de Leitura)
                         </div>
                         <p className={styles.textBodySmall}>
-                          Selecione <strong>1 ou várias imagens</strong> acima (ex: as {activeBatchCategory.targetCount} de <strong>{activeBatchCategory.label}</strong>), defina se há <strong>Sujeito Humano (SIM / NÃO)</strong> e clique abaixo para gerar todos os Prompts de Leitura e Escrita em paralelo!
+                          Selecione <strong>1 ou várias imagens</strong> acima, escolha uma das <strong>4 Categorias de Sujeito</strong>, oriente opcionalmente a IA sobre qual elemento realçar na leitura e clique abaixo para gerar os Prompts de Leitura e Escrita!
                         </p>
                       </div>
                       {customRefUrlInput || selectedBatchRefs.length > 0 ? (
@@ -1360,39 +1522,99 @@ export default function AtelierPage() {
                       )}
                     </div>
 
-                    {/* SELETOR SOBERANO HUMANO: SUJEITO HUMANO [ SIM | NÃO ] */}
-                    <div className={`${styles.innerCardCompact} ${styles.flexRowBetween}`}>
-                      <div className={styles.flexRowStart}>
+                    {/* ITEM 3: SELETOR DAS 4 CATEGORIAS TAXONÔMICAS DO SUJEITO */}
+                    <div className={`${styles.innerCardCompact} ${styles.flexColTight}`}>
+                      <div className={styles.flexRowBetween}>
                         <strong className={styles.textPrimaryBold}>
-                          👤 Sujeito Humano na Imagem:
+                          🧬 Categoria do Sujeito na Estampa (4 Categorias Taxonômicas AVA):
                         </strong>
-                        <button
-                          type="button"
-                          onClick={() => handleToggleHumanSubjectMode(true)}
-                          className={`${styles.executiveHeaderBtn} ${
-                            hasHumanSubject ? styles.executiveHeaderBtnActive : ''
-                          }`}
-                        >
-                          {hasHumanSubject ? '☑️ SIM (Com Figura Humana / Personagem)' : '☐ SIM (Com Figura Humana)'}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleToggleHumanSubjectMode(false)}
-                          className={`${styles.executiveHeaderBtn} ${
-                            !hasHumanSubject ? styles.executiveHeaderBtnActive : ''
-                          }`}
-                        >
-                          {!hasHumanSubject
-                            ? '☑️ NÃO (Geométrico / Op-Art / Texto — Desabilita Fatores Humanos)'
-                            : '☐ NÃO (Geométrico / Op-Art / Texto)'}
-                        </button>
+                        <span className={styles.textMutedSmall}>
+                          {26 - disabledKeysSet.size}/26 chaves ativas na análise ({disabledKeysSet.size} chaves não aplicáveis à categoria desligadas)
+                        </span>
                       </div>
 
-                      <span className={styles.textMutedSmall}>
-                        {hasHumanSubject
-                          ? '26/26 chaves ativas na análise'
-                          : `${26 - disabledKeysSet.size}/26 chaves ativas (${disabledKeysSet.size} fatores humanos desligados)`}
-                      </span>
+                      <div className={styles.autoGridSmall}>
+                        {SUBJECT_CATEGORIES_META.map((cat) => {
+                          const isSelectedCat = subjectCategory === cat.id;
+                          return (
+                            <button
+                              key={cat.id}
+                              type="button"
+                              onClick={() => handleSelectSubjectCategory(cat.id)}
+                              className={`${styles.executiveHeaderBtn} ${
+                                isSelectedCat ? styles.executiveHeaderBtnActive : ''
+                              }`}
+                              style={{
+                                display: 'flex',
+                                flexDirection: 'column',
+                                alignItems: 'flex-start',
+                                padding: '8px 12px',
+                                height: 'auto',
+                                textAlign: 'left',
+                              }}
+                            >
+                              <strong>
+                                {isSelectedCat ? '☑️ ' : '☐ '}
+                                {cat.label}
+                              </strong>
+                              <span
+                                style={{
+                                  fontSize: '10.5px',
+                                  opacity: 0.85,
+                                  fontWeight: 400,
+                                  marginTop: '2px',
+                                }}
+                              >
+                                {cat.shortDesc}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    {/* ITEM 1: INTERVENÇÃO / DIRETRIZ HUMANA NA MANEIRA DE A IA LER A IMAGEM DE REFERÊNCIA */}
+                    <div className={`${styles.innerCardCompact} ${styles.flexColTight}`}>
+                      <div className={styles.flexRowBetween}>
+                        <div>
+                          <strong className={styles.textPrimaryBold}>
+                            🎯 Diretriz Humana de Leitura (Guiar a IA sobre o que Realçar / Potencializar na Imagem de Referência — Opcional):
+                          </strong>
+                          <div className={styles.textMutedSmall}>
+                            Mesmo que a leitura seja automatizada, assegure-se de que um elemento decisivo da referência seja realçado e potencializado pela IA logo ao criar o Prompt de Leitura.
+                          </div>
+                        </div>
+
+                        <div className={styles.flexRowStart}>
+                          <span className={styles.kpiLabel}>Grau de Importância:</span>
+                          {(
+                            [
+                              { id: 'OBSERVACAO', label: '📌 Normal' },
+                              { id: 'ALTO_REALCE', label: '🎯 Alto Realce' },
+                              { id: 'PRIORIDADE_ABSOLUTA', label: '🔥 Prioridade Absoluta' },
+                            ] as const
+                          ).map((emp) => (
+                            <button
+                              key={emp.id}
+                              type="button"
+                              onClick={() => setEmphasisLevel(emp.id)}
+                              className={`${styles.executiveHeaderBtn} ${
+                                emphasisLevel === emp.id ? styles.executiveHeaderBtnActive : ''
+                              }`}
+                            >
+                              {emp.label}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
+                      <input
+                        type="text"
+                        value={humanReadingFocus}
+                        onChange={(e) => setHumanReadingFocus(e.target.value)}
+                        placeholder="Ex: Realçar e potencializar a esfera central em 3D e o espaçamento progressivo das linhas / ou destacar o olhar penetrante do cachorro em traço de gravura..."
+                        className={styles.formInput}
+                      />
                     </div>
 
                     <div className={styles.flexRowBetween}>
@@ -1407,7 +1629,9 @@ export default function AtelierPage() {
                         >
                           {decomposingRef
                             ? `🔬 Processando Lote de ${selectedBatchRefs.length || 1} Imagem(ns) em Paralelo...`
-                            : `⚡ Decompor ${selectedBatchRefs.length || 1} Imagem(ns) do Lote em Paralelo (Sujeito Humano: ${hasHumanSubject ? 'SIM' : 'NÃO'})`}
+                            : `⚡ Decompor ${selectedBatchRefs.length || 1} Imagem(ns) do Lote (Categoria: ${subjectCategory}${
+                                humanReadingFocus.trim() ? ' + Realce Humano Ativo' : ''
+                              })`}
                         </button>
                       </div>
 
@@ -1432,10 +1656,10 @@ export default function AtelierPage() {
               >
                 <div className={styles.accordionTitleGroup}>
                   <h2 className={styles.cardHeadingNoBorder}>
-                    🎨 PASSO 2: Editor Matricial de Propriedades (JSON de Leitura ➔ JSON de Escrita) &amp; Gerador Magnific
+                    🎨 PASSO 2: Copiloto IA de Calibragem &amp; Editor Matricial (JSON de Leitura ➔ JSON de Escrita)
                   </h2>
                   <p className={styles.textBodySmall}>
-                    Sincronizado dinamicamente com a <strong>{wfState?.activeCharter?.name || 'Coleção Nova Era — Peça Única'}</strong> (Depto 07). Alterne entre as peças do lote, ligue/desligue chaves e gere as artes.
+                    Sincronizado dinamicamente com a <strong>{wfState?.activeCharter?.name || 'Coleção Nova Era — Peça Única'}</strong> (Depto 07). Dialogue com a IA para calibrar as chaves, edite o Prompt de Leitura ou Escrita e gere as imagens até o resultado ideal.
                   </p>
                 </div>
 
@@ -1502,7 +1726,7 @@ export default function AtelierPage() {
                             Estúdio Autoral AVA: {selectedArtwork.code} — {selectedArtwork.title}
                           </h3>
                           <p className={styles.textBodySmall}>
-                            🛡️ <strong>Conectado ao Depto 07 ({selectedArtwork.project_folder}):</strong> {selectedArtwork.concept}. À esquerda está o <strong>JSON de Leitura</strong> e à direita o seu <strong>JSON de Escrita</strong>.
+                            🛡️ <strong>Conectado ao Depto 07 ({selectedArtwork.project_folder}):</strong> {selectedArtwork.concept}. À esquerda está o <strong>JSON de Leitura</strong> (com intervenção humana liberada) e à direita o seu <strong>JSON de Escrita</strong>.
                           </p>
                         </div>
 
@@ -1527,32 +1751,26 @@ export default function AtelierPage() {
                         </div>
                       </div>
 
-                      {/* Barra Rápida de Controle: Sujeito Humano (SIM / NÃO) dentro do Passo 2 */}
+                      {/* Barra Rápida de Controle: 4 Categorias Taxonômicas dentro do Passo 2 (ITEM 3) */}
                       <div className={`${styles.innerCardCompact} ${styles.flexRowBetween}`}>
                         <div className={styles.flexRowStart}>
                           <strong className={styles.textPrimaryBold}>
-                            👤 Sujeito Humano (Liga/Desliga Fatores Humanos no Prompt):
+                            🧬 Categoria do Sujeito (4 Categorias):
                           </strong>
-                          <button
-                            type="button"
-                            onClick={() => handleToggleHumanSubjectMode(true)}
-                            className={`${styles.executiveHeaderBtn} ${
-                              hasHumanSubject ? styles.executiveHeaderBtnActive : ''
-                            }`}
-                          >
-                            {hasHumanSubject ? '☑️ SIM (Humano Ativo)' : '☐ SIM'}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleToggleHumanSubjectMode(false)}
-                            className={`${styles.executiveHeaderBtn} ${
-                              !hasHumanSubject ? styles.executiveHeaderBtnActive : ''
-                            }`}
-                          >
-                            {!hasHumanSubject
-                              ? '☑️ NÃO (Geométrico / Op-Art / Texto — Fatores Humanos Desligados)'
-                              : '☐ NÃO (Geométrico / Op-Art / Texto)'}
-                          </button>
+                          {SUBJECT_CATEGORIES_META.map((cat) => (
+                            <button
+                              key={cat.id}
+                              type="button"
+                              onClick={() => handleSelectSubjectCategory(cat.id)}
+                              className={`${styles.executiveHeaderBtn} ${
+                                subjectCategory === cat.id ? styles.executiveHeaderBtnActive : ''
+                              }`}
+                              title={cat.shortDesc}
+                            >
+                              {subjectCategory === cat.id ? '☑️ ' : '☐ '}
+                              {cat.label}
+                            </button>
+                          ))}
                         </div>
 
                         <div className={styles.flexRowStart}>
@@ -1567,6 +1785,122 @@ export default function AtelierPage() {
                             🟢 Ligar Todas as 26 Chaves
                           </button>
                         </div>
+                      </div>
+
+                      {/* =============================================================== */}
+                      {/* ITEM 2 · COPILOTO CONVERSACIONAL DE CALIBRAGEM (TRIPOINT <-> IA)*/}
+                      {/* =============================================================== */}
+                      <div className={`${styles.innerCardCompact} ${styles.flexColStack}`}>
+                        <div className={styles.flexRowBetween}>
+                          <div>
+                            <div className={styles.decisionTitle}>
+                              🤖 Copiloto Conversacional de Calibragem (Dialogar com a IA que cria o Prompt de Escrita)
+                            </div>
+                            <p className={styles.textBodySmall}>
+                              Analisou o Prompt de Leitura ou gerou uma imagem e quer ajustar? Converse com a IA abaixo para <strong>calibrar os valores das chaves automaticamente</strong>, gerar nova imagem e recalibrar até alcançar o resultado esperado!
+                            </p>
+                          </div>
+                          {calibrationHistory.length > 0 && (
+                            <span className={`${styles.statusPill} ${styles.statusPillSuccess}`}>
+                              🔄 {calibrationHistory.length} Ciclo(s) de Calibragem Realizado(s)
+                            </span>
+                          )}
+                        </div>
+
+                        {/* Atalhos Rápidos de Calibragem com 1 Clique */}
+                        <div className={styles.flexRowStart}>
+                          <span className={styles.kpiLabel}>⚡ Sugestões Rápidas:</span>
+                          {[
+                            'Potencializar efeito 3D e relevo óptico no centro',
+                            'Deixar o traço mais fino (1px hairline) e aumentar espaço negativo para 75%',
+                            'Aumentar contraste P&B puro e remover elementos secundários',
+                            'Realçar anatomia orgânica e nitidez do olhar/textura para serigrafia 300 DPI',
+                            'Destacar tipografia autoral com kerning vetorial de alto impacto',
+                          ].map((chip) => (
+                            <button
+                              key={chip}
+                              type="button"
+                              onClick={() => handleCalibrateWritingJsonWithAi(chip)}
+                              disabled={calibratingAi}
+                              className={styles.executiveHeaderBtn}
+                            >
+                              + {chip}
+                            </button>
+                          ))}
+                        </div>
+
+                        <div className={styles.flexRowStart}>
+                          <input
+                            type="text"
+                            value={calibrationInstruction}
+                            onChange={(e) => setCalibrationInstruction(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter' && !calibratingAi) {
+                                e.preventDefault();
+                                handleCalibrateWritingJsonWithAi();
+                              }
+                            }}
+                            placeholder="Dialogue com a IA: Ex: 'A imagem ficou muito escura nas bordas, aumente o respiro branco, dê mais profundidade 3D e realce o elemento central'..."
+                            className={styles.formInput}
+                            style={{ flex: 1 }}
+                          />
+                          <button
+                            type="button"
+                            onClick={() => handleCalibrateWritingJsonWithAi()}
+                            disabled={calibratingAi}
+                            className={styles.btnPrimary}
+                          >
+                            {calibratingAi
+                              ? '🤖 Calibrando Chaves...'
+                              : '⚡ Calibrar Chaves do JSON de Escrita'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={handleGenerateMysticFromWritingJson}
+                            disabled={mysticGenerating}
+                            className={styles.btnSuccess}
+                            title="Disparar geração de imagem na Magnific Mystic com a calibragem atual"
+                          >
+                            🎨 Gerar Imagem p/ Testar Calibragem
+                          </button>
+                        </div>
+
+                        {/* Histórico Iterativo de Diálogo e Calibragens (Com botão Desfazer) */}
+                        {calibrationHistory.length > 0 && (
+                          <div className={styles.flexColTight}>
+                            {calibrationHistory.slice(0, 3).map((item, idx) => (
+                              <div
+                                key={item.id}
+                                className={styles.innerCard}
+                                style={{ padding: '10px 14px' }}
+                              >
+                                <div className={styles.flexRowBetween}>
+                                  <div>
+                                    <span className={`${styles.statusPill} ${styles.statusPillInfo}`}>
+                                      Ciclo #{calibrationHistory.length - idx} · {item.timestamp}
+                                    </span>{' '}
+                                    <strong>Você / Tripoint:</strong>{' '}
+                                    <em>&ldquo;{item.userMsg}&rdquo;</em>
+                                  </div>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleUndoCalibration(item.id)}
+                                    className={styles.btnSecondary}
+                                    title="Restaurar os valores das chaves anteriores a esta calibragem"
+                                  >
+                                    ↺ Desfazer esta Calibragem
+                                  </button>
+                                </div>
+                                <div
+                                  className={styles.textBodySmall}
+                                  style={{ marginTop: '6px' }}
+                                >
+                                  <strong>🤖 IA Compiladora:</strong> {item.aiReply}
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        )}
                       </div>
 
                       {/* Campos de Identidade da Obra Autoral */}
@@ -1633,10 +1967,10 @@ export default function AtelierPage() {
                         <div className={styles.flexRowBetween}>
                           <div>
                             <div className={styles.decisionTitle}>
-                              📋 1. De ➔ Para: Parâmetros do JSON de Leitura (Esquerda) ➔ Seu JSON de Escrita (Direita)
+                              📋 1. De ➔ Para: Parâmetros do JSON de Leitura (Esquerda · Intervenção Humana Liberada) ➔ Seu JSON de Escrita (Direita)
                             </div>
                             <p className={styles.textBodySmall}>
-                              Cada chave possui seu botão individual <strong>[ 🟢 Chave Ligada | ⚪ Chave Desligada ]</strong>. Quando desligada, ela não participa do Prompt to Image abaixo.
+                              Você pode intervir até mesmo no <strong>📖 JSON de Leitura</strong> (clicando em <em>&ldquo;🎯 Realçar / Editar Leitura&rdquo;</em> na coluna esquerda) ou calibrar o <strong>✏️ JSON de Escrita</strong> na coluna direita.
                             </p>
                           </div>
                         </div>
@@ -1682,7 +2016,7 @@ export default function AtelierPage() {
                           ))}
                         </div>
 
-                        {/* Lista Comparativa Lado a Lado: Esquerda (Leitura Original) vs Direita (Escrita Editável + Botão Liga/Desliga) */}
+                        {/* Lista Comparativa Lado a Lado: Esquerda (Leitura c/ Intervenção Humana) vs Direita (Escrita Editável + Botão Liga/Desliga) */}
                         <div className={styles.flexColStack}>
                           {filteredKeysMetadata.map((meta) => {
                             const val = selectedArtwork.writing_matrix_26?.[meta.key] || '';
@@ -1695,6 +2029,7 @@ export default function AtelierPage() {
                               !isDisabled &&
                               readingMatrixBaseline !== null &&
                               readingVal.trim() !== val.trim();
+                            const isEditingThisReading = editingReadingKey === meta.key;
 
                             return (
                               <div
@@ -1707,24 +2042,62 @@ export default function AtelierPage() {
                                     : ''
                                 }`}
                               >
-                                {/* Coluna da Esquerda: JSON DE LEITURA (Intocável / Consulta) */}
+                                {/* Coluna da Esquerda: JSON DE LEITURA (Com Intervenção Humana Liberada — Item 1!) */}
                                 <div className={styles.readingColumnBox}>
                                   <div>
                                     <div className={styles.flexRowBetween}>
                                       <strong className={styles.textPrimaryBold}>
                                         📖 JSON de Leitura · #{meta.number} {meta.label}
                                       </strong>
-                                      <span className={styles.statusPill}>
-                                        {isDisabled ? '⚪ Ignorada' : 'Leitura MDV'}
-                                      </span>
+                                      <div className={styles.flexRowStart}>
+                                        <button
+                                          type="button"
+                                          onClick={() =>
+                                            setEditingReadingKey(
+                                              isEditingThisReading ? null : meta.key
+                                            )
+                                          }
+                                          className={styles.executiveHeaderBtn}
+                                          title="Intervir manualmente na maneira como a IA leu esta propriedade da imagem de referência"
+                                        >
+                                          {isEditingThisReading
+                                            ? '✓ Concluir Leitura'
+                                            : '🎯 Realçar / Editar Leitura'}
+                                        </button>
+                                        <span className={styles.statusPill}>
+                                          {isDisabled ? '⚪ Ignorada' : 'Leitura MDV'}
+                                        </span>
+                                      </div>
                                     </div>
                                     <div className={styles.textMutedSmall} style={{ marginTop: '2px' }}>
                                       {meta.description}
                                     </div>
                                   </div>
-                                  <div style={{ marginTop: '4px' }}>
-                                    <em>&ldquo;{readingVal}&rdquo;</em>
-                                  </div>
+
+                                  {isEditingThisReading ? (
+                                    <div style={{ marginTop: '6px' }}>
+                                      <textarea
+                                        rows={2}
+                                        value={readingVal}
+                                        onChange={(e) =>
+                                          handleReadingKeyDirectChange(
+                                            meta.key,
+                                            e.target.value,
+                                            true
+                                          )
+                                        }
+                                        className={styles.formTextarea}
+                                        placeholder="Ajuste ou potencialize a leitura desta propriedade..."
+                                      />
+                                      <div className={styles.textMutedSmall} style={{ marginTop: '3px' }}>
+                                        ⚡ Intervenção Humana na Leitura ativa: altera a leitura base e propaga automaticamente para a Escrita ao lado.
+                                      </div>
+                                    </div>
+                                  ) : (
+                                    <div style={{ marginTop: '4px' }}>
+                                      <em>&ldquo;{readingVal}&rdquo;</em>
+                                    </div>
+                                  )}
                                 </div>
 
                                 {/* Coluna da Direita: JSON DE ESCRITA (Editável pelo Criador + Botão Liga/Desliga) */}
@@ -1752,7 +2125,7 @@ export default function AtelierPage() {
                                           <span
                                             className={`${styles.statusPill} ${styles.statusPillSuccess}`}
                                           >
-                                            ✓ Editada
+                                            ✓ Calibrada / Editada
                                           </span>
                                           <button
                                             type="button"
@@ -2361,9 +2734,17 @@ export default function AtelierPage() {
                           : '✅ Gostei da Arte! Salvar JSON de Escrita & Enviar ao Flávio (Depto 01 · Blockchain)'}
                       </button>
 
+                      <Link
+                        href="/admin/marketing?open=fase2"
+                        className={styles.btnSuccess}
+                        title="Retornar diretamente para a Fase 2 (Publicação da Arte na Vitrine) no Depto 07 e continuar a jornada"
+                      >
+                        ★ Encerrar Criação &amp; Voltar para FASE 2 (Depto 07 · Publicar na Vitrine) ➔
+                      </Link>
+
                       {wfState?.pilotPiece && (
-                        <Link href="/admin/juridico" className={styles.btnSuccess}>
-                          ⛓️ Abrir Bandeja do Jurídico (Depto 01 · Flávio) p/ Registrar na Blockchain ➔
+                        <Link href="/admin/juridico" className={styles.btnSecondary}>
+                          ⛓️ Abrir Bandeja do Jurídico (Depto 01 · Blockchain) ➔
                         </Link>
                       )}
                     </div>

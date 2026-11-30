@@ -4,7 +4,35 @@ Este documento é a nossa âncora de persistência para as sessões de planejame
 
 ---
 
-## 1. O que realizamos nesta sessão (Estado Atual — 28–29/11/2026 · Noite/Madrugada)
+## 1. O que realizamos nesta sessão (Estado Atual — 29/11/2026 · Tarde/Início da Noite)
+
+*   **🏛️ EVOLUÇÃO DA SALA DE REUNIÕES & COMPARTILHAMENTOS (`AVA BOARDROOM`): SENSOR DE ÁUDIO EM TEMPO REAL (VU METER), MODO CINEMA 100% NO COMPARTILHAMENTO DE TELA & ROTEAMENTO INTERDEPARTAMENTAL `DE ➔ PARA` COM CAIXA DE ENTRADA NOS 8 DEPARTAMENTOS (`src/app/admin/BoardroomPopup.tsx`, `src/app/admin/DepartmentInboxTray.tsx`, `src/app/admin/boardroom.module.css` & `/api/admin/boardroom/messages`) ✅:**
+    *   **1. Sensor Visual de Áudio em Tempo Real (VU Meter via `Web Audio API / AnalyserNode`):**
+        *   Funciona automaticamente ao abrir a aba `📹 Vídeo (4)`, mesmo com a câmera desligada, abrindo uma sonda dedicada no microfone (`micOnlyStreamRef`).
+        *   Exibe no rodapé do card do sócio logado o badge **`● MIC PRONTO / VOZ (XX%) / MIC MUDO`** com barra gráfica animada verde/âmbar, borda verde esmeralda pulsante (`#10B981`) ao detectar voz (`micLevel > 8%`) e 4 barras de equalizador dentro do botão **`🎙️ Mic ON`**.
+        *   **Desacoplamento de Streams Áudio vs. Vídeo:** `toggleRealCamera` agora requisita estritamente `{ video: true, audio: false }` para nunca conflitar com o stream de áudio ativo no Google Chrome.
+    *   **2. Modo Cinema 100% Tela Compartilhada (`.screenShareFullOverlay` + Seletor de Abas do Chrome):**
+        *   Corrigida a injeção reativa do `screenStreamRef.current` no `<video ref={screenVideoRef} />` via `useEffect` e configurado `getDisplayMedia` com `displaySurface: 'browser'` e `selfBrowserSurface: 'include'` (exibindo todas as abas abertas individualmente no Google Chrome).
+        *   Quando uma tela/aba está sendo compartilhada, a apresentação assume **100% da janela (`100vw × 100vh`, `top: 0`, `left: 0` + `requestFullscreen()`)**, ocultando temporariamente os 4 quadros de câmera, o chat e o rodapé para eliminar qualquer achatamento vertical, mantendo apenas uma barra superior de `44px` com o sensor de microfone e o botão vermelho **`⬅ Voltar / Encerrar Compartilhamento`**.
+        *   Adicionados `disablePictureInPicture`, `controlsList="nodownload nofullscreen noremoteplayback"` e `pointer-events: none` nas tags `<video>` para impedir que extensões externas do Chrome (ex.: *Video Screenshot*) sobreponham ícones sobre os controles da Sala.
+    *   **3. Roteamento Operacional de Documentos `📤 DE (Remetente · Depto Origem)` ➔ `📥 PARA (Destinatário · Depto Destino 01 a 08)` & Caixa de Entrada nos Departamentos (`DepartmentInboxTray.tsx`):**
+        *   Como a Sala de Reuniões é o **Hub Oficial de Uploads de Documentos e Matrizes da Plataforma** (mesmo quando aberta sem convocar reunião), o Composer agora possui duas faixas de roteamento:
+            *   **`📤 DE (Remetente · Depto):`** O sócio logado escolhe por qual dos seus 2 departamentos está assinando o envio (ex.: `Tripoint · 08 Atelier` ou `Armando · 04 Produção`) + `☑️ Arquivar cópia no meu Depto`.
+            *   **`📥 PARA (Destinatário · Depto):`** Botões explícitos de **Sócio + Departamento** (`🏛️ TODOS (01 a 08)`, `Flávio · 01 Jurídico`, `Flávio · 02 Financeiro`, `Armando · 03 Arq & TI`, `Armando · 04 Produção`, `Gustavo · 05 SAC`, `Gustavo · 06 Mkt Vendas`, `Tripoint · 07 Mkt Produto`, `Tripoint · 08 Atelier` + Convidados Nível 2), todos 100% clicáveis.
+        *   **Caixa de Entrada Operacional Automática ([`src/app/admin/DepartmentInboxTray.tsx`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/admin/DepartmentInboxTray.tsx) acoplada ao [`AdminHeader.tsx`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/admin/AdminHeader.tsx)):** Quando um arquivo é enviado para um departamento (ex.: Tripoint envia matrizes 300 DPI do `08 · Atelier` para `Armando · 04 Produção`), o departamento de destino exibe automaticamente no topo um Accordion **`📥 N ARQUIVO(S) RECEBIDO(S) · CAIXA DE ENTRADA OPERACIONAL`** com tabela completa (`Data/Hora`, `📤 DE`, `📥 PARA`, `Assunto / Descrição`, `Arquivo`) e botões **`[ ⬇ Baixar / Abrir ]`** e **`[ 💬 Ver na Sala ]`**.
+    *   **4. Blindagem de Áudio e WhatsApp Desktop no Notebook Dell Latitude E6440 (Ubuntu Linux):**
+        *   Desativada a placa HDMI ociosa em modo `pro-audio` (`alsa_card.pci-0000_00_03.0=off`) que criava 3 dispositivos fantasmas, calibrada a saída P2 lateral (`Headphone 100%`, `Master 45%`) para caixas amplificadas/fone e travada a captura no microfone interno da tela (`Internal Mic`, `numid=7 = 0`) com script persistente de boot (`/home/artz/.local/bin/dell-e6440-audio-restore.sh`).
+        *   Substituído o pacote Snap sem permissão de áudio (`whatsapp-linux-app`) pelo lançador nativo Chrome App Mode (`/home/artz/.local/share/applications/whatsapp-official.desktop`) fixado na Dock do Ubuntu.
+    *   **Validação Técnica:** `npx tsc --noEmit` validado com **0 erros TypeScript**.
+
+*   **🎯 PRÓXIMA TAREFA IMEDIATA (PARA A PRÓXIMA SESSÃO):**
+    1. **Economia de Cota:** Na abertura da próxima conversa, ler **apenas o `docs/SESSION_HANDOVER.md`**.
+    2. **Deploy do Roteamento `DE ➔ PARA` & Ensaio Final E2E para a Reunião com o Tripoint:**
+       * Disparar o `Deploy AVA` para subir o roteamento `DE ➔ PARA` + `DepartmentInboxTray` e testar o fluxo completo (`Depto 07` 5 Pilares + Preços Dimona ➔ `Depto 08` Decomposição/Geração Op-Art em lote + envio de matrizes via Sala de Reuniões para `04 · Produção` ➔ `Depto 01` Blockchain ➔ `Depto 02` Precificação ➔ Vitrine `/`).
+
+---
+
+## 1.0-AAAAAA. Histórico da Sessão Anterior (28–29/11/2026 · Noite/Madrugada)
 
 *   **🖥️ CALIBRAÇÃO ESTÉTICA DEFINITIVA DO PAINEL ADMIN — 100% LARGURA HORIZONTAL, FUNDO PRATA `#B8B8C2` COM HALFTONE PRETO, TIPOGRAFIA & BOTÕES SELECIONADOS EM VERMELHO TRANSLÚCIDO (`src/app/admin/admin-cockpit.module.css` & módulos irmãos) ✅:**
     *   **Containers 100% Edge-to-Edge (`--admin-side-padding: 0px` & `--admin-radius-container: 0px`):** Todos os containers Nível 2 preenchem 100% da largura horizontal do monitor de ponta a ponta, mantendo o espaçamento vertical unificado `--admin-container-gap: 24px`.
