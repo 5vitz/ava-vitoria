@@ -3,6 +3,57 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import styles from './boardroom.module.css';
 import adminStyles from './admin-cockpit.module.css';
+import { useBoardroomWebRTC, RemoteRtcPeer } from './useBoardroomWebRTC';
+
+function RemoteMediaView({ peer }: { peer: RemoteRtcPeer }) {
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+
+  const hasLiveVideo = Boolean(
+    peer.stream &&
+      (peer.camOn || peer.screenOn) &&
+      peer.stream.getVideoTracks().some((t) => t.readyState === 'live')
+  );
+
+  useEffect(() => {
+    if (!peer.stream) return;
+    if (hasLiveVideo && videoRef.current) {
+      if (videoRef.current.srcObject !== peer.stream) {
+        videoRef.current.srcObject = peer.stream;
+      }
+      videoRef.current.play().catch(() => {});
+    } else if (audioRef.current) {
+      if (audioRef.current.srcObject !== peer.stream) {
+        audioRef.current.srcObject = peer.stream;
+      }
+      audioRef.current.play().catch(() => {});
+    }
+  }, [peer.stream, hasLiveVideo, peer.camOn, peer.screenOn]);
+
+  if (hasLiveVideo) {
+    return (
+      <video
+        ref={videoRef}
+        autoPlay
+        playsInline
+        disablePictureInPicture
+        controlsList="nodownload nofullscreen noremoteplayback"
+        style={{
+          width: '100%',
+          height: '100%',
+          objectFit: peer.screenOn ? 'contain' : 'cover',
+          position: 'absolute',
+          inset: 0,
+          borderRadius: '2px',
+          pointerEvents: 'none',
+          background: '#000',
+        }}
+      />
+    );
+  }
+
+  return <audio ref={audioRef} autoPlay playsInline style={{ display: 'none' }} />;
+}
 
 export interface BoardPautaItem {
   id: string;
@@ -377,6 +428,28 @@ export default function BoardroomPopup({
 
   const normalizedUser =
     currentUsername === 'admin' || !currentUsername ? 'armando' : currentUsername.toLowerCase();
+
+  // Motor WebRTC 100% Nativo AVA (conecta automaticamente os 4 quadros ao abrir a aba Vídeo)
+  const [rtcLiveEnabled, setRtcLiveEnabled] = useState<boolean>(true);
+  const getLocalMediaStreams = useCallback(
+    () => ({
+      audioStream: micOnlyStreamRef.current,
+      videoStream: localStreamRef.current,
+      screenStream: screenStreamRef.current,
+    }),
+    []
+  );
+
+  const { rtcStatus, remotePeers } = useBoardroomWebRTC({
+    enabled: Boolean(isOpen && stageMode === 'hybrid' && rtcLiveEnabled),
+    roomId: selectedPautaId || 'ava-boardroom-geral',
+    username: normalizedUser,
+    displayName: currentDisplayName || normalizedUser,
+    micActive,
+    camActive,
+    screenShareActive,
+    getLocalMediaStreams,
+  });
 
   // Departamentos que pertencem ao sócio logado (DE: Remetente — Depto Origem)
   const myOwnedDepts = DEPARTMENTS_ROUTING.filter((d) => d.owner === normalizedUser);
@@ -1081,19 +1154,28 @@ export default function BoardroomPopup({
           </div>
         </div>
 
-        {/* 4. PALCO DE VÍDEO & COMPARTILHAMENTO DE TELA */}
+        {/* 4. PALCO DE VÍDEO & COMPARTILHAMENTO DE TELA (WEBRTC 100% NATIVO AVA) */}
         {stageMode === 'hybrid' && (
           <div className={styles.videoStage}>
             <div className={styles.videoGrid4}>
               {PARTNERS_INFO.map((p) => {
                 const isSelf = p.username === normalizedUser;
+                const remotePeer = !isSelf
+                  ? remotePeers.find((rp) => rp.username === p.username) || null
+                  : null;
+                const remoteHasVideo = Boolean(
+                  remotePeer &&
+                    remotePeer.stream &&
+                    (remotePeer.camOn || remotePeer.screenOn) &&
+                    remotePeer.stream.getVideoTracks().some((t) => t.readyState === 'live')
+                );
                 const isVoiceModulating = isSelf && micActive && micLevel > 8;
                 return (
                   <div
                     key={p.username}
-                    className={`${styles.camCard} ${isSelf ? styles.camCardSpeaking : ''} ${
-                      isVoiceModulating ? styles.camCardVoiceActive : ''
-                    }`}
+                    className={`${styles.camCard} ${
+                      isSelf || remotePeer ? styles.camCardSpeaking : ''
+                    } ${isVoiceModulating ? styles.camCardVoiceActive : ''}`}
                   >
                     {isSelf && camActive ? (
                       <video
@@ -1113,6 +1195,17 @@ export default function BoardroomPopup({
                           pointerEvents: 'none',
                         }}
                       />
+                    ) : !isSelf && remotePeer ? (
+                      <>
+                        <RemoteMediaView peer={remotePeer} />
+                        {!remoteHasVideo && (
+                          <>
+                            <div className={styles.camInitials}>{p.initials}</div>
+                            <div className={styles.camName}>{p.name}</div>
+                            <div className={styles.camDept}>{p.dept}</div>
+                          </>
+                        )}
+                      </>
                     ) : (
                       <>
                         <div className={styles.camInitials}>{p.initials}</div>
@@ -1123,7 +1216,7 @@ export default function BoardroomPopup({
                       </>
                     )}
 
-                    {/* Sensor Visual de Áudio (VU Meter em Tempo Real no Rodapé do Card) */}
+                    {/* Sensor Visual de Áudio (VU Meter em Tempo Real no Rodapé do Card Próprio) */}
                     {isSelf && (
                       <div className={styles.camAudioBadge}>
                         <span
@@ -1152,6 +1245,29 @@ export default function BoardroomPopup({
                             />
                           </div>
                         )}
+                      </div>
+                    )}
+
+                    {/* Badge de Status Ao Vivo do Sócio Remoto Conectado via WebRTC */}
+                    {!isSelf && remotePeer && (
+                      <div className={styles.camAudioBadge}>
+                        <span
+                          className={styles.camAudioDot}
+                          style={{
+                            background: remotePeer.micOn ? '#10B981' : '#F59E0B',
+                            boxShadow: '0 0 8px #10B981',
+                          }}
+                        />
+                        <span>
+                          {p.name.toUpperCase()} ·{' '}
+                          {remotePeer.screenOn
+                            ? '🖥️ TELA'
+                            : remoteHasVideo
+                            ? 'AO VIVO'
+                            : remotePeer.micOn
+                            ? 'VOZ AO VIVO'
+                            : 'CONECTADO'}
+                        </span>
                       </div>
                     )}
                   </div>
@@ -1213,11 +1329,17 @@ export default function BoardroomPopup({
               </button>
               <button
                 type="button"
-                className={`${adminStyles.executiveHeaderBtn} ${styles.videoToolbarBtn}`}
-                onClick={() => window.open('https://meet.google.com/new', '_blank', 'noopener,noreferrer')}
-                title="Abrir Videoconferência Ao Vivo no Google Meet (Notebook + Celular)"
+                className={`${adminStyles.executiveHeaderBtn} ${styles.videoToolbarBtn} ${
+                  rtcLiveEnabled && rtcStatus === 'connected' ? adminStyles.executiveHeaderBtnActive : ''
+                }`}
+                onClick={() => setRtcLiveEnabled((prev) => !prev)}
+                title="Conectar/Desconectar transmissão WebRTC Nativa AVA entre os 4 Sócios"
               >
-                📡 Google Meet (Ao Vivo)
+                {rtcLiveEnabled
+                  ? rtcStatus === 'connected'
+                    ? `🟢 Sala Nativa (${1 + remotePeers.length} online)`
+                    : '📡 Conectando Sala...'
+                  : '📡 Entrar Ao Vivo'}
               </button>
               <button
                 type="button"

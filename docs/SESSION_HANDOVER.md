@@ -22,12 +22,12 @@ Este documento é a nossa âncora de persistência para as sessões de planejame
     *   Criado `/etc/nginx/sites-available/avasemlimites` (proxy para `127.0.0.1:3000`, `50M`) e emitido certificado HTTPS Let's Encrypt via Certbot (`https://avasemlimites.com.br` e `https://www.avasemlimites.com.br` ativos e validados no navegador). O domínio provisório `ava-vitoria.com.br` foi aposentado.
 
 *   **🚨 PRIORIDADE ZERO (ZERO FEATURES NOVAS ANTES DE VALIDAR O EXISTENTE):**
-    1. **✅ Corrigido localmente — Sala de Reuniões (`src/app/admin/BoardroomPopup.tsx` & `src/app/admin/boardroom.module.css`):**
-       * Removido 100% o `<iframe>` do Jitsi Meet (`meet.jit.si`) que exibia o app externo e a tela `"CONVIDAR PARA REUNIÃO"`, substituído pelo botão limpo **`📡 Google Meet (Ao Vivo)`**.
-       * Corrigida a altura/proporção de `.videoGrid4` e `.camCard` para não cortar o slot da câmera no notebook.
-       * Adicionada responsividade 100% mobile (`@media (max-width: 768px)` + guarda em `fitToRightCard`) para tela cheia limpa no celular.
-       * Ativado polling silencioso automático a cada 4s no chat para mensagens chegarem em tempo real entre notebook e celular sem F5.
-       * *(Pronto para o Genera validar com `npx tsc --noEmit` e subir no próximo `Deploy AVA`).*
+    1. **✅ Implementado — Motor de Vídeo & Áudio 100% Nativo WebRTC AVA (`docs/CHAT/PLANO_WEBRTC_NATIVO_AVA.md`, `/api/admin/boardroom/rtc`, `src/app/admin/useBoardroomWebRTC.ts`, `BoardroomPopup.tsx` & `boardroom.module.css`):**
+       * Removidos 100% o Jitsi Meet e o Google Meet — videoconferência, voz e compartilhamento de tela rodam **100% dentro dos 4 quadros nativos da Sala de Reuniões AVA** (`Armando`, `Flávio`, `Tripoint`, `Gustavo`).
+       * Criada a API de sinalização em memória [`/api/admin/boardroom/rtc`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/api/admin/boardroom/rtc/route.ts) e o hook Mesh 4-Way [`useBoardroomWebRTC.ts`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/admin/useBoardroomWebRTC.ts) com STUN Google/Cloudflare (e suporte preparado para `coturn` na VPS caso necessário em redes 4G restritas).
+       * Corrigida a proporção dos quadros no notebook, adicionada responsividade 100% mobile (`@media (max-width: 768px)`) e polling automático de 4s no chat.
+       * Atualizado [`scripts/deploy.sh`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/scripts/deploy.sh) para `https://avasemlimites.com.br`.
+       * *(Pronto para o Genera disparar o `Deploy AVA` e testar ao vivo entre notebook e celular!)*
     2. **Registrar no sistema o Laudo Real das Amostras Dimona** (Estonada aprovada, Bonés reprovados, trava Silk HD vs. DTF).
     3. **Validar E2E todas as funcionalidades já implementadas** em `https://avasemlimites.com.br` para inaugurar a loja rapidamente.
 
