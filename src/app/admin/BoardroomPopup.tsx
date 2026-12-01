@@ -120,7 +120,6 @@ export default function BoardroomPopup({
   const [micLevel, setMicLevel] = useState<number>(0); // 0 a 100 (Sensor de Áudio / VU Meter em tempo real)
   const [camActive, setCamActive] = useState<boolean>(false);
   const [screenShareActive, setScreenShareActive] = useState<boolean>(false);
-  const [jitsiLive, setJitsiLive] = useState<boolean>(false);
 
   const localVideoRef = useRef<HTMLVideoElement | null>(null);
   const screenVideoRef = useRef<HTMLVideoElement | null>(null);
@@ -260,7 +259,7 @@ export default function BoardroomPopup({
           );
         } else {
           alert(
-            'Permissão da câmera bloqueada no navegador. Clique no ícone de configurações (ao lado de ava-vitoria.com.br na barra de endereços) e permita o uso da Câmera.'
+            'Permissão da câmera bloqueada no navegador. Clique no ícone de configurações (ao lado de avasemlimites.com.br na barra de endereços) e permita o uso da Câmera.'
           );
         }
       }
@@ -398,6 +397,7 @@ export default function BoardroomPopup({
   const fitToRightCard = useCallback((shaded: boolean) => {
     const win = winRef.current;
     if (!win) return;
+    if (window.innerWidth <= 768) return;
 
     // Procura o card direito na página ou o container principal para ancorar dentro das bordas
     const rightCandidates = document.querySelectorAll(
@@ -480,32 +480,44 @@ export default function BoardroomPopup({
     }
   }, [isOpen, fetchPautas]);
 
-  // Carrega mensagens quando a pauta selecionada muda
-  const fetchMessages = useCallback(async (pautaId: string) => {
+  // Carrega mensagens quando a pauta selecionada muda (com modo silencioso para polling em tempo real)
+  const fetchMessages = useCallback(async (pautaId: string, silent = false) => {
     if (!pautaId) return;
-    setLoadingMessages(true);
+    if (!silent) setLoadingMessages(true);
     try {
       const res = await fetch(`/api/admin/boardroom/messages?pautaId=${encodeURIComponent(pautaId)}`);
       if (res.ok) {
         const data = await res.json();
         if (Array.isArray(data.messages)) {
-          setMessages(data.messages);
+          setMessages((prev) => {
+            if (
+              prev.length === data.messages.length &&
+              prev[prev.length - 1]?.id === data.messages[data.messages.length - 1]?.id
+            ) {
+              return prev;
+            }
+            return data.messages;
+          });
         }
       }
     } catch {
       // Silencioso
     } finally {
-      setLoadingMessages(false);
+      if (!silent) setLoadingMessages(false);
     }
   }, []);
 
   useEffect(() => {
     if (isOpen && selectedPautaId) {
-      fetchMessages(selectedPautaId);
+      fetchMessages(selectedPautaId, false);
       const found = pautas.find((p) => p.id === selectedPautaId);
       if (found) {
         setSubject(found.title);
       }
+      const interval = setInterval(() => {
+        fetchMessages(selectedPautaId, true);
+      }, 4000);
+      return () => clearInterval(interval);
     }
   }, [isOpen, selectedPautaId, pautas, fetchMessages]);
 
@@ -1072,98 +1084,87 @@ export default function BoardroomPopup({
         {/* 4. PALCO DE VÍDEO & COMPARTILHAMENTO DE TELA */}
         {stageMode === 'hybrid' && (
           <div className={styles.videoStage}>
-            {jitsiLive ? (
-              <div style={{ width: '100%', height: isMax ? '260px' : '190px', border: '1px solid #000' }}>
-                <iframe
-                  title="AVA Sem Limites Boardroom Video"
-                  src={`https://meet.jit.si/AVASemLimitesBoardroom_${selectedPautaId.slice(0, 8)}#config.prejoinPageEnabled=false`}
-                  style={{ width: '100%', height: '100%', border: 'none' }}
-                  allow="camera; microphone; display-capture; autoplay; clipboard-write"
-                />
-              </div>
-            ) : (
-              <div className={styles.videoGrid4}>
-                {PARTNERS_INFO.map((p) => {
-                  const isSelf = p.username === normalizedUser;
-                  const isVoiceModulating = isSelf && micActive && micLevel > 8;
-                  return (
-                    <div
-                      key={p.username}
-                      className={`${styles.camCard} ${isSelf ? styles.camCardSpeaking : ''} ${
-                        isVoiceModulating ? styles.camCardVoiceActive : ''
-                      }`}
-                    >
-                      {isSelf && camActive ? (
-                        <video
-                          ref={localVideoRef}
-                          autoPlay
-                          playsInline
-                          muted
-                          disablePictureInPicture
-                          controlsList="nodownload nofullscreen noremoteplayback"
+            <div className={styles.videoGrid4}>
+              {PARTNERS_INFO.map((p) => {
+                const isSelf = p.username === normalizedUser;
+                const isVoiceModulating = isSelf && micActive && micLevel > 8;
+                return (
+                  <div
+                    key={p.username}
+                    className={`${styles.camCard} ${isSelf ? styles.camCardSpeaking : ''} ${
+                      isVoiceModulating ? styles.camCardVoiceActive : ''
+                    }`}
+                  >
+                    {isSelf && camActive ? (
+                      <video
+                        ref={localVideoRef}
+                        autoPlay
+                        playsInline
+                        muted
+                        disablePictureInPicture
+                        controlsList="nodownload nofullscreen noremoteplayback"
+                        style={{
+                          width: '100%',
+                          height: '100%',
+                          objectFit: 'cover',
+                          position: 'absolute',
+                          inset: 0,
+                          borderRadius: '2px',
+                          pointerEvents: 'none',
+                        }}
+                      />
+                    ) : (
+                      <>
+                        <div className={styles.camInitials}>{p.initials}</div>
+                        <div className={styles.camName}>
+                          {p.name} {isSelf ? '(Você)' : ''}
+                        </div>
+                        <div className={styles.camDept}>{p.dept}</div>
+                      </>
+                    )}
+
+                    {/* Sensor Visual de Áudio (VU Meter em Tempo Real no Rodapé do Card) */}
+                    {isSelf && (
+                      <div className={styles.camAudioBadge}>
+                        <span
+                          className={styles.camAudioDot}
                           style={{
-                            width: '100%',
-                            height: '100%',
-                            objectFit: 'cover',
-                            position: 'absolute',
-                            inset: 0,
-                            borderRadius: '2px',
-                            pointerEvents: 'none',
+                            background: !micActive
+                              ? '#DC2626'
+                              : micLevel > 8
+                              ? '#10B981'
+                              : '#6EE7B7',
+                            boxShadow: isVoiceModulating ? '0 0 8px #10B981' : 'none',
                           }}
                         />
-                      ) : (
-                        <>
-                          <div className={styles.camInitials}>{p.initials}</div>
-                          <div className={styles.camName}>
-                            {p.name} {isSelf ? '(Você)' : ''}
+                        <span>
+                          {!micActive
+                            ? 'MIC MUDO'
+                            : micLevel > 8
+                            ? `VOZ (${micLevel}%)`
+                            : 'MIC OK'}
+                        </span>
+                        {micActive && (
+                          <div className={styles.vuMeterTrack} title={`Nível de Áudio: ${micLevel}%`}>
+                            <div
+                              className={styles.vuMeterFill}
+                              style={{ width: `${Math.max(6, micLevel)}%` }}
+                            />
                           </div>
-                          <div className={styles.camDept}>{p.dept}</div>
-                        </>
-                      )}
-
-                      {/* Sensor Visual de Áudio (VU Meter em Tempo Real no Rodapé do Card) */}
-                      {isSelf && (
-                        <div className={styles.camAudioBadge}>
-                          <span
-                            className={styles.camAudioDot}
-                            style={{
-                              background: !micActive
-                                ? '#DC2626'
-                                : micLevel > 8
-                                ? '#10B981'
-                                : '#6EE7B7',
-                              boxShadow: isVoiceModulating ? '0 0 8px #10B981' : 'none',
-                            }}
-                          />
-                          <span>
-                            {!micActive
-                              ? 'MIC MUDO'
-                              : micLevel > 8
-                              ? `VOZ (${micLevel}%)`
-                              : 'MIC OK'}
-                          </span>
-                          {micActive && (
-                            <div className={styles.vuMeterTrack} title={`Nível de Áudio: ${micLevel}%`}>
-                              <div
-                                className={styles.vuMeterFill}
-                                style={{ width: `${Math.max(6, micLevel)}%` }}
-                              />
-                            </div>
-                          )}
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
-                {level2Guests.map((g) => (
-                  <div key={g.id} className={styles.camCard}>
-                    <div className={styles.camInitials}>CT</div>
-                    <div className={styles.camName}>🔑 {g.guest_name}</div>
-                    <div className={styles.camDept}>Convidado Especial · Nível 2</div>
+                        )}
+                      </div>
+                    )}
                   </div>
-                ))}
-              </div>
-            )}
+                );
+              })}
+              {level2Guests.map((g) => (
+                <div key={g.id} className={styles.camCard}>
+                  <div className={styles.camInitials}>CT</div>
+                  <div className={styles.camName}>🔑 {g.guest_name}</div>
+                  <div className={styles.camDept}>Convidado Especial · Nível 2</div>
+                </div>
+              ))}
+            </div>
 
             <div className={styles.videoToolbar}>
               <button
@@ -1212,13 +1213,11 @@ export default function BoardroomPopup({
               </button>
               <button
                 type="button"
-                className={`${adminStyles.executiveHeaderBtn} ${styles.videoToolbarBtn} ${
-                  jitsiLive ? adminStyles.executiveHeaderBtnActive : ''
-                }`}
-                onClick={() => setJitsiLive(!jitsiLive)}
-                title="Alternar Sala WebRTC Multiponto Ao Vivo"
+                className={`${adminStyles.executiveHeaderBtn} ${styles.videoToolbarBtn}`}
+                onClick={() => window.open('https://meet.google.com/new', '_blank', 'noopener,noreferrer')}
+                title="Abrir Videoconferência Ao Vivo no Google Meet (Notebook + Celular)"
               >
-                {jitsiLive ? '📡 Sala Ao Vivo ON' : '📡 Conectar Ao Vivo'}
+                📡 Google Meet (Ao Vivo)
               </button>
               <button
                 type="button"
@@ -1235,7 +1234,6 @@ export default function BoardroomPopup({
                 className={`${adminStyles.executiveHeaderBtn} ${styles.videoToolbarBtn}`}
                 style={{ color: '#B91C1C', borderColor: '#B91C1C' }}
                 onClick={() => {
-                  setJitsiLive(false);
                   if (camActive) toggleRealCamera();
                   if (screenShareActive) toggleRealScreenShare();
                   setStageMode('chat');

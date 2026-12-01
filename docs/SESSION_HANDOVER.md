@@ -4,7 +4,36 @@ Este documento é a nossa âncora de persistência para as sessões de planejame
 
 ---
 
-## 1. O que realizamos nesta sessão (Estado Atual — 29/11/2026 · Tarde/Início da Noite)
+## 1. O que realizamos nesta sessão (Estado Atual — 01/12/2026 · Tarde)
+
+*   **🏛️ MARCOS HISTÓRICOS DA REUNIÃO SOCIETÁRIA (01/12/2026 — ARMANDO, TRIPOINT & FLÁVIO):**
+    *   **Sociedade Formalizada 4/4:** Acertada explicitamente a sociedade entre os 4 sócios (Armando, Flávio, Gustavo e Tripoint).
+    *   **Divisão dos 8 Departamentos Homologada:** Aprovada a proposta de 2 departamentos por sócio exatamente como arquitetado no sistema.
+    *   **Laudo Físico Real das 6 Amostras da Dimona (`#755-460-927`):**
+        *   **✅ Camisa Estonada Dimona:** Aprovada com entusiasmo pelos sócios; ótima variação de cores e tamanhos ➔ definida como **base oficial para criar a linha de camisas da coleção**.
+        *   **❌ Bonés:** Reprovados (descartados da coleção inicial).
+        *   **⚠️ Estampa (DTF Emborrachado vs. Silk HD Toque Zero):** As 2 camisas do *Cubista* vieram com película emborrachada (aspecto DTF) — rejeitadas no toque; já a estampa da *Coruja* ficou com acabamento de silk tradicional (toque aprovado), embora em malha de qualidade inferior. **Combinação alvo:** Malha Estonada/Prime + técnica Silk HD sem película emborrachada.
+
+*   **🧭 PLANEJAMENTO FECHADO: COMPARATIVO ANTARES × AVA, PASSAGEM DE BASTÃO POR ARTEFATOS & ESTEIRA DE VÍDEO/MÍDIA (`docs/PLANO_ARQUITETURA_AGENTICA_E_ESTEIRA_MIDIA.md`) ✅:**
+    *   Documentado em [`docs/PLANO_ARQUITETURA_AGENTICA_E_ESTEIRA_MIDIA.md`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/docs/PLANO_ARQUITETURA_AGENTICA_E_ESTEIRA_MIDIA.md) o plano em 3 fases (Contratos Executáveis por Artefatos + Auditoria `Sentinel Security` + MDV Audiovisual 6 Chaves + Esteira Programática 9:16 + Loop Fechado do Relatório #2), **congelado para execução pós-estabilização** para não atrasar a inauguração.
+
+*   **🌐 DOMÍNIO OFICIAL `https://avasemlimites.com.br` 100% NO AR COM HTTPS (GoDaddy ➔ VPS Contabo `31.220.102.2`) ✅:**
+    *   DNS migrado no GoDaddy (`A @ ➔ 31.220.102.2`, `CNAME www ➔ avasemlimites.com.br`, preservando 100% dos registros `MX`/`TXT`/`SRV` de e-mail corporativo).
+    *   Criado `/etc/nginx/sites-available/avasemlimites` (proxy para `127.0.0.1:3000`, `50M`) e emitido certificado HTTPS Let's Encrypt via Certbot (`https://avasemlimites.com.br` e `https://www.avasemlimites.com.br` ativos e validados no navegador). O domínio provisório `ava-vitoria.com.br` foi aposentado.
+
+*   **🚨 PRIORIDADE ZERO (ZERO FEATURES NOVAS ANTES DE VALIDAR O EXISTENTE):**
+    1. **✅ Corrigido localmente — Sala de Reuniões (`src/app/admin/BoardroomPopup.tsx` & `src/app/admin/boardroom.module.css`):**
+       * Removido 100% o `<iframe>` do Jitsi Meet (`meet.jit.si`) que exibia o app externo e a tela `"CONVIDAR PARA REUNIÃO"`, substituído pelo botão limpo **`📡 Google Meet (Ao Vivo)`**.
+       * Corrigida a altura/proporção de `.videoGrid4` e `.camCard` para não cortar o slot da câmera no notebook.
+       * Adicionada responsividade 100% mobile (`@media (max-width: 768px)` + guarda em `fitToRightCard`) para tela cheia limpa no celular.
+       * Ativado polling silencioso automático a cada 4s no chat para mensagens chegarem em tempo real entre notebook e celular sem F5.
+       * *(Pronto para o Genera validar com `npx tsc --noEmit` e subir no próximo `Deploy AVA`).*
+    2. **Registrar no sistema o Laudo Real das Amostras Dimona** (Estonada aprovada, Bonés reprovados, trava Silk HD vs. DTF).
+    3. **Validar E2E todas as funcionalidades já implementadas** em `https://avasemlimites.com.br` para inaugurar a loja rapidamente.
+
+---
+
+## 1.0-AAAAAAA. Histórico da Sessão Anterior (29/11/2026 · Tarde/Início da Noite)
 
 *   **🏛️ EVOLUÇÃO DA SALA DE REUNIÕES & COMPARTILHAMENTOS (`AVA BOARDROOM`): SENSOR DE ÁUDIO EM TEMPO REAL (VU METER), MODO CINEMA 100% NO COMPARTILHAMENTO DE TELA & ROTEAMENTO INTERDEPARTAMENTAL `DE ➔ PARA` COM CAIXA DE ENTRADA NOS 8 DEPARTAMENTOS (`src/app/admin/BoardroomPopup.tsx`, `src/app/admin/DepartmentInboxTray.tsx`, `src/app/admin/boardroom.module.css` & `/api/admin/boardroom/messages`) ✅:**
     *   **1. Sensor Visual de Áudio em Tempo Real (VU Meter via `Web Audio API / AnalyserNode`):**
@@ -24,11 +53,6 @@ Este documento é a nossa âncora de persistência para as sessões de planejame
         *   Desativada a placa HDMI ociosa em modo `pro-audio` (`alsa_card.pci-0000_00_03.0=off`) que criava 3 dispositivos fantasmas, calibrada a saída P2 lateral (`Headphone 100%`, `Master 45%`) para caixas amplificadas/fone e travada a captura no microfone interno da tela (`Internal Mic`, `numid=7 = 0`) com script persistente de boot (`/home/artz/.local/bin/dell-e6440-audio-restore.sh`).
         *   Substituído o pacote Snap sem permissão de áudio (`whatsapp-linux-app`) pelo lançador nativo Chrome App Mode (`/home/artz/.local/share/applications/whatsapp-official.desktop`) fixado na Dock do Ubuntu.
     *   **Validação Técnica:** `npx tsc --noEmit` validado com **0 erros TypeScript**.
-
-*   **🎯 PRÓXIMA TAREFA IMEDIATA (PARA A PRÓXIMA SESSÃO):**
-    1. **Economia de Cota:** Na abertura da próxima conversa, ler **apenas o `docs/SESSION_HANDOVER.md`**.
-    2. **Deploy do Roteamento `DE ➔ PARA` & Ensaio Final E2E para a Reunião com o Tripoint:**
-       * Disparar o `Deploy AVA` para subir o roteamento `DE ➔ PARA` + `DepartmentInboxTray` e testar o fluxo completo (`Depto 07` 5 Pilares + Preços Dimona ➔ `Depto 08` Decomposição/Geração Op-Art em lote + envio de matrizes via Sala de Reuniões para `04 · Produção` ➔ `Depto 01` Blockchain ➔ `Depto 02` Precificação ➔ Vitrine `/`).
 
 ---
 

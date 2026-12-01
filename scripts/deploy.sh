@@ -84,7 +84,7 @@ connect_ssh << 'EOF'
   cat << 'ENV' > .env
 DATABASE_URL="postgresql://ava_vitoria_user:AvaVitoriaSecretPass!@localhost:5432/ava_vitoria_prod?schema=public"
 NEXTAUTH_SECRET="f6c8d76d4001cbe13658514101e52dbbfa9796e6"
-NEXTAUTH_URL="https://www.ava-vitoria.com.br"
+NEXTAUTH_URL="https://avasemlimites.com.br"
 ENV
 
   # Carrega variáveis de ambiente comuns para garantir que o PM2 e Node sejam localizados
@@ -120,7 +120,7 @@ if [ $? -eq 0 ]; then
     notify-send "AVA Sem Limites" "Deploy concluído com sucesso na Contabo!"
   fi
   # Abre o site oficial seguro
-  firefox "https://www.ava-vitoria.com.br" &
+  firefox "https://avasemlimites.com.br" &
 else
   if command -v notify-send >/dev/null 2>&1; then
     notify-send "AVA Sem Limites" "Erro durante o deploy da Contabo. Verifique os logs."
