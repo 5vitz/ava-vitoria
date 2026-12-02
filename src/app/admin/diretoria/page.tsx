@@ -8,16 +8,17 @@ import {
   WorkflowPersistentState,
   ArchivedOrderRecord,
   DecisionQueueItem,
+  PartnerVotes,
 } from '@/lib/workflowState';
 
-type PartnerKey = 'flavio' | 'armando' | 'gustavo' | 'tripoint';
+type PartnerKey = keyof PartnerVotes;
 
-const PARTNERS_KEYS: PartnerKey[] = ['flavio', 'armando', 'gustavo', 'tripoint'];
+const PARTNERS_KEYS: PartnerKey[] = ['Flavio', 'Armando', 'Gustavo', 'Tripoint'];
 const PARTNER_LABELS: Record<PartnerKey, string> = {
-  flavio: 'Flávio',
-  armando: 'Armando',
-  gustavo: 'Gustavo',
-  tripoint: 'Tripoint',
+  Flavio: 'Flávio',
+  Armando: 'Armando',
+  Gustavo: 'Gustavo',
+  Tripoint: 'Tripoint',
 };
 
 const PARTNERS = [
