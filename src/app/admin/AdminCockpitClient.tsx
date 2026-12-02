@@ -100,23 +100,6 @@ export default function AdminCockpitClient() {
     }
   };
 
-  const handleResetCleanSlate = async () => {
-    try {
-      const res = await fetch('/api/admin/workflow', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'RESET_CLEAN_SLATE' }),
-      });
-      const data = await res.json();
-      if (data.success) {
-        setWfState(data.state);
-        showToast(data.message);
-      }
-    } catch {
-      showToast('Erro ao zerar estado de homologação.');
-    }
-  };
-
   const decisions = wfState?.decisionsQueue || [];
   const charter = wfState?.activeCharter;
   const pilot = wfState?.pilotPiece;
@@ -243,38 +226,6 @@ export default function AdminCockpitClient() {
       <AdminHeader />
 
       <main className={styles.mainContainer}>
-        {/* Camada Soberana de Governança · Diretoria Executiva */}
-        <section className={styles.executiveCommandStrip}>
-          <div>
-            <div className={styles.flexRowStart}>
-              <span>🏛️</span>
-              <span className={styles.sectionHeading}>
-                DIRETORIA EXECUTIVA &amp; ROTEIRO DO ESPELHO DO FLUXO (DADOS REAIS)
-              </span>
-            </div>
-            <p className={styles.moduleSubtitle}>
-              Simetria Operacional: <strong className={styles.textPrimaryBold}>Flávio</strong> (01 Jurídico &amp; 02 Financeiro) ·{' '}
-              <strong className={styles.textPrimaryBold}>Armando</strong> (03 Arquitetura &amp; 04 Produção) ·{' '}
-              <strong className={styles.textPrimaryBold}>Gustavo</strong> (05 SAC &amp; 06 Mkt de Vendas) ·{' '}
-              <strong className={styles.textPrimaryBold}>Tripoint</strong> (07 Mkt de Produto &amp; 08 Atelier)
-            </p>
-          </div>
-
-          <div className={styles.flexRowStart}>
-            <Link href="/admin/diretoria" className={styles.btnPrimary}>
-              🗄️ Arquivo Central &amp; 2 Relatórios (Diretoria) ↗
-            </Link>
-            <button
-              type="button"
-              onClick={handleResetCleanSlate}
-              className={styles.btnSecondary}
-              title="Zera qualquer dado de teste e restaura o Marco Zero (apenas Amostras Dimona #755-460-927 arquivadas)"
-            >
-              🧹 Zerar Teste (Marco Zero)
-            </button>
-          </div>
-        </section>
-
         {nudgeToast && (
           <div className={`${styles.alertBanner} ${styles.alertBannerSuccess}`}>
             {nudgeToast}
