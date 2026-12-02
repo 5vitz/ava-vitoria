@@ -153,7 +153,7 @@ export default function AdminCockpitClient() {
         <section className={styles.deptsPanel}>
           <div className={styles.decisionQueueHeader}>
             <h2 className={styles.sectionHeading}>
-              8 Departamentos Operacionais da Empresa (2 por Sócio)
+              Departamentos Operacionais
             </h2>
             <div className={styles.flexRowStart}>
               <span className={styles.statusPill}>

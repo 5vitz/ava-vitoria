@@ -25,15 +25,15 @@ Este documento é a nossa âncora de persistência para as sessões de planejame
     1. **✅ VALIDADO EM PRODUÇÃO — Motor de Vídeo & Áudio 100% Nativo WebRTC AVA (`https://avasemlimites.com.br/admin`):**
        * Testado ao vivo pelo Genera (Armando no notebook + Tripoint no celular simultaneamente) com **`🟢 Sala Nativa (2 online)`**, vídeo e voz funcionando 100% dentro dos 4 quadros nativos da AVA (sem Google Meet e sem Jitsi).
        * Arquivos: [`docs/CHAT/PLANO_WEBRTC_NATIVO_AVA.md`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/docs/CHAT/PLANO_WEBRTC_NATIVO_AVA.md), [`/api/admin/boardroom/rtc`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/api/admin/boardroom/rtc/route.ts), [`useBoardroomWebRTC.ts`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/admin/useBoardroomWebRTC.ts), [`BoardroomPopup.tsx`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/admin/BoardroomPopup.tsx), [`boardroom.module.css`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/admin/boardroom.module.css) e [`scripts/deploy.sh`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/scripts/deploy.sh).
-    2. **🧹 PRÓXIMA TAREFA IMEDIATA — FAXINA DO PAINEL ADMIN NO DESKTOP (ANTES DO MOBILE):**
-       * Aplicar a **Estética da Subtração** no `/admin` no desktop primeiro (para o mobile não herdar sujeira):
-         - **A.** Corrigir telas que estão com **Header e Menu quebrados**.
-         - **B.** Eliminar **repetição de botões** que fazem a mesma coisa.
-         - **C.** Cortar **textos desnecessários** e trocar **nomes pomposos** por português direto, claro e operacional.
-    3. **Depois da Faxina Desktop:**
+    2. **✅ CONCLUÍDA ETAPA 1 DA FAXINA DESKTOP (01/12/2026 · Noite):**
+       * **Header em 1 única linha limpa ([`AdminHeader.tsx`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/admin/AdminHeader.tsx) + [`admin-cockpit.module.css`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/admin/admin-cockpit.module.css)):** Removida a fração `(1/4)` de `Conectados:`, removido `(Você)` de `Armando`, espaçamentos calibrados (`flex-wrap: nowrap`) sem quebrar abaixo da Logo.
+       * **Cofre Único `🗄️ Arquivados` com 6 Pastas ([`DepartmentInboxTray.tsx`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/admin/DepartmentInboxTray.tsx), [`BoardroomPopup.tsx`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/admin/BoardroomPopup.tsx) & [`/api/admin/boardroom/messages`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/api/admin/boardroom/messages/route.ts)):** Card 3 fixo removido 100%; botão **`🗄️ Arquivados`** posicionado no Header com 6 pastas (`📦 Pedidos`, `🧾 NF-e`, `💸 Recibos`, `🎨 Artes`, `⚖️ Jurídico`, `📁 Geral`), classificação automática + seletor `📁 Arquivar em:` na Sala de Reuniões, zero duplicação física de arquivos.
+       * **Home (`/admin`) Enxuta ([`AdminCockpitClient.tsx`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/admin/AdminCockpitClient.tsx)):** Removido card redundante (`Arquivo Central` / `Zerar Teste`), título simplificado para **`Departamentos Operacionais`**, exibindo exclusivamente os 8 departamentos (2 por sócio).
+       * **Diretoria (`/admin/diretoria` — [`diretoria/page.tsx`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/admin/diretoria/page.tsx)):** Recebeu em Accordions a **`🗳️ Fila de Decisões & Urna 4/4`** e a **`🧭 Bússola Viva do Fluxo`**, título limpo para `🏛️ Diretoria` e botão duplicado removido.
+    3. **🎯 PRÓXIMAS TAREFAS PARA AMANHÃ (02/12/2026):**
+       * Continuar a **Faxina Desktop** nos demais departamentos (corrigir telas com Header/Menu quebrados, botões repetidos, textos/nomes pomposos) e refinar as descrições dos **8 Departamentos** na Home como espelho claro do Contrato Social.
        * Registrar no sistema o **Laudo Real das Amostras Dimona** (Camisa Estonada aprovada, Bonés reprovados, trava Silk HD vs. DTF emborrachado).
-       * Executar a **Operação Mobile** (Sala de Reuniões, Painel Admin e Vitrine `/` 9:16).
-       * Validar E2E completo em `https://avasemlimites.com.br` para inauguração.
+       * Após Desktop 100% limpo ➔ executar **Operação Mobile** (Sala de Reuniões, Admin e Vitrine `/` 9:16) e validação E2E final em `https://avasemlimites.com.br`.
 
 ---
 
