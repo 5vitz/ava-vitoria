@@ -4,6 +4,74 @@ import React, { useState, useEffect, useCallback, useRef } from 'react';
 import styles from './admin-cockpit.module.css';
 import { BoardMessageItem } from './BoardroomPopup';
 
+export type ArchiveFolderId =
+  | 'TODAS'
+  | 'PEDIDOS'
+  | 'NFE'
+  | 'RECIBOS'
+  | 'ARTES'
+  | 'JURIDICO'
+  | 'GERAL';
+
+export const ARCHIVE_FOLDERS: { id: Exclude<ArchiveFolderId, 'TODAS'>; label: string; icon: string }[] = [
+  { id: 'PEDIDOS', label: 'Pedidos', icon: '📦' },
+  { id: 'NFE', label: 'NF-e', icon: '🧾' },
+  { id: 'RECIBOS', label: 'Recibos', icon: '💸' },
+  { id: 'ARTES', label: 'Artes', icon: '🎨' },
+  { id: 'JURIDICO', label: 'Jurídico', icon: '⚖️' },
+  { id: 'GERAL', label: 'Geral', icon: '📁' },
+];
+
+export function detectArchiveFolder(
+  fileName: string,
+  subjectText: string,
+  senderLabel: string
+): Exclude<ArchiveFolderId, 'TODAS'> {
+  const subj = (subjectText || '').toUpperCase();
+  const explicitMatch = subj.match(/\[📁\s*(PEDIDOS|NFE|NF-E|RECIBOS|ARTES|JURIDICO|JURÍDICO|GERAL)\]/i);
+  if (explicitMatch) {
+    const token = explicitMatch[1].toUpperCase();
+    if (token === 'PEDIDOS') return 'PEDIDOS';
+    if (token === 'NFE' || token === 'NF-E') return 'NFE';
+    if (token === 'RECIBOS') return 'RECIBOS';
+    if (token === 'ARTES') return 'ARTES';
+    if (token === 'JURIDICO' || token === 'JURÍDICO') return 'JURIDICO';
+    return 'GERAL';
+  }
+
+  const combined = `${fileName || ''} ${subjectText || ''} ${senderLabel || ''}`.toLowerCase();
+  if (combined.includes('nf-e') || combined.includes('nfe') || combined.includes('danfe') || combined.includes('fiscal') || combined.includes('.xml')) {
+    return 'NFE';
+  }
+  if (combined.includes('recibo') || combined.includes('pix') || combined.includes('comprovante') || combined.includes('fatura') || combined.includes('boleto')) {
+    return 'RECIBOS';
+  }
+  if (combined.includes('pedido') || combined.includes('amostra') || combined.includes('dimona') || combined.includes('romaneio') || combined.includes('rastreio')) {
+    return 'PEDIDOS';
+  }
+  if (
+    combined.includes('300dpi') ||
+    combined.includes('estampa') ||
+    combined.includes('matriz') ||
+    combined.includes('mockup') ||
+    combined.includes('atelier') ||
+    /\.(png|jpg|jpeg|webp|psd|ai|svg)$/i.test(fileName || '')
+  ) {
+    return 'ARTES';
+  }
+  if (combined.includes('contrato') || combined.includes('jurídico') || combined.includes('juridico') || combined.includes('inpi') || combined.includes('.ots') || combined.includes('blockchain')) {
+    return 'JURIDICO';
+  }
+  return 'GERAL';
+}
+
+function cleanSubjectDisplay(subjectText: string): string {
+  return (subjectText || '')
+    .replace(/^\[(🔴 URGENTE|🟡 IMPORTANTE)\]\s*/i, '')
+    .replace(/\[📁\s*[^\]]+\]\s*/gi, '')
+    .trim();
+}
+
 function playWhatsAppAlertChime(isUrgent: boolean) {
   try {
     const AudioCtx =
@@ -28,7 +96,7 @@ function playWhatsAppAlertChime(isUrgent: boolean) {
       osc.stop(now + idx * 0.11 + 0.24);
     });
   } catch {
-    // Silencioso caso o navegador bloqueie áudio sem interação prévia
+    // Silencioso
   }
 }
 
@@ -46,6 +114,7 @@ export default function DepartmentInboxTray({
   onCountChange,
 }: DepartmentInboxTrayProps) {
   const [docs, setDocs] = useState<BoardMessageItem[]>([]);
+  const [activeFolder, setActiveFolder] = useState<ArchiveFolderId>('TODAS');
   const [seenIds, setSeenIds] = useState<string[]>([]);
   const [liveAlertToast, setLiveAlertToast] = useState<{
     title: string;
@@ -103,7 +172,7 @@ export default function DepartmentInboxTray({
                   newest.subject?.includes('IMPORTANTE') || newest.subject?.includes('🟡');
                 playWhatsAppAlertChime(Boolean(isUrg));
                 setLiveAlertToast({
-                  title: newest.subject || 'Novo Anexo Arquivado',
+                  title: cleanSubjectDisplay(newest.subject || 'Novo Anexo Arquivado'),
                   sender: newest.author_name || 'Sócio',
                   file: newest.attachment_name || 'Documento',
                   isUrgent: Boolean(isUrg || isImp),
@@ -184,6 +253,16 @@ export default function DepartmentInboxTray({
 
   if (!isOpen && !liveAlertToast) return null;
 
+  const docsWithFolder = docs.map((d) => ({
+    doc: d,
+    folder: detectArchiveFolder(d.attachment_name || '', d.subject || '', d.author_name || ''),
+  }));
+
+  const filteredDocs =
+    activeFolder === 'TODAS'
+      ? docsWithFolder
+      : docsWithFolder.filter((item) => item.folder === activeFolder);
+
   return (
     <div
       style={{
@@ -222,7 +301,7 @@ export default function DepartmentInboxTray({
                 setLiveAlertToast(null);
               }}
             >
-              📥 Abrir Arquivados
+              🗄️ Abrir Arquivados
             </button>
             <button
               type="button"
@@ -237,13 +316,13 @@ export default function DepartmentInboxTray({
 
       {isOpen && (
         <section className={styles.moduleCard} style={{ padding: '14px 20px' }}>
-          <div className={styles.flexRowBetween} style={{ marginBottom: '12px' }}>
+          <div className={styles.flexRowBetween} style={{ marginBottom: '10px' }}>
             <div>
               <strong style={{ fontSize: '13px', color: '#1D1D1F', textTransform: 'uppercase' }}>
-                📥 CAIXA POSTAL — ARQUIVADOS ({docs.length})
+                🗄️ ARQUIVADOS ({docs.length})
               </strong>
               <div style={{ fontSize: '11px', color: '#424245', marginTop: '2px' }}>
-                Backup automático de todos os anexos enviados pela Sala de Reuniões entre os sócios.
+                Arquivo único organizado por pastas — sem duplicação de arquivos no servidor.
               </div>
             </div>
 
@@ -256,10 +335,34 @@ export default function DepartmentInboxTray({
             </button>
           </div>
 
-          {docs.length === 0 ? (
+          {/* 6 PASTAS OFICIAIS */}
+          <div className={styles.tabStripContainer} style={{ marginBottom: '12px' }}>
+            <button
+              type="button"
+              className={`${styles.tabBtn} ${activeFolder === 'TODAS' ? styles.tabBtnActive : ''}`}
+              onClick={() => setActiveFolder('TODAS')}
+            >
+              🗄️ Todas ({docs.length})
+            </button>
+            {ARCHIVE_FOLDERS.map((f) => {
+              const count = docsWithFolder.filter((i) => i.folder === f.id).length;
+              return (
+                <button
+                  key={f.id}
+                  type="button"
+                  className={`${styles.tabBtn} ${activeFolder === f.id ? styles.tabBtnActive : ''}`}
+                  onClick={() => setActiveFolder(f.id)}
+                >
+                  {f.icon} {f.label} ({count})
+                </button>
+              );
+            })}
+          </div>
+
+          {filteredDocs.length === 0 ? (
             <div className={styles.innerCardCompact} style={{ textAlign: 'center' }}>
               <p className={styles.textBodySmall}>
-                📭 Nenhum anexo arquivado ainda. Todo arquivo enviado pela Sala de Reuniões gera cópia automática aqui.
+                📭 Nenhum arquivo nesta pasta ainda.
               </p>
             </div>
           ) : (
@@ -268,6 +371,7 @@ export default function DepartmentInboxTray({
                 <thead>
                   <tr>
                     <th>Data / Hora</th>
+                    <th>Pasta</th>
                     <th>DE (Remetente)</th>
                     <th>PARA (Destinatário)</th>
                     <th>Assunto</th>
@@ -276,7 +380,8 @@ export default function DepartmentInboxTray({
                   </tr>
                 </thead>
                 <tbody>
-                  {docs.map((doc) => {
+                  {filteredDocs.map(({ doc, folder }) => {
+                    const folderMeta = ARCHIVE_FOLDERS.find((f) => f.id === folder);
                     const recs = Array.isArray(doc.recipients) ? doc.recipients : ['TODOS'];
                     const isUnread = !seenIds.includes(doc.id);
                     return (
@@ -289,6 +394,11 @@ export default function DepartmentInboxTray({
                         <td style={{ whiteSpace: 'nowrap', fontSize: '11px' }}>
                           {formatDate(doc.created_at)}
                         </td>
+                        <td style={{ whiteSpace: 'nowrap', fontSize: '11px' }}>
+                          <span className={styles.statusPill}>
+                            {folderMeta?.icon} {folderMeta?.label}
+                          </span>
+                        </td>
                         <td style={{ fontWeight: 700, fontSize: '11.5px' }}>
                           {doc.author_name}
                         </td>
@@ -297,12 +407,7 @@ export default function DepartmentInboxTray({
                         </td>
                         <td style={{ fontSize: '11.5px' }}>
                           {getPriorityBadge(doc.subject || '')}
-                          <strong>
-                            {(doc.subject || '').replace(
-                              /^\[(🔴 URGENTE|🟡 IMPORTANTE)\]\s*/i,
-                              ''
-                            )}
-                          </strong>
+                          <strong>{cleanSubjectDisplay(doc.subject || '')}</strong>
                           {doc.content ? (
                             <div style={{ color: '#424245', fontSize: '11px', marginTop: '2px' }}>
                               {doc.content}
@@ -333,7 +438,7 @@ export default function DepartmentInboxTray({
                               onClick={() => {
                                 window.dispatchEvent(
                                   new CustomEvent('ava:open-boardroom', {
-                                    detail: { pautaTitle: doc.subject },
+                                    detail: { pautaTitle: cleanSubjectDisplay(doc.subject || '') },
                                   })
                                 );
                               }}

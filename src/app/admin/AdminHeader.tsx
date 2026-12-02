@@ -232,9 +232,9 @@ export default function AdminHeader() {
               isArchiveMailboxOpen ? styles.actionCardBtnActive : ''
             }`}
             onClick={() => setIsArchiveMailboxOpen((prev) => !prev)}
-            title="Backup automático de todos os anexos enviados pela Sala de Reuniões"
+            title="Cofre central de arquivos organizados em 6 pastas (Pedidos, NF-e, Recibos, Artes, Jurídico e Geral)"
           >
-            📥 Caixa Postal - Arquivados{archiveCount > 0 ? ` (${archiveCount})` : ''}
+            🗄️ Arquivados{archiveCount > 0 ? ` (${archiveCount})` : ''}
           </button>
 
           <div className={styles.row1RightAccount}>

@@ -4,6 +4,7 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import styles from './boardroom.module.css';
 import adminStyles from './admin-cockpit.module.css';
 import { useBoardroomWebRTC, RemoteRtcPeer } from './useBoardroomWebRTC';
+import { ARCHIVE_FOLDERS, detectArchiveFolder } from './DepartmentInboxTray';
 
 function RemoteMediaView({ peer }: { peer: RemoteRtcPeer }) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -419,6 +420,9 @@ export default function BoardroomPopup({
   const [subject, setSubject] = useState<string>('');
   const [msgText, setMsgText] = useState<string>('');
   const [pickedFile, setPickedFile] = useState<File | null>(null);
+  const [archiveFolder, setArchiveFolder] = useState<
+    'PEDIDOS' | 'NFE' | 'RECIBOS' | 'ARTES' | 'JURIDICO' | 'GERAL'
+  >('GERAL');
   const [sending, setSending] = useState<boolean>(false);
   const [messagePriority, setMessagePriority] = useState<'NORMAL' | 'IMPORTANTE' | 'URGENTE'>('NORMAL');
 
@@ -833,13 +837,17 @@ export default function BoardroomPopup({
       }
 
       const authorLabel = senderDeptLabel || currentDisplayName;
-      const cleanSubj = subj.replace(/^\[(🔴 URGENTE|🟡 IMPORTANTE)\]\s*/i, '');
+      const cleanSubj = subj
+        .replace(/^\[(🔴 URGENTE|🟡 IMPORTANTE)\]\s*/i, '')
+        .replace(/\[📁\s*[^\]]+\]\s*/gi, '')
+        .trim();
+      const folderTaggedSubj = pickedFile ? `[📁 ${archiveFolder}] ${cleanSubj}` : cleanSubj;
       const prioritySubj =
         messagePriority === 'URGENTE'
-          ? `[🔴 URGENTE] ${cleanSubj}`
+          ? `[🔴 URGENTE] ${folderTaggedSubj}`
           : messagePriority === 'IMPORTANTE'
-          ? `[🟡 IMPORTANTE] ${cleanSubj}`
-          : cleanSubj;
+          ? `[🟡 IMPORTANTE] ${folderTaggedSubj}`
+          : folderTaggedSubj;
 
       const msgRes = await fetch('/api/admin/boardroom/messages', {
         method: 'POST',
@@ -1574,20 +1582,37 @@ export default function BoardroomPopup({
           </div>
 
           {pickedFile && (
-            <div className={styles.pendingFileBar}>
-              <span>
-                📎 {pickedFile.name} ({formatBytes(pickedFile.size)})
-              </span>
-              <button
-                type="button"
-                className={adminStyles.executiveHeaderBtn}
-                onClick={() => {
-                  setPickedFile(null);
-                  if (fileInputRef.current) fileInputRef.current.value = '';
-                }}
-              >
-                ✕ Remover
-              </button>
+            <div className={styles.pendingFileBar} style={{ flexDirection: 'column', alignItems: 'stretch', gap: '6px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
+                <span>
+                  📎 {pickedFile.name} ({formatBytes(pickedFile.size)})
+                </span>
+                <button
+                  type="button"
+                  className={adminStyles.executiveHeaderBtn}
+                  onClick={() => {
+                    setPickedFile(null);
+                    if (fileInputRef.current) fileInputRef.current.value = '';
+                  }}
+                >
+                  ✕ Remover
+                </button>
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '4px', flexWrap: 'wrap' }}>
+                <span className={styles.recLabel}>📁 Arquivar em:</span>
+                {ARCHIVE_FOLDERS.map((folder) => (
+                  <button
+                    key={folder.id}
+                    type="button"
+                    onClick={() => setArchiveFolder(folder.id)}
+                    className={`${styles.recPill} ${
+                      archiveFolder === folder.id ? styles.recPillSelected : ''
+                    }`}
+                  >
+                    {folder.icon} {folder.label}
+                  </button>
+                ))}
+              </div>
             </div>
           )}
 
@@ -1598,7 +1623,10 @@ export default function BoardroomPopup({
               style={{ display: 'none' }}
               onChange={(e) => {
                 const f = e.target.files?.[0];
-                if (f) setPickedFile(f);
+                if (f) {
+                  setPickedFile(f);
+                  setArchiveFolder(detectArchiveFolder(f.name, subject, senderDeptLabel));
+                }
               }}
             />
             <button
