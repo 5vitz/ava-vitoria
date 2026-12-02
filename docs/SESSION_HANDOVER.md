@@ -21,15 +21,19 @@ Este documento é a nossa âncora de persistência para as sessões de planejame
     *   DNS migrado no GoDaddy (`A @ ➔ 31.220.102.2`, `CNAME www ➔ avasemlimites.com.br`, preservando 100% dos registros `MX`/`TXT`/`SRV` de e-mail corporativo).
     *   Criado `/etc/nginx/sites-available/avasemlimites` (proxy para `127.0.0.1:3000`, `50M`) e emitido certificado HTTPS Let's Encrypt via Certbot (`https://avasemlimites.com.br` e `https://www.avasemlimites.com.br` ativos e validados no navegador). O domínio provisório `ava-vitoria.com.br` foi aposentado.
 
-*   **🚨 PRIORIDADE ZERO (ZERO FEATURES NOVAS ANTES DE VALIDAR O EXISTENTE):**
-    1. **✅ Implementado — Motor de Vídeo & Áudio 100% Nativo WebRTC AVA (`docs/CHAT/PLANO_WEBRTC_NATIVO_AVA.md`, `/api/admin/boardroom/rtc`, `src/app/admin/useBoardroomWebRTC.ts`, `BoardroomPopup.tsx` & `boardroom.module.css`):**
-       * Removidos 100% o Jitsi Meet e o Google Meet — videoconferência, voz e compartilhamento de tela rodam **100% dentro dos 4 quadros nativos da Sala de Reuniões AVA** (`Armando`, `Flávio`, `Tripoint`, `Gustavo`).
-       * Criada a API de sinalização em memória [`/api/admin/boardroom/rtc`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/api/admin/boardroom/rtc/route.ts) e o hook Mesh 4-Way [`useBoardroomWebRTC.ts`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/admin/useBoardroomWebRTC.ts) com STUN Google/Cloudflare (e suporte preparado para `coturn` na VPS caso necessário em redes 4G restritas).
-       * Corrigida a proporção dos quadros no notebook, adicionada responsividade 100% mobile (`@media (max-width: 768px)`) e polling automático de 4s no chat.
-       * Atualizado [`scripts/deploy.sh`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/scripts/deploy.sh) para `https://avasemlimites.com.br`.
-       * *(Pronto para o Genera disparar o `Deploy AVA` e testar ao vivo entre notebook e celular!)*
-    2. **Registrar no sistema o Laudo Real das Amostras Dimona** (Estonada aprovada, Bonés reprovados, trava Silk HD vs. DTF).
-    3. **Validar E2E todas as funcionalidades já implementadas** em `https://avasemlimites.com.br` para inaugurar a loja rapidamente.
+*   **🚨 PRIORIDADE ZERO (ZERO FEATURES NOVAS ANTES DE VALIDAR E LIMPAR O EXISTENTE):**
+    1. **✅ VALIDADO EM PRODUÇÃO — Motor de Vídeo & Áudio 100% Nativo WebRTC AVA (`https://avasemlimites.com.br/admin`):**
+       * Testado ao vivo pelo Genera (Armando no notebook + Tripoint no celular simultaneamente) com **`🟢 Sala Nativa (2 online)`**, vídeo e voz funcionando 100% dentro dos 4 quadros nativos da AVA (sem Google Meet e sem Jitsi).
+       * Arquivos: [`docs/CHAT/PLANO_WEBRTC_NATIVO_AVA.md`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/docs/CHAT/PLANO_WEBRTC_NATIVO_AVA.md), [`/api/admin/boardroom/rtc`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/api/admin/boardroom/rtc/route.ts), [`useBoardroomWebRTC.ts`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/admin/useBoardroomWebRTC.ts), [`BoardroomPopup.tsx`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/admin/BoardroomPopup.tsx), [`boardroom.module.css`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/admin/boardroom.module.css) e [`scripts/deploy.sh`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/scripts/deploy.sh).
+    2. **🧹 PRÓXIMA TAREFA IMEDIATA — FAXINA DO PAINEL ADMIN NO DESKTOP (ANTES DO MOBILE):**
+       * Aplicar a **Estética da Subtração** no `/admin` no desktop primeiro (para o mobile não herdar sujeira):
+         - **A.** Corrigir telas que estão com **Header e Menu quebrados**.
+         - **B.** Eliminar **repetição de botões** que fazem a mesma coisa.
+         - **C.** Cortar **textos desnecessários** e trocar **nomes pomposos** por português direto, claro e operacional.
+    3. **Depois da Faxina Desktop:**
+       * Registrar no sistema o **Laudo Real das Amostras Dimona** (Camisa Estonada aprovada, Bonés reprovados, trava Silk HD vs. DTF emborrachado).
+       * Executar a **Operação Mobile** (Sala de Reuniões, Painel Admin e Vitrine `/` 9:16).
+       * Validar E2E completo em `https://avasemlimites.com.br` para inauguração.
 
 ---
 

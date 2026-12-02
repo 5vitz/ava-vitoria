@@ -22,11 +22,9 @@ export async function GET(req: Request) {
 
       const filtered = allDocs.filter((m) => {
         const recs = Array.isArray(m.recipients) ? m.recipients : [];
-        if (deptCode === "DIRETORIA") {
-          return recs.some((r) => {
-            const s = String(r || "");
-            return s === "TODOS" || s.includes("Diretoria");
-          });
+        if (deptCode === "DIRETORIA" || deptCode === "ARQUIVADOS") {
+          // Cópia automática invisível de backup na Caixa Postal - Arquivados
+          return true;
         }
         return recs.some((r) => {
           const s = String(r || "");

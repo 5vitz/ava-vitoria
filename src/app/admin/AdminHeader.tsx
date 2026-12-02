@@ -40,6 +40,8 @@ export default function AdminHeader() {
   const [showPasswordModal, setShowPasswordModal] = useState(false);
 
   const [isRoomOpen, setIsRoomOpen] = useState(false);
+  const [isArchiveMailboxOpen, setIsArchiveMailboxOpen] = useState(false);
+  const [archiveCount, setArchiveCount] = useState(0);
   const [startLockedNewPauta, setStartLockedNewPauta] = useState(false);
   const [externalPautaTitle, setExternalPautaTitle] = useState<string | null>(null);
   const [onlineUsers, setOnlineUsers] = useState<string[]>([]);
@@ -224,6 +226,17 @@ export default function AdminHeader() {
             ))}
           </div>
 
+          <button
+            type="button"
+            className={`${styles.actionCardBtn} ${
+              isArchiveMailboxOpen ? styles.actionCardBtnActive : ''
+            }`}
+            onClick={() => setIsArchiveMailboxOpen((prev) => !prev)}
+            title="Backup automático de todos os anexos enviados pela Sala de Reuniões"
+          >
+            📥 Caixa Postal - Arquivados{archiveCount > 0 ? ` (${archiveCount})` : ''}
+          </button>
+
           <div className={styles.row1RightAccount}>
             <button
               type="button"
@@ -281,7 +294,12 @@ export default function AdminHeader() {
           </div>
         </nav>
 
-        <DepartmentInboxTray />
+        <DepartmentInboxTray
+          isOpen={isArchiveMailboxOpen}
+          onClose={() => setIsArchiveMailboxOpen(false)}
+          onOpen={() => setIsArchiveMailboxOpen(true)}
+          onCountChange={setArchiveCount}
+        />
       </div>
 
       <BoardroomPopup
