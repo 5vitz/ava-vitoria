@@ -7,7 +7,17 @@ import styles from '../admin-cockpit.module.css';
 import {
   WorkflowPersistentState,
   ArchivedOrderRecord,
+  DecisionQueueItem,
+  PartnerKey,
 } from '@/lib/workflowState';
+
+const PARTNERS_KEYS: PartnerKey[] = ['flavio', 'armando', 'gustavo', 'tripoint'];
+const PARTNER_LABELS: Record<PartnerKey, string> = {
+  flavio: 'Flávio',
+  armando: 'Armando',
+  gustavo: 'Gustavo',
+  tripoint: 'Tripoint',
+};
 
 const PARTNERS = [
   {
@@ -32,7 +42,7 @@ const PARTNERS = [
     name: 'Tripoint',
     role: 'Titular: 07 · Marketing de Produto + 08 · Atelier Criativo & Mídias',
     quota: 'Diretoria Executiva · Voto Deliberativo',
-    focus: 'Ponto de Partida (4 Pilares da Coleção), Visual Merchandising (Vitrine Canônica & Grid 3x3 Instagram) e Matrizes 300 DPI (MDV 26)',
+    focus: 'Ponto de Partida (5 Pilares da Coleção), Visual Merchandising (Vitrine Canônica & Grid 3x3 Instagram) e Matrizes 300 DPI (MDV 26)',
   },
 ];
 
@@ -42,11 +52,18 @@ export default function DiretoriaPage() {
   const [archiveTab, setArchiveTab] = useState<'CLIENTES' | 'AMOSTRAS'>('AMOSTRAS');
   const [toastMsg, setToastMsg] = useState<string | null>(null);
 
-  // Estado dos Accordions das 3 Grandes Seções da Diretoria + Sub-Accordion da Tabela de Amostras
-  const [openSectionReports, setOpenSectionReports] = useState<boolean>(true);
+  // Estado dos Accordions das Seções da Diretoria + Sub-Accordion da Tabela de Amostras
+  const [openSectionUrna, setOpenSectionUrna] = useState<boolean>(true);
+  const [openSectionBussola, setOpenSectionBussola] = useState<boolean>(false);
+  const [openSectionReports, setOpenSectionReports] = useState<boolean>(false);
   const [openSectionArchive, setOpenSectionArchive] = useState<boolean>(false);
   const [openSectionCouncil, setOpenSectionCouncil] = useState<boolean>(false);
   const [openSamplesTableId, setOpenSamplesTableId] = useState<string | null>(null);
+
+  const showToast = (msg: string) => {
+    setToastMsg(msg);
+    setTimeout(() => setToastMsg(null), 5000);
+  };
 
   const fetchWorkflowAndReports = useCallback(async () => {
     try {
@@ -68,6 +85,55 @@ export default function DiretoriaPage() {
     fetchWorkflowAndReports();
   }, [fetchWorkflowAndReports]);
 
+  const handleCycleVote = async (decisionId: string, partner: PartnerKey) => {
+    try {
+      const res = await fetch('/api/admin/workflow', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'CYCLE_VOTE', decisionId, partner }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        setWfState(data.state);
+        showToast(data.message || `Voto de ${PARTNER_LABELS[partner]} atualizado.`);
+      }
+    } catch (err) {
+      console.error('Erro ao registrar voto:', err);
+    }
+  };
+
+  const handleExecuteDecision = async (item: DecisionQueueItem) => {
+    try {
+      const res = await fetch('/api/admin/workflow', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'EXECUTE_DECISION', decisionId: item.id }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        setWfState(data.state);
+        showToast(data.message || 'Decisão 4/4 homologada e executada com sucesso!');
+      }
+    } catch (err) {
+      console.error('Erro ao homologar decisão:', err);
+    }
+  };
+
+  const handleNudgePending = (item: DecisionQueueItem) => {
+    const pendingNames = PARTNERS_KEYS.filter((k) => item.votes[k] !== 'APPROVED').map(
+      (k) => PARTNER_LABELS[k]
+    );
+    if (pendingNames.length === 0) {
+      showToast(`✅ Todos os 4 sócios já aprovaram "${item.title}"!`);
+    } else {
+      showToast(`📲 Cobrança disparada para: ${pendingNames.join(', ')} — pauta "${item.title}"!`);
+    }
+  };
+
+  const decisions = wfState?.decisionsQueue || [];
+  const charter = wfState?.activeCharter;
+  const pilot = wfState?.pilotPiece;
+  const liveOrders = wfState?.liveOrders || [];
   const archivedClients: ArchivedOrderRecord[] = wfState?.archivedClientOrders || [];
   const archivedSamples: ArchivedOrderRecord[] = wfState?.archivedSampleOrders || [];
   const flavioReport = reports?.flavioReport;
@@ -79,8 +145,7 @@ export default function DiretoriaPage() {
         detail: { pautaTitle: reportTitle },
       })
     );
-    setToastMsg(`💬 Abrindo Sala de Reuniões na pauta "${reportTitle}" para deliberação dos 4 sócios!`);
-    setTimeout(() => setToastMsg(null), 5000);
+    showToast(`💬 Abrindo Sala de Reuniões na pauta "${reportTitle}"!`);
   };
 
   return (
@@ -90,9 +155,9 @@ export default function DiretoriaPage() {
       <main className={styles.mainContainer}>
         <div className={styles.deptModuleHeader}>
           <div>
-            <h1 className={styles.moduleTitle}>🏛️ Camada Soberana · Diretoria Executiva &amp; Arquivo Central</h1>
+            <h1 className={styles.moduleTitle}>🏛️ Diretoria</h1>
             <p className={styles.moduleSubtitle}>
-              Conselho Deliberativo (4/4), Sistema Central de Arquivamento de Pedidos (<strong>👤 Clientes</strong> vs. <strong>🧪 Amostras</strong>) e Geração Automática dos <strong>2 Relatórios Executivos</strong> (Flávio &amp; Gustavo)
+              Urna de Votação (4/4), Jornada da Coleção, Relatórios Executivos e Conselho Societário.
             </p>
           </div>
           <div className={styles.flexRowStart}>
@@ -107,16 +172,7 @@ export default function DiretoriaPage() {
                 )
               }
             >
-              🚨 CONVOCAR REUNIÃO / NOVA PAUTA
-            </button>
-            <button
-              type="button"
-              className={styles.executiveHeaderBtn}
-              onClick={() =>
-                window.dispatchEvent(new CustomEvent('ava:open-boardroom', { detail: {} }))
-              }
-            >
-              💬 ABRIR SALA DE REUNIÕES
+              🚨 Convocar Reunião / Nova Pauta
             </button>
           </div>
         </div>
@@ -126,6 +182,355 @@ export default function DiretoriaPage() {
             {toastMsg}
           </div>
         )}
+
+        {/* =================================================================== */}
+        {/* ACCORDION 0A: FILA DE DECISÕES & URNA DE VOTAÇÃO (CONSENSO 4/4)     */}
+        {/* =================================================================== */}
+        <section className={styles.moduleCard}>
+          <div
+            className={styles.accordionHeaderBar}
+            onClick={() => setOpenSectionUrna(!openSectionUrna)}
+          >
+            <div className={styles.accordionTitleGroup}>
+              <h2 className={styles.cardHeadingNoBorder}>
+                🗳️ Fila de Decisões Executivas &amp; Urna de Votação (Consenso 4 Sócios)
+              </h2>
+              <p className={styles.moduleSubtitle}>
+                Pautas reais submetidas pelos departamentos para aprovação unânime dos 4 sócios.
+              </p>
+            </div>
+            <div className={styles.accordionRightGroup} onClick={(e) => e.stopPropagation()}>
+              <span className={styles.statusPill}>
+                {decisions.length} {decisions.length === 1 ? 'pauta' : 'pautas'}
+              </span>
+              <Link href="/admin/marketing" className={styles.btnPrimary}>
+                + Propor Coleção (Depto 07)
+              </Link>
+              <button
+                type="button"
+                onClick={() => setOpenSectionUrna(!openSectionUrna)}
+                className={`${styles.accordionToggleBtn} ${
+                  openSectionUrna ? styles.accordionToggleBtnOpen : ''
+                }`}
+              >
+                {openSectionUrna ? '▴ Recolher' : '▾ Expandir'}
+              </button>
+            </div>
+          </div>
+
+          {openSectionUrna && (
+            <div className={styles.accordionBody}>
+              {decisions.length === 0 ? (
+                <div className={`${styles.innerCard} ${styles.flexRowBetween}`}>
+                  <div>
+                    <div className={styles.decisionTitle}>
+                      ✓ Urna Limpa — Nenhuma pauta pendente
+                    </div>
+                    <p className={styles.textBodySmall}>
+                      Para iniciar uma coleção, acesse o <strong>Depto 07 · Marketing de Produto</strong> e envie os 5 Pilares para votação.
+                    </p>
+                  </div>
+                  <Link href="/admin/marketing" className={styles.btnPrimary}>
+                    Ir ao Depto 07 ➔
+                  </Link>
+                </div>
+              ) : (
+                <div className={styles.decisionCardsGrid}>
+                  {decisions.map((item) => {
+                    const approvedCount = PARTNERS_KEYS.filter((k) => item.votes[k] === 'APPROVED').length;
+                    const pendingPartners = PARTNERS_KEYS.filter((k) => item.votes[k] !== 'APPROVED').map(
+                      (k) => PARTNER_LABELS[k]
+                    );
+                    const isUnanimous = approvedCount === 4;
+
+                    return (
+                      <div key={item.id} className={styles.decisionCard}>
+                        <div className={styles.decisionCardHeader}>
+                          <span className={styles.decisionCardDepto}>{item.depto}</span>
+                          <span className={styles.decisionCardTag}>
+                            {approvedCount}/4 Votos · {item.tag}
+                          </span>
+                        </div>
+                        <div className={styles.decisionTitle}>{item.title}</div>
+                        <p className={styles.decisionText}>{item.description}</p>
+                        <div className={styles.voterGrid}>
+                          {PARTNERS_KEYS.map((partnerKey) => {
+                            const vote = item.votes[partnerKey];
+                            const chipClass =
+                              vote === 'APPROVED'
+                                ? styles.voterApproved
+                                : vote === 'REJECTED'
+                                ? styles.voterRejected
+                                : styles.voterPending;
+                            const icon =
+                              vote === 'APPROVED'
+                                ? '🟢 Aprovou'
+                                : vote === 'REJECTED'
+                                ? '🔴 Revisão'
+                                : '🟡 Pendente';
+
+                            return (
+                              <div
+                                key={partnerKey}
+                                onClick={() => handleCycleVote(item.id, partnerKey)}
+                                className={`${styles.voterChip} ${chipClass}`}
+                                title={`Clique para alternar o voto de ${PARTNER_LABELS[partnerKey]}`}
+                              >
+                                <strong className={styles.textPrimaryBold}>
+                                  {PARTNER_LABELS[partnerKey]}
+                                </strong>
+                                <span>{icon}</span>
+                              </div>
+                            );
+                          })}
+                        </div>
+                        {!isUnanimous ? (
+                          <div className={styles.nudgeStrip}>
+                            <span>
+                              ⏳ Falta votar:{' '}
+                              <strong className={styles.textPrimaryBold}>
+                                {pendingPartners.join(', ')}
+                              </strong>
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => handleNudgePending(item)}
+                              className={styles.btnNudge}
+                            >
+                              📲 Cobrar WhatsApp/E-mail
+                            </button>
+                          </div>
+                        ) : (
+                          <div className={`${styles.statusPill} ${styles.statusPillSuccess}`}>
+                            ✅ CONSENSO 4/4 ALCANÇADO — DECISÃO LIBERADA
+                          </div>
+                        )}
+                        <div className={styles.decisionActions}>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              window.dispatchEvent(
+                                new CustomEvent('ava:open-boardroom', {
+                                  detail: { pautaTitle: item.title },
+                                })
+                              )
+                            }
+                            className={styles.executiveHeaderBtn}
+                          >
+                            💬 Abrir na Sala
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleExecuteDecision(item)}
+                            className={isUnanimous ? styles.btnSuccess : styles.btnPrimary}
+                          >
+                            {isUnanimous
+                              ? `✓ Executar: ${item.actionPrimary}`
+                              : `⚡ Aprovar 4/4 & ${item.actionPrimary}`}
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
+        </section>
+
+        {/* =================================================================== */}
+        {/* ACCORDION 0B: BÚSSOLA VIVA — JORNADA DA COLEÇÃO & PEÇA ÚNICA        */}
+        {/* =================================================================== */}
+        <section className={styles.moduleCard}>
+          <div
+            className={styles.accordionHeaderBar}
+            onClick={() => setOpenSectionBussola(!openSectionBussola)}
+          >
+            <div className={styles.accordionTitleGroup}>
+              <h2 className={styles.cardHeadingNoBorder}>
+                🧭 Bússola Viva do Espelho do Fluxo — Jornada da Coleção &amp; Peça Única
+              </h2>
+              <p className={styles.moduleSubtitle}>
+                Acompanhe as 5 fases da coleção pelos 8 Departamentos (Dimona #755-460-927 arquivada em Amostras).
+              </p>
+            </div>
+            <div className={styles.accordionRightGroup} onClick={(e) => e.stopPropagation()}>
+              <a
+                href="/PDF/Vale_uma_NFe_AVA.pdf"
+                target="_blank"
+                rel="noopener noreferrer"
+                className={styles.btnSecondary}
+              >
+                📄 PDF &quot;Vale uma NF-e&quot; ↗
+              </a>
+              <button
+                type="button"
+                onClick={() => setOpenSectionBussola(!openSectionBussola)}
+                className={`${styles.accordionToggleBtn} ${
+                  openSectionBussola ? styles.accordionToggleBtnOpen : ''
+                }`}
+              >
+                {openSectionBussola ? '▴ Recolher' : '▾ Expandir'}
+              </button>
+            </div>
+          </div>
+
+          {openSectionBussola && (
+            <div className={styles.accordionBody}>
+              <div className={styles.autoGridSmall}>
+                <div
+                  className={`${styles.innerCardCompact} ${
+                    charter?.status === 'HOMOLOGADA_4_4'
+                      ? styles.innerCardSuccess
+                      : styles.innerCardSelected
+                  }`}
+                >
+                  <div className={styles.kpiLabel}>FASE 0 · Ponto de Partida</div>
+                  <div className={styles.decisionTitle}>07 · Mkt Produto ➔ Urna 4/4</div>
+                  <p className={styles.textBodySmall}>
+                    5 Pilares da Coleção (Nome, Tema, Estética, Mensagem e Mix Dimona).
+                  </p>
+                  <div className={styles.flexRowBetween}>
+                    <span className={styles.textPrimaryBold}>
+                      {!charter
+                        ? '⚪ Pendente'
+                        : charter.status === 'HOMOLOGADA_4_4'
+                        ? '🟢 Homologada 4/4'
+                        : '🟡 Na Urna 4/4'}
+                    </span>
+                    <Link href="/admin/marketing" className={styles.btnSecondary}>
+                      Ir ao 07 ↗
+                    </Link>
+                  </div>
+                </div>
+
+                <div
+                  className={`${styles.innerCardCompact} ${
+                    pilot?.blockchainTxId ? styles.innerCardSuccess : ''
+                  }`}
+                >
+                  <div className={styles.kpiLabel}>FASE 1 · Arte &amp; Blockchain</div>
+                  <div className={styles.decisionTitle}>08 · Atelier ➔ 01 · Jurídico</div>
+                  <p className={styles.textBodySmall}>
+                    Tripoint aprova Peça Única (SHA-256) ➔ Flávio registra na Blockchain (.ots).
+                  </p>
+                  <div className={styles.flexRowBetween}>
+                    <span className={styles.textPrimaryBold}>
+                      {!pilot
+                        ? '⚪ Aguarda Atelier'
+                        : pilot.status === 'APPROVED_PENDING_BLOCKCHAIN'
+                        ? '🟡 Fila Jurídico (01)'
+                        : '🟢 Blockchain OK'}
+                    </span>
+                    <Link
+                      href={
+                        pilot?.status === 'APPROVED_PENDING_BLOCKCHAIN'
+                          ? '/admin/juridico'
+                          : '/admin/atelier'
+                      }
+                      className={styles.btnSecondary}
+                    >
+                      {pilot?.status === 'APPROVED_PENDING_BLOCKCHAIN' ? 'Ir ao 01 ↗' : 'Ir ao 08 ↗'}
+                    </Link>
+                  </div>
+                </div>
+
+                <div
+                  className={`${styles.innerCardCompact} ${
+                    pilot?.status === 'PUBLISHED_IN_STOREFRONT' ? styles.innerCardSuccess : ''
+                  }`}
+                >
+                  <div className={styles.kpiLabel}>FASE 2 · Preço &amp; Vitrine</div>
+                  <div className={styles.decisionTitle}>02 · Fin ➔ Urna ➔ 07 · Vitrine</div>
+                  <p className={styles.textBodySmall}>
+                    Flávio precifica ➔ Urna vota 4/4 ➔ Tripoint publica na Vitrine.
+                  </p>
+                  <div className={styles.flexRowBetween}>
+                    <span className={styles.textPrimaryBold}>
+                      {pilot?.status === 'PUBLISHED_IN_STOREFRONT'
+                        ? '🟢 Na Vitrine (/)'
+                        : pilot?.status === 'PRICE_APPROVED'
+                        ? '🟡 Publicar no 07'
+                        : pilot?.status === 'PRICING_IN_URNA'
+                        ? '🟡 Na Urna 4/4'
+                        : '⚪ Aguarda Fase 1'}
+                    </span>
+                    <Link
+                      href={pilot?.status === 'PRICE_APPROVED' ? '/admin/marketing' : '/admin/financeiro'}
+                      className={styles.btnSecondary}
+                    >
+                      {pilot?.status === 'PRICE_APPROVED' ? 'Ir ao 07 ↗' : 'Ir ao 02 ↗'}
+                    </Link>
+                  </div>
+                </div>
+
+                <div
+                  className={`${styles.innerCardCompact} ${
+                    liveOrders.some((o) => o.nfeAttachedInBoardroom) || archivedClients.length > 0
+                      ? styles.innerCardSuccess
+                      : ''
+                  }`}
+                >
+                  <div className={styles.kpiLabel}>FASE 3 · Compra &amp; Vale NF-e</div>
+                  <div className={styles.decisionTitle}>06 · Compra ➔ 02 · Sala Chat</div>
+                  <p className={styles.textBodySmall}>
+                    Cliente compra ➔ Flávio anexa &quot;Vale uma NF-e&quot; na Sala de Reuniões.
+                  </p>
+                  <div className={styles.flexRowBetween}>
+                    <span className={styles.textPrimaryBold}>
+                      {liveOrders.some((o) => o.nfeAttachedInBoardroom) || archivedClients.length > 0
+                        ? '🟢 Vale NF-e Anexado'
+                        : liveOrders.length > 0
+                        ? '🟡 Falta Vale NF-e (02)'
+                        : '⚪ Simular Compra (06)'}
+                    </span>
+                    <Link
+                      href={liveOrders.length > 0 ? '/admin/financeiro' : '/admin/vendas'}
+                      className={styles.btnSecondary}
+                    >
+                      {liveOrders.length > 0 ? 'Ir ao 02 ↗' : 'Ir ao 06 ↗'}
+                    </Link>
+                  </div>
+                </div>
+
+                <div
+                  className={`${styles.innerCardCompact} ${
+                    archivedClients.length > 0 ? styles.innerCardSuccess : ''
+                  }`}
+                >
+                  <div className={styles.kpiLabel}>FASE 4 · Doca, SAC &amp; Arquivo</div>
+                  <div className={styles.decisionTitle}>04 · Doca ➔ 05 · SAC ➔ Diretoria</div>
+                  <p className={styles.textBodySmall}>
+                    Armando leva até Doca ➔ Gustavo entrega no SAC e arquiva na Diretoria.
+                  </p>
+                  <div className={styles.flexRowBetween}>
+                    <span className={styles.textPrimaryBold}>
+                      {archivedClients.length > 0
+                        ? `🟢 ${archivedClients.length} Arquivado(s)`
+                        : liveOrders.some((o) => o.productionStep === '5_COLETADO_SAC')
+                        ? '🟡 No SAC (05)'
+                        : liveOrders.length > 0
+                        ? '🟡 Na Produção (04)'
+                        : '⚪ Aguarda Pedido'}
+                    </span>
+                    <Link
+                      href={
+                        liveOrders.some((o) => o.productionStep === '5_COLETADO_SAC')
+                          ? '/admin/atendimento'
+                          : '/admin/producao'
+                      }
+                      className={styles.btnSecondary}
+                    >
+                      {liveOrders.some((o) => o.productionStep === '5_COLETADO_SAC')
+                        ? 'Ir ao 05 ↗'
+                        : 'Ir ao 04 ↗'}
+                    </Link>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+        </section>
 
         {/* =================================================================== */}
         {/* ACCORDION 1: OS 2 RELATÓRIOS AUTOMÁTICOS (FLÁVIO & GUSTAVO)         */}

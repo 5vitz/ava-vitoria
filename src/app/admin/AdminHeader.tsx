@@ -132,15 +132,6 @@ export default function AdminHeader() {
   const isDiretoriaActive =
     pathname === '/admin/diretoria' || pathname.startsWith('/admin/diretoria/');
 
-  const onlinePartnersCount = PARTNERS_PRESENCE.filter((p) => {
-    const isCurrent = p.username === normalizedUsername;
-    return (
-      isCurrent ||
-      onlineUsers.includes(p.username) ||
-      (p.username === 'armando' && (onlineUsers.includes('admin') || onlineUsers.includes('armando sinkovitz (genera)')))
-    );
-  }).length;
-
   return (
     <>
       <div className={styles.topHeaderWrapper} id="adminHeaderWrapper">
@@ -185,9 +176,7 @@ export default function AdminHeader() {
           </div>
 
           <div className={styles.connectedPartnersCard}>
-            <span className={styles.connectedLabel}>
-              Conectados ({onlinePartnersCount}/4{level2Guests.length > 0 ? `+${level2Guests.length}` : ''}):
-            </span>
+            <span className={styles.connectedLabel}>Conectados:</span>
             {PARTNERS_PRESENCE.map((p) => {
               const isCurrent = p.username === normalizedUsername;
               const isOnline =
@@ -209,7 +198,6 @@ export default function AdminHeader() {
                     }`}
                   />
                   {p.name}
-                  {isCurrent ? ' (Você)' : ''}
                 </span>
               );
             })}
