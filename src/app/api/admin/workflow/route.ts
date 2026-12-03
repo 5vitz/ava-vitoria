@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 import crypto from "crypto";
+import { getServerSession } from "next-auth/next";
+import { authOptions } from "@/app/api/auth/[...nextauth]/route";
 import { prisma } from "@/lib/db";
 import {
   WorkflowPersistentState,
@@ -278,7 +280,7 @@ export async function POST(req: Request) {
     // VOTAÇÃO ASSÍNCRONA EM TEXTO (INDIVIDUAL OU SUPLETIVO 3/4) + REGRA DAS 5
     // =========================================================================
     if (action === "SUBMIT_TEXT_VOTE") {
-      const { decisionId, partnerKey, voteText, isSuppletive, recordedBy } = body;
+      const { decisionId, partnerKey, voteText, isSuppletive } = body;
       const validPartners: (keyof PartnerVotes)[] = ["Armando", "Flavio", "Tripoint", "Gustavo"];
       const pKey = partnerKey as keyof PartnerVotes;
       const cleanText = String(voteText || "").trim();
@@ -290,6 +292,37 @@ export async function POST(req: Request) {
         );
       }
 
+      // Trava 1: Validação estrita da sessão autenticada no servidor
+      const session = await getServerSession(authOptions);
+      const rawUser = String(
+        (session?.user as any)?.username || session?.user?.name || ""
+      )
+        .toLowerCase()
+        .trim();
+
+      let authenticatedPartner: keyof PartnerVotes | null = null;
+      if (rawUser === "admin" || rawUser.includes("armando")) authenticatedPartner = "Armando";
+      else if (rawUser.includes("flavio") || rawUser.includes("flávio")) authenticatedPartner = "Flavio";
+      else if (rawUser.includes("tripoint")) authenticatedPartner = "Tripoint";
+      else if (rawUser.includes("gustavo")) authenticatedPartner = "Gustavo";
+
+      if (!authenticatedPartner) {
+        return NextResponse.json(
+          { success: false, error: "Sessão de sócio não identificada. Faça login novamente." },
+          { status: 401 }
+        );
+      }
+
+      if (!isSuppletive && authenticatedPartner !== pKey) {
+        return NextResponse.json(
+          {
+            success: false,
+            error: `Acesso bloqueado: você está logado como ${authenticatedPartner} e só pode registrar seu próprio voto.`,
+          },
+          { status: 403 }
+        );
+      }
+
       const idx = (state.decisionsQueue || []).findIndex((d) => d.id === decisionId);
       if (idx === -1) {
         return NextResponse.json({ success: false, error: "Pauta não encontrada." }, { status: 404 });
@@ -298,6 +331,15 @@ export async function POST(req: Request) {
       const target = state.decisionsQueue[idx];
       const nowIso = new Date().toISOString();
       const existingTexts = target.voteTexts || {};
+
+      // Trava 2: Imutabilidade — voto já registrado jamais pode ser alterado
+      if (existingTexts[pKey]?.text?.trim()) {
+        return NextResponse.json(
+          { success: false, error: "Este voto já foi registrado e travado em modo somente leitura." },
+          { status: 409 }
+        );
+      }
+
       const filledBefore = validPartners.filter((k) => Boolean(existingTexts[k]?.text?.trim())).length;
 
       if (isSuppletive && filledBefore < 3) {
@@ -307,12 +349,26 @@ export async function POST(req: Request) {
         );
       }
 
+      // Trava 3: Carimbo criptográfico SHA-256 de auditoria
+      const signatureHash = crypto
+        .createHash("sha256")
+        .update(`${decisionId}|${pKey}|${cleanText}|${nowIso}|${rawUser}|${isSuppletive ? "SUP" : "IND"}`)
+        .digest("hex");
+
       const updatedTexts = {
         ...existingTexts,
         [pKey]: {
           text: cleanText,
           votedAt: nowIso,
-          ...(isSuppletive ? { suppletiveBy: String(recordedBy || "Consenso 3/4") } : {}),
+          signatureHash,
+          signedByUsername: rawUser,
+          ...(isSuppletive
+            ? {
+                suppletiveBy: `Consenso 3/4 (registrado por ${
+                  authenticatedPartner === "Flavio" ? "Flávio" : authenticatedPartner
+                })`,
+              }
+            : {}),
         },
       };
 

@@ -55,6 +55,7 @@ export default function DiretoriaPage() {
   const [archiveTab, setArchiveTab] = useState<'CLIENTES' | 'AMOSTRAS'>('AMOSTRAS');
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [currentUserDisplay, setCurrentUserDisplay] = useState<string>('Armando');
+  const [currentPartnerKey, setCurrentPartnerKey] = useState<PartnerKey | null>(null);
 
   // Nova Votação Assíncrona (Pauta Livre + Respostas em Texto dos 4 Sócios)
   const [showNewVoteForm, setShowNewVoteForm] = useState<boolean>(false);
@@ -95,8 +96,19 @@ export default function DiretoriaPage() {
   useEffect(() => {
     fetchWorkflowAndReports();
     getSession().then((session) => {
-      if (session?.user?.name) {
-        setCurrentUserDisplay(session.user.name.split(' ')[0]);
+      if (session?.user) {
+        if (session.user.name) {
+          setCurrentUserDisplay(session.user.name.split(' ')[0]);
+        }
+        const raw = String(
+          (session.user as any).username || session.user.name || ''
+        )
+          .toLowerCase()
+          .trim();
+        if (raw === 'admin' || raw.includes('armando')) setCurrentPartnerKey('Armando');
+        else if (raw.includes('flavio') || raw.includes('flávio')) setCurrentPartnerKey('Flavio');
+        else if (raw.includes('tripoint')) setCurrentPartnerKey('Tripoint');
+        else if (raw.includes('gustavo')) setCurrentPartnerKey('Gustavo');
       }
     });
 
@@ -384,7 +396,19 @@ export default function DiretoriaPage() {
                             const entry = voteTexts[partnerKey];
                             const hasVoted = Boolean(entry?.text?.trim());
                             const draftKey = `${item.id}_${partnerKey}`;
-                            const canUseSuppletive = !hasVoted && votedCount === 3;
+                            const isMyBox = currentPartnerKey === partnerKey;
+                            const canUseSuppletive = !hasVoted && !isMyBox && votedCount === 3;
+                            const shortHash = entry?.signatureHash
+                              ? entry.signatureHash.slice(0, 6)
+                              : null;
+                            const votedAtFormatted = entry?.votedAt
+                              ? new Date(entry.votedAt).toLocaleString('pt-BR', {
+                                  day: '2-digit',
+                                  month: '2-digit',
+                                  hour: '2-digit',
+                                  minute: '2-digit',
+                                })
+                              : '';
 
                             return (
                               <div
@@ -394,7 +418,11 @@ export default function DiretoriaPage() {
                                   display: 'flex',
                                   flexDirection: 'column',
                                   gap: '6px',
-                                  borderColor: hasVoted ? 'rgba(5, 150, 105, 0.45)' : undefined,
+                                  borderColor: hasVoted
+                                    ? 'rgba(5, 150, 105, 0.45)'
+                                    : isMyBox
+                                    ? 'rgba(220, 38, 38, 0.45)'
+                                    : undefined,
                                 }}
                               >
                                 <div className={styles.flexRowBetween}>
@@ -408,7 +436,7 @@ export default function DiretoriaPage() {
                                       color: hasVoted ? '#059669' : '#B45309',
                                     }}
                                   >
-                                    {hasVoted ? '✓ Votou' : 'Aguardando'}
+                                    {hasVoted ? '✓ Assinado' : isMyBox ? 'Sua vez' : 'Aguardando'}
                                   </span>
                                 </div>
 
@@ -428,13 +456,25 @@ export default function DiretoriaPage() {
                                     >
                                       {entry?.text}
                                     </div>
+                                    <div
+                                      style={{
+                                        fontSize: '10px',
+                                        color: '#6E6E73',
+                                        display: 'flex',
+                                        justifyContent: 'space-between',
+                                        gap: '6px',
+                                      }}
+                                    >
+                                      <span>{votedAtFormatted}</span>
+                                      {shortHash && <span>SHA #{shortHash}</span>}
+                                    </div>
                                     {entry?.suppletiveBy && (
                                       <span style={{ fontSize: '10px', color: '#991B1B', fontWeight: 700 }}>
-                                        Voto supletivo registrado por {entry.suppletiveBy}
+                                        {entry.suppletiveBy}
                                       </span>
                                     )}
                                   </>
-                                ) : (
+                                ) : isMyBox || canUseSuppletive ? (
                                   <>
                                     <textarea
                                       rows={2}
@@ -445,21 +485,26 @@ export default function DiretoriaPage() {
                                           [draftKey]: e.target.value,
                                         }))
                                       }
-                                      placeholder={`Resposta / voto de ${PARTNER_LABELS[partnerKey]}...`}
+                                      placeholder={
+                                        canUseSuppletive
+                                          ? `Voto supletivo (3/4 presentes) em nome de ${PARTNER_LABELS[partnerKey]}...`
+                                          : `Digite seu voto / parecer, ${PARTNER_LABELS[partnerKey]}...`
+                                      }
                                       className={styles.inputField}
                                       style={{ fontSize: '11.5px', resize: 'vertical', minHeight: '52px' }}
                                     />
                                     <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
-                                      <button
-                                        type="button"
-                                        disabled={savingVote || !(draftVotes[draftKey] || '').trim()}
-                                        onClick={() => handleSubmitTextVote(item.id, partnerKey, false)}
-                                        className={styles.btnPrimary}
-                                        style={{ fontSize: '10.5px', padding: '5px 8px' }}
-                                      >
-                                        Registrar Voto
-                                      </button>
-                                      {canUseSuppletive && (
+                                      {isMyBox ? (
+                                        <button
+                                          type="button"
+                                          disabled={savingVote || !(draftVotes[draftKey] || '').trim()}
+                                          onClick={() => handleSubmitTextVote(item.id, partnerKey, false)}
+                                          className={styles.btnPrimary}
+                                          style={{ fontSize: '10.5px', padding: '5px 8px' }}
+                                        >
+                                          Registrar Voto
+                                        </button>
+                                      ) : (
                                         <button
                                           type="button"
                                           disabled={savingVote || !(draftVotes[draftKey] || '').trim()}
@@ -473,6 +518,22 @@ export default function DiretoriaPage() {
                                       )}
                                     </div>
                                   </>
+                                ) : (
+                                  <div
+                                    style={{
+                                      fontSize: '11.5px',
+                                      color: '#6E6E73',
+                                      background: 'rgba(0, 0, 0, 0.03)',
+                                      border: '1px dashed rgba(0, 0, 0, 0.16)',
+                                      borderRadius: '3px',
+                                      padding: '10px 8px',
+                                      minHeight: '52px',
+                                      display: 'flex',
+                                      alignItems: 'center',
+                                    }}
+                                  >
+                                    🔒 Aguardando voto individual de {PARTNER_LABELS[partnerKey]}.
+                                  </div>
                                 )}
                               </div>
                             );

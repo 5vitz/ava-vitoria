@@ -11,6 +11,8 @@ export interface PartnerVoteEntry {
   text: string;
   votedAt: string;
   suppletiveBy?: string;
+  signatureHash?: string;
+  signedByUsername?: string;
 }
 
 export interface DecisionQueueItem {
