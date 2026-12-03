@@ -4,7 +4,7 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import styles from './boardroom.module.css';
 import adminStyles from './admin-cockpit.module.css';
 import { useBoardroomWebRTC, RemoteRtcPeer } from './useBoardroomWebRTC';
-import { ARCHIVE_FOLDERS, detectArchiveFolder } from './DepartmentInboxTray';
+import { ARCHIVE_FOLDERS, ArchiveFolderId, detectArchiveFolder } from './DepartmentInboxTray';
 
 function RemoteMediaView({ peer }: { peer: RemoteRtcPeer }) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -422,9 +422,7 @@ export default function BoardroomPopup({
   const [subject, setSubject] = useState<string>('');
   const [msgText, setMsgText] = useState<string>('');
   const [pickedFile, setPickedFile] = useState<File | null>(null);
-  const [archiveFolder, setArchiveFolder] = useState<
-    'PEDIDOS' | 'NFE' | 'RECIBOS' | 'ARTES' | 'JURIDICO' | 'GERAL'
-  >('GERAL');
+  const [archiveFolder, setArchiveFolder] = useState<Exclude<ArchiveFolderId, 'TODAS'>>('GERAL');
   const [sending, setSending] = useState<boolean>(false);
   const [messagePriority, setMessagePriority] = useState<'NORMAL' | 'IMPORTANTE' | 'URGENTE'>('NORMAL');
 
