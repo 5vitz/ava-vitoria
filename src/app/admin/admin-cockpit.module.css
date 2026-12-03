@@ -504,7 +504,7 @@
   font-weight: 400;
   letter-spacing: 0.4px;
   color: var(--admin-container-title-color);
-  text-transform: uppercase;
+  text-transform: none;
   margin: 0;
 }
 
@@ -580,8 +580,8 @@
 
 .sectionHeading {
   font-size: 13.5px;
-  text-transform: uppercase;
-  letter-spacing: 0.6px;
+  text-transform: none;
+  letter-spacing: 0.3px;
   color: var(--admin-container-title-color);
   font-weight: 400;
   display: flex;
@@ -593,8 +593,8 @@
 .cardHeading {
   font-size: 14px;
   font-weight: 400;
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
+  text-transform: none;
+  letter-spacing: 0.3px;
   color: var(--admin-container-title-color);
   border-bottom: 1px solid rgba(0, 0, 0, 0.12);
   padding-bottom: 10px;
@@ -604,8 +604,8 @@
 .cardHeadingNoBorder {
   font-size: 14px;
   font-weight: 400;
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
+  text-transform: none;
+  letter-spacing: 0.3px;
   color: var(--admin-container-title-color);
   margin: 0;
 }
