@@ -5,10 +5,12 @@ import {
   WorkflowPersistentState,
   createCleanInitialWorkflowState,
   REAL_DIMONA_SAMPLE_ARCHIVE,
+  SAMPLE_TEST_PAUTAS,
   PartnerVotes,
   VoteState,
   LivePipelineOrder,
   ArchivedOrderRecord,
+  DecisionQueueItem,
 } from "@/lib/workflowState";
 
 export const dynamic = "force-dynamic";
@@ -40,6 +42,12 @@ async function loadWorkflowState(): Promise<WorkflowPersistentState> {
   }
   if (!Array.isArray(state.decisionsQueue)) {
     state.decisionsQueue = [];
+  }
+  if (!Array.isArray(state.archivedPautas)) {
+    state.archivedPautas = [];
+  }
+  if (state.decisionsQueue.length === 0 && state.archivedPautas.length === 0) {
+    state.decisionsQueue = [...SAMPLE_TEST_PAUTAS];
   }
   if (!Array.isArray(state.liveOrders)) {
     state.liveOrders = [];
@@ -219,6 +227,140 @@ export async function POST(req: Request) {
       return NextResponse.json({
         success: true,
         message: "Todos os dados fictícios foram zerados! Apenas o lote real Dimona #755-460-927 permanece arquivado na pasta Amostras.",
+        state,
+        reports,
+      });
+    }
+
+    // =========================================================================
+    // VOTAÇÃO ASSÍNCRONA LIVRE: CRIAR NOVA PAUTA (ENTRA NO TOPO DA FILA)
+    // =========================================================================
+    if (action === "CREATE_OPEN_VOTE") {
+      const { title, description, createdBy } = body;
+      const cleanTitle = String(title || "").trim();
+      if (!cleanTitle) {
+        return NextResponse.json(
+          { success: false, error: "Informe a pergunta ou título da pauta de votação." },
+          { status: 400 }
+        );
+      }
+
+      const nowIso = new Date().toISOString();
+      const newPauta: DecisionQueueItem = {
+        id: `pauta-${Date.now()}`,
+        depto: "Diretoria · Governança",
+        tag: "Votação Aberta",
+        title: cleanTitle,
+        description: String(description || "").trim(),
+        actionPrimary: "Registrar Decisão",
+        timeAgo: "Agora",
+        status: "OPEN",
+        createdBy: String(createdBy || "Sócio"),
+        createdAt: nowIso,
+        votes: { Armando: "PENDING", Flavio: "PENDING", Tripoint: "PENDING", Gustavo: "PENDING" },
+        voteTexts: {},
+        decisionType: "GENERAL",
+      };
+
+      state.decisionsQueue = [newPauta, ...(state.decisionsQueue || [])];
+      await saveWorkflowState(state);
+
+      const reports = computeReports(state);
+      return NextResponse.json({
+        success: true,
+        message: `Nova pauta "${cleanTitle}" publicada no topo da Fila de Decisões - Votação.`,
+        state,
+        reports,
+      });
+    }
+
+    // =========================================================================
+    // VOTAÇÃO ASSÍNCRONA EM TEXTO (INDIVIDUAL OU SUPLETIVO 3/4) + REGRA DAS 5
+    // =========================================================================
+    if (action === "SUBMIT_TEXT_VOTE") {
+      const { decisionId, partnerKey, voteText, isSuppletive, recordedBy } = body;
+      const validPartners: (keyof PartnerVotes)[] = ["Armando", "Flavio", "Tripoint", "Gustavo"];
+      const pKey = partnerKey as keyof PartnerVotes;
+      const cleanText = String(voteText || "").trim();
+
+      if (!decisionId || !validPartners.includes(pKey) || !cleanText) {
+        return NextResponse.json(
+          { success: false, error: "Informe a pauta, o sócio e o texto do voto." },
+          { status: 400 }
+        );
+      }
+
+      const idx = (state.decisionsQueue || []).findIndex((d) => d.id === decisionId);
+      if (idx === -1) {
+        return NextResponse.json({ success: false, error: "Pauta não encontrada." }, { status: 404 });
+      }
+
+      const target = state.decisionsQueue[idx];
+      const nowIso = new Date().toISOString();
+      const existingTexts = target.voteTexts || {};
+      const filledBefore = validPartners.filter((k) => Boolean(existingTexts[k]?.text?.trim())).length;
+
+      if (isSuppletive && filledBefore < 3) {
+        return NextResponse.json(
+          { success: false, error: "O voto supletivo (3/4) só pode ser usado quando 3 sócios já tiverem votado." },
+          { status: 400 }
+        );
+      }
+
+      const updatedTexts = {
+        ...existingTexts,
+        [pKey]: {
+          text: cleanText,
+          votedAt: nowIso,
+          ...(isSuppletive ? { suppletiveBy: String(recordedBy || "Consenso 3/4") } : {}),
+        },
+      };
+
+      const updatedVotes: PartnerVotes = {
+        ...target.votes,
+        [pKey]: "APPROVED" as VoteState,
+      };
+
+      const filledAfter = validPartners.filter((k) => Boolean(updatedTexts[k]?.text?.trim())).length;
+      const isNowClosed = filledAfter >= 4;
+
+      const updatedItem: DecisionQueueItem = {
+        ...target,
+        votes: updatedVotes,
+        voteTexts: updatedTexts,
+        status: isNowClosed ? "CLOSED" : "OPEN",
+        tag: isNowClosed ? "Concluída (4/4)" : `Em Votação (${filledAfter}/4)`,
+        closedAt: isNowClosed ? nowIso : target.closedAt,
+      };
+
+      state.decisionsQueue[idx] = updatedItem;
+
+      // Regra das 5: pautas OPEN nunca são arquivadas; das CLOSED, ficam no máximo 5 mais recentes na tela
+      // e a 6ª mais antiga desce automaticamente para Arquivados > Pautas.
+      const openItems = state.decisionsQueue.filter((d) => d.status !== "CLOSED");
+      const closedItems = state.decisionsQueue.filter((d) => d.status === "CLOSED");
+
+      let archivedCountNow = 0;
+      if (closedItems.length > 5) {
+        const keepClosed = closedItems.slice(0, 5);
+        const toArchive = closedItems.slice(5).map((item) => ({
+          ...item,
+          archivedAt: nowIso,
+        }));
+        state.archivedPautas = [...toArchive, ...(state.archivedPautas || [])];
+        state.decisionsQueue = [...openItems, ...keepClosed];
+        archivedCountNow = toArchive.length;
+      }
+
+      await saveWorkflowState(state);
+      const reports = computeReports(state);
+      return NextResponse.json({
+        success: true,
+        message: isNowClosed
+          ? archivedCountNow > 0
+            ? `Votação encerrada (4/4)! Pauta mais antiga arquivada automaticamente em Arquivados > Pautas.`
+            : `Votação encerrada com os 4 votos registrados!`
+          : `Voto de ${pKey} registrado com sucesso.`,
         state,
         reports,
       });

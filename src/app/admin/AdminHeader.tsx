@@ -210,25 +210,22 @@ export default function AdminHeader() {
                 <button
                   type="button"
                   className={`${styles.headerTrayBtn} ${
-                    isRoomOpen && !startLockedNewPauta ? styles.headerTrayBtnActive : ''
+                    isRoomOpen ? styles.headerTrayBtnActive : ''
                   }`}
                   onClick={handleToggleRoom}
-                  title="Abrir Sala de Reuniões, Compartilhamento de Arquivos e Votação"
+                  title="Abrir Sala de Reuniões ao vivo (Chat, Vídeo e Compartilhamento de Arquivos)"
                 >
                   Sala de Reuniões
                 </button>
                 <button
                   type="button"
-                  className={`${styles.headerTrayBtn} ${
-                    isRoomOpen && startLockedNewPauta ? styles.headerTrayBtnActive : ''
-                  }`}
+                  className={styles.headerTrayBtn}
                   onClick={() => {
-                    setStartLockedNewPauta(true);
-                    setIsRoomOpen(true);
+                    window.dispatchEvent(new CustomEvent('ava:open-new-vote'));
                   }}
-                  title="Convocar Reunião e abrir uma Nova Pauta"
+                  title="Abrir uma Nova Votação assíncrona na Fila de Decisões (sem precisar de Chat)"
                 >
-                  Convocar Reunião
+                  Nova Votação
                 </button>
               </div>
 

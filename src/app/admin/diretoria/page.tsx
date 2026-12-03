@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
+import { getSession } from 'next-auth/react';
 import AdminHeader from '../AdminHeader';
 import styles from '../admin-cockpit.module.css';
 import {
@@ -13,7 +14,7 @@ import {
 
 type PartnerKey = keyof PartnerVotes;
 
-const PARTNERS_KEYS: PartnerKey[] = ['Flavio', 'Armando', 'Gustavo', 'Tripoint'];
+const PARTNERS_KEYS: PartnerKey[] = ['Armando', 'Flavio', 'Tripoint', 'Gustavo'];
 const PARTNER_LABELS: Record<PartnerKey, string> = {
   Flavio: 'Flávio',
   Armando: 'Armando',
@@ -53,6 +54,14 @@ export default function DiretoriaPage() {
   const [reports, setReports] = useState<any>(null);
   const [archiveTab, setArchiveTab] = useState<'CLIENTES' | 'AMOSTRAS'>('AMOSTRAS');
   const [toastMsg, setToastMsg] = useState<string | null>(null);
+  const [currentUserDisplay, setCurrentUserDisplay] = useState<string>('Armando');
+
+  // Nova Votação Assíncrona (Pauta Livre + Respostas em Texto dos 4 Sócios)
+  const [showNewVoteForm, setShowNewVoteForm] = useState<boolean>(false);
+  const [newVoteTitle, setNewVoteTitle] = useState<string>('');
+  const [newVoteDesc, setNewVoteDesc] = useState<string>('');
+  const [savingVote, setSavingVote] = useState<boolean>(false);
+  const [draftVotes, setDraftVotes] = useState<Record<string, string>>({});
 
   // Estado dos Accordions das Seções da Diretoria + Sub-Accordion da Tabela de Amostras
   const [openSectionUrna, setOpenSectionUrna] = useState<boolean>(true);
@@ -85,22 +94,94 @@ export default function DiretoriaPage() {
 
   useEffect(() => {
     fetchWorkflowAndReports();
+    getSession().then((session) => {
+      if (session?.user?.name) {
+        setCurrentUserDisplay(session.user.name.split(' ')[0]);
+      }
+    });
+
+    const handleOpenNewVote = () => {
+      setOpenSectionUrna(true);
+      setShowNewVoteForm(true);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    };
+    window.addEventListener('ava:open-new-vote', handleOpenNewVote);
+    return () => {
+      window.removeEventListener('ava:open-new-vote', handleOpenNewVote);
+    };
   }, [fetchWorkflowAndReports]);
 
-  const handleCycleVote = async (decisionId: string, partner: PartnerKey) => {
+  const handleCreateOpenVote = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newVoteTitle.trim()) return;
+    setSavingVote(true);
     try {
       const res = await fetch('/api/admin/workflow', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'CYCLE_VOTE', decisionId, partner }),
+        body: JSON.stringify({
+          action: 'CREATE_OPEN_VOTE',
+          title: newVoteTitle.trim(),
+          description: newVoteDesc.trim(),
+          createdBy: currentUserDisplay,
+        }),
       });
       const data = await res.json();
       if (data.success) {
         setWfState(data.state);
-        showToast(data.message || `Voto de ${PARTNER_LABELS[partner]} atualizado.`);
+        setNewVoteTitle('');
+        setNewVoteDesc('');
+        setShowNewVoteForm(false);
+        showToast(data.message || 'Nova pauta publicada no topo da fila!');
+      } else {
+        showToast(data.error || 'Erro ao criar votação.');
       }
     } catch (err) {
-      console.error('Erro ao registrar voto:', err);
+      console.error('Erro ao criar votação:', err);
+    } finally {
+      setSavingVote(false);
+    }
+  };
+
+  const handleSubmitTextVote = async (
+    decisionId: string,
+    partnerKey: PartnerKey,
+    isSuppletive = false
+  ) => {
+    const draftKey = `${decisionId}_${partnerKey}`;
+    const text = (draftVotes[draftKey] || '').trim();
+    if (!text) {
+      showToast(`Digite o parecer/voto de ${PARTNER_LABELS[partnerKey]} antes de registrar.`);
+      return;
+    }
+
+    setSavingVote(true);
+    try {
+      const res = await fetch('/api/admin/workflow', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'SUBMIT_TEXT_VOTE',
+          decisionId,
+          partnerKey,
+          voteText: text,
+          isSuppletive,
+          recordedBy: isSuppletive ? `Consenso 3/4 (${currentUserDisplay})` : currentUserDisplay,
+        }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        setWfState(data.state);
+        setDraftVotes((prev) => ({ ...prev, [draftKey]: '' }));
+        showToast(data.message || `Voto de ${PARTNER_LABELS[partnerKey]} registrado!`);
+        window.dispatchEvent(new CustomEvent('ava:boardroom-doc-sent'));
+      } else {
+        showToast(data.error || 'Erro ao registrar voto.');
+      }
+    } catch (err) {
+      console.error('Erro ao registrar voto em texto:', err);
+    } finally {
+      setSavingVote(false);
     }
   };
 
@@ -121,18 +202,8 @@ export default function DiretoriaPage() {
     }
   };
 
-  const handleNudgePending = (item: DecisionQueueItem) => {
-    const pendingNames = PARTNERS_KEYS.filter((k) => item.votes[k] !== 'APPROVED').map(
-      (k) => PARTNER_LABELS[k]
-    );
-    if (pendingNames.length === 0) {
-      showToast(`✅ Todos os 4 sócios já aprovaram "${item.title}"!`);
-    } else {
-      showToast(`📲 Cobrança disparada para: ${pendingNames.join(', ')} — pauta "${item.title}"!`);
-    }
-  };
-
   const decisions = wfState?.decisionsQueue || [];
+  const openDecisionsCount = decisions.filter((d) => d.status !== 'CLOSED').length;
   const charter = wfState?.activeCharter;
   const pilot = wfState?.pilotPiece;
   const liveOrders = wfState?.liveOrders || [];
@@ -162,7 +233,7 @@ export default function DiretoriaPage() {
         )}
 
         {/* =================================================================== */}
-        {/* ACCORDION 0A: FILA DE DECISÕES & URNA DE VOTAÇÃO (CONSENSO 4/4)     */}
+        {/* ACCORDION 1: FILA DE DECISÕES - VOTAÇÃO (ASSÍNCRONA EM TEXTO 4/4)   */}
         {/* =================================================================== */}
         <section className={styles.moduleCard}>
           <div
@@ -171,19 +242,26 @@ export default function DiretoriaPage() {
           >
             <div className={styles.accordionTitleGroup}>
               <h2 className={styles.cardHeadingNoBorder}>
-                🗳️ Fila de Decisões Executivas &amp; Urna de Votação (Consenso 4 Sócios)
+                Fila de Decisões - Votação
               </h2>
               <p className={styles.moduleSubtitle}>
-                Pautas reais submetidas pelos departamentos para aprovação unânime dos 4 sócios.
+                Votação assíncrona entre os 4 sócios (sem necessidade de Chat). As 5 pautas concluídas mais recentes ficam aqui; a 6ª desce para Arquivados &gt; Pautas.
               </p>
             </div>
             <div className={styles.accordionRightGroup} onClick={(e) => e.stopPropagation()}>
               <span className={styles.statusPill}>
-                {decisions.length} {decisions.length === 1 ? 'pauta' : 'pautas'}
+                {openDecisionsCount} em aberto · {decisions.length} na lista
               </span>
-              <Link href="/admin/marketing" className={styles.btnPrimary}>
-                + Propor Coleção (Depto 07)
-              </Link>
+              <button
+                type="button"
+                onClick={() => {
+                  setOpenSectionUrna(true);
+                  setShowNewVoteForm((prev) => !prev);
+                }}
+                className={styles.btnPrimary}
+              >
+                + Nova Votação
+              </button>
               <button
                 type="button"
                 onClick={() => setOpenSectionUrna(!openSectionUrna)}
@@ -198,92 +276,210 @@ export default function DiretoriaPage() {
 
           {openSectionUrna && (
             <div className={styles.accordionBody}>
+              {openDecisionsCount >= 5 && (
+                <div
+                  className={`${styles.alertBanner} ${styles.alertBannerWarning}`}
+                  style={{ marginBottom: '12px' }}
+                >
+                  <strong>⚠️ Acúmulo de {openDecisionsCount} votações abertas:</strong> A empresa não pode parar. Reúnam-se na <strong>Sala de Reuniões</strong> para destravar ou utilizem o <strong>Voto Supletivo (3/4 presentes)</strong> em caso de ausência.
+                </div>
+              )}
+
+              {showNewVoteForm && (
+                <form
+                  onSubmit={handleCreateOpenVote}
+                  className={styles.innerCard}
+                  style={{ marginBottom: '14px', display: 'flex', flexDirection: 'column', gap: '10px' }}
+                >
+                  <div className={styles.decisionTitle}>Nova Pauta para Votação</div>
+                  <input
+                    type="text"
+                    value={newVoteTitle}
+                    onChange={(e) => setNewVoteTitle(e.target.value)}
+                    placeholder="Escreva a pergunta ou proposta da pauta..."
+                    className={styles.inputField}
+                    required
+                  />
+                  <textarea
+                    rows={2}
+                    value={newVoteDesc}
+                    onChange={(e) => setNewVoteDesc(e.target.value)}
+                    placeholder="Contexto ou detalhes opcionais..."
+                    className={styles.inputField}
+                  />
+                  <div className={styles.flexRowStart}>
+                    <button
+                      type="submit"
+                      disabled={savingVote || !newVoteTitle.trim()}
+                      className={styles.btnPrimary}
+                    >
+                      {savingVote ? 'Publicando...' : 'Publicar no Topo da Fila'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setShowNewVoteForm(false)}
+                      className={styles.btnSecondary}
+                    >
+                      Cancelar
+                    </button>
+                  </div>
+                </form>
+              )}
+
               {decisions.length === 0 ? (
                 <div className={`${styles.innerCard} ${styles.flexRowBetween}`}>
                   <div>
                     <div className={styles.decisionTitle}>
-                      ✓ Urna Limpa — Nenhuma pauta pendente
+                      Nenhuma votação na fila no momento
                     </div>
                     <p className={styles.textBodySmall}>
-                      Para iniciar uma coleção, acesse o <strong>Depto 07 · Marketing de Produto</strong> e envie os 5 Pilares para votação.
+                      Qualquer sócio pode clicar em <strong>Nova Votação</strong> para abrir uma pauta assíncrona.
                     </p>
                   </div>
-                  <Link href="/admin/marketing" className={styles.btnPrimary}>
-                    Ir ao Depto 07 ➔
-                  </Link>
+                  <button
+                    type="button"
+                    onClick={() => setShowNewVoteForm(true)}
+                    className={styles.btnPrimary}
+                  >
+                    + Nova Votação
+                  </button>
                 </div>
               ) : (
-                <div className={styles.decisionCardsGrid}>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
                   {decisions.map((item) => {
-                    const approvedCount = PARTNERS_KEYS.filter((k) => item.votes[k] === 'APPROVED').length;
-                    const pendingPartners = PARTNERS_KEYS.filter((k) => item.votes[k] !== 'APPROVED').map(
-                      (k) => PARTNER_LABELS[k]
-                    );
-                    const isUnanimous = approvedCount === 4;
+                    const voteTexts = item.voteTexts || {};
+                    const votedCount = PARTNERS_KEYS.filter((k) => Boolean(voteTexts[k]?.text?.trim())).length;
+                    const isClosed = item.status === 'CLOSED' || votedCount >= 4;
 
                     return (
                       <div key={item.id} className={styles.decisionCard}>
                         <div className={styles.decisionCardHeader}>
-                          <span className={styles.decisionCardDepto}>{item.depto}</span>
-                          <span className={styles.decisionCardTag}>
-                            {approvedCount}/4 Votos · {item.tag}
+                          <span className={styles.decisionCardDepto}>
+                            {item.createdBy ? `Aberta por ${item.createdBy}` : item.depto}
+                          </span>
+                          <span
+                            className={`${styles.statusPill} ${
+                              isClosed ? styles.statusPillSuccess : styles.statusPillWarning
+                            }`}
+                          >
+                            {isClosed ? 'Concluída (4/4)' : `Em Votação (${votedCount}/4)`}
                           </span>
                         </div>
+
                         <div className={styles.decisionTitle}>{item.title}</div>
-                        <p className={styles.decisionText}>{item.description}</p>
-                        <div className={styles.voterGrid}>
+                        {item.description ? (
+                          <p className={styles.decisionText}>{item.description}</p>
+                        ) : null}
+
+                        {/* 4 CAIXAS DE TEXTO — 1 PARA CADA SÓCIO */}
+                        <div
+                          style={{
+                            display: 'grid',
+                            gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
+                            gap: '10px',
+                            marginTop: '6px',
+                          }}
+                        >
                           {PARTNERS_KEYS.map((partnerKey) => {
-                            const vote = item.votes[partnerKey];
-                            const chipClass =
-                              vote === 'APPROVED'
-                                ? styles.voterApproved
-                                : vote === 'REJECTED'
-                                ? styles.voterRejected
-                                : styles.voterPending;
-                            const icon =
-                              vote === 'APPROVED'
-                                ? '🟢 Aprovou'
-                                : vote === 'REJECTED'
-                                ? '🔴 Revisão'
-                                : '🟡 Pendente';
+                            const entry = voteTexts[partnerKey];
+                            const hasVoted = Boolean(entry?.text?.trim());
+                            const draftKey = `${item.id}_${partnerKey}`;
+                            const canUseSuppletive = !hasVoted && votedCount === 3;
 
                             return (
                               <div
                                 key={partnerKey}
-                                onClick={() => handleCycleVote(item.id, partnerKey)}
-                                className={`${styles.voterChip} ${chipClass}`}
-                                title={`Clique para alternar o voto de ${PARTNER_LABELS[partnerKey]}`}
+                                className={styles.innerCardCompact}
+                                style={{
+                                  display: 'flex',
+                                  flexDirection: 'column',
+                                  gap: '6px',
+                                  borderColor: hasVoted ? 'rgba(5, 150, 105, 0.45)' : undefined,
+                                }}
                               >
-                                <strong className={styles.textPrimaryBold}>
-                                  {PARTNER_LABELS[partnerKey]}
-                                </strong>
-                                <span>{icon}</span>
+                                <div className={styles.flexRowBetween}>
+                                  <strong className={styles.textPrimaryBold}>
+                                    {PARTNER_LABELS[partnerKey]}
+                                  </strong>
+                                  <span
+                                    style={{
+                                      fontSize: '10.5px',
+                                      fontWeight: 700,
+                                      color: hasVoted ? '#059669' : '#B45309',
+                                    }}
+                                  >
+                                    {hasVoted ? '✓ Votou' : 'Aguardando'}
+                                  </span>
+                                </div>
+
+                                {hasVoted ? (
+                                  <>
+                                    <div
+                                      style={{
+                                        fontSize: '12px',
+                                        color: '#1D1D1F',
+                                        background: '#FFFFFF',
+                                        border: '1px solid rgba(0, 0, 0, 0.12)',
+                                        borderRadius: '3px',
+                                        padding: '8px',
+                                        minHeight: '52px',
+                                        whiteSpace: 'pre-wrap',
+                                      }}
+                                    >
+                                      {entry?.text}
+                                    </div>
+                                    {entry?.suppletiveBy && (
+                                      <span style={{ fontSize: '10px', color: '#991B1B', fontWeight: 700 }}>
+                                        Voto supletivo registrado por {entry.suppletiveBy}
+                                      </span>
+                                    )}
+                                  </>
+                                ) : (
+                                  <>
+                                    <textarea
+                                      rows={2}
+                                      value={draftVotes[draftKey] || ''}
+                                      onChange={(e) =>
+                                        setDraftVotes((prev) => ({
+                                          ...prev,
+                                          [draftKey]: e.target.value,
+                                        }))
+                                      }
+                                      placeholder={`Resposta / voto de ${PARTNER_LABELS[partnerKey]}...`}
+                                      className={styles.inputField}
+                                      style={{ fontSize: '11.5px', resize: 'vertical', minHeight: '52px' }}
+                                    />
+                                    <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                                      <button
+                                        type="button"
+                                        disabled={savingVote || !(draftVotes[draftKey] || '').trim()}
+                                        onClick={() => handleSubmitTextVote(item.id, partnerKey, false)}
+                                        className={styles.btnPrimary}
+                                        style={{ fontSize: '10.5px', padding: '5px 8px' }}
+                                      >
+                                        Registrar Voto
+                                      </button>
+                                      {canUseSuppletive && (
+                                        <button
+                                          type="button"
+                                          disabled={savingVote || !(draftVotes[draftKey] || '').trim()}
+                                          onClick={() => handleSubmitTextVote(item.id, partnerKey, true)}
+                                          className={styles.btnSecondary}
+                                          style={{ fontSize: '10px', padding: '5px 8px' }}
+                                          title="Cláusula de Continuidade: 3 sócios presentes votam pelo ausente"
+                                        >
+                                          Voto Supletivo (3/4)
+                                        </button>
+                                      )}
+                                    </div>
+                                  </>
+                                )}
                               </div>
                             );
                           })}
                         </div>
-                        {!isUnanimous ? (
-                          <div className={styles.nudgeStrip}>
-                            <span>
-                              ⏳ Falta votar:{' '}
-                              <strong className={styles.textPrimaryBold}>
-                                {pendingPartners.join(', ')}
-                              </strong>
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() => handleNudgePending(item)}
-                              className={styles.btnNudge}
-                            >
-                              📲 Cobrar WhatsApp/E-mail
-                            </button>
-                          </div>
-                        ) : (
-                          <div className={`${styles.statusPill} ${styles.statusPillSuccess}`}>
-                            ✅ CONSENSO 4/4 ALCANÇADO — DECISÃO LIBERADA
-                          </div>
-                        )}
-                        <div className={styles.decisionActions}>
+
+                        <div className={styles.decisionActions} style={{ marginTop: '8px' }}>
                           <button
                             type="button"
                             onClick={() =>
@@ -295,17 +491,19 @@ export default function DiretoriaPage() {
                             }
                             className={styles.executiveHeaderBtn}
                           >
-                            💬 Abrir na Sala
+                            Levar para Sala de Reuniões
                           </button>
-                          <button
-                            type="button"
-                            onClick={() => handleExecuteDecision(item)}
-                            className={isUnanimous ? styles.btnSuccess : styles.btnPrimary}
-                          >
-                            {isUnanimous
-                              ? `✓ Executar: ${item.actionPrimary}`
-                              : `⚡ Aprovar 4/4 & ${item.actionPrimary}`}
-                          </button>
+                          {item.decisionType !== 'GENERAL' && (
+                            <button
+                              type="button"
+                              onClick={() => handleExecuteDecision(item)}
+                              className={isClosed ? styles.btnSuccess : styles.btnPrimary}
+                            >
+                              {isClosed
+                                ? `✓ Executar: ${item.actionPrimary}`
+                                : `⚡ Aprovar 4/4 & ${item.actionPrimary}`}
+                            </button>
+                          )}
                         </div>
                       </div>
                     );
@@ -317,7 +515,7 @@ export default function DiretoriaPage() {
         </section>
 
         {/* =================================================================== */}
-        {/* ACCORDION 0B: BÚSSOLA VIVA — JORNADA DA COLEÇÃO & PEÇA ÚNICA        */}
+        {/* ACCORDION 2: ESTEIRA DE CRIAÇÃO & PRODUÇÃO                          */}
         {/* =================================================================== */}
         <section className={styles.moduleCard}>
           <div
@@ -326,10 +524,10 @@ export default function DiretoriaPage() {
           >
             <div className={styles.accordionTitleGroup}>
               <h2 className={styles.cardHeadingNoBorder}>
-                🧭 Bússola Viva do Espelho do Fluxo — Jornada da Coleção &amp; Peça Única
+                Esteira de Criação &amp; Produção
               </h2>
               <p className={styles.moduleSubtitle}>
-                Acompanhe as 5 fases da coleção pelos 8 Departamentos (Dimona #755-460-927 arquivada em Amostras).
+                Acompanhe as fases da coleção pelos 8 Departamentos (Dimona #755-460-927 arquivada em Amostras).
               </p>
             </div>
             <div className={styles.accordionRightGroup} onClick={(e) => e.stopPropagation()}>

@@ -3,10 +3,11 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import styles from './admin-cockpit.module.css';
 import { BoardMessageItem } from './BoardroomPopup';
-import { ArchivedOrderRecord } from '@/lib/workflowState';
+import { ArchivedOrderRecord, DecisionQueueItem } from '@/lib/workflowState';
 
 export type ArchiveFolderId =
   | 'TODAS'
+  | 'PAUTAS'
   | 'PEDIDOS'
   | 'AMOSTRAS'
   | 'NFE'
@@ -16,6 +17,7 @@ export type ArchiveFolderId =
   | 'GERAL';
 
 export const ARCHIVE_FOLDERS: { id: Exclude<ArchiveFolderId, 'TODAS'>; label: string; icon: string }[] = [
+  { id: 'PAUTAS', label: 'Pautas', icon: '📋' },
   { id: 'PEDIDOS', label: 'Pedidos', icon: '📦' },
   { id: 'AMOSTRAS', label: 'Amostras', icon: '🧪' },
   { id: 'NFE', label: 'NF-e', icon: '🧾' },
@@ -31,9 +33,10 @@ export function detectArchiveFolder(
   senderLabel: string
 ): Exclude<ArchiveFolderId, 'TODAS'> {
   const subj = (subjectText || '').toUpperCase();
-  const explicitMatch = subj.match(/\[📁\s*(PEDIDOS|AMOSTRAS|NFE|NF-E|RECIBOS|ARTES|JURIDICO|JURÍDICO|GERAL)\]/i);
+  const explicitMatch = subj.match(/\[📁\s*(PAUTAS|PEDIDOS|AMOSTRAS|NFE|NF-E|RECIBOS|ARTES|JURIDICO|JURÍDICO|GERAL)\]/i);
   if (explicitMatch) {
     const token = explicitMatch[1].toUpperCase();
+    if (token === 'PAUTAS') return 'PAUTAS';
     if (token === 'PEDIDOS') return 'PEDIDOS';
     if (token === 'AMOSTRAS') return 'AMOSTRAS';
     if (token === 'NFE' || token === 'NF-E') return 'NFE';
@@ -44,6 +47,9 @@ export function detectArchiveFolder(
   }
 
   const combined = `${fileName || ''} ${subjectText || ''} ${senderLabel || ''}`.toLowerCase();
+  if (combined.includes('pauta') || combined.includes('votação') || combined.includes('votacao') || combined.includes('ata')) {
+    return 'PAUTAS';
+  }
   if (combined.includes('nf-e') || combined.includes('nfe') || combined.includes('danfe') || combined.includes('fiscal') || combined.includes('.xml')) {
     return 'NFE';
   }
@@ -123,6 +129,7 @@ export default function DepartmentInboxTray({
   const [docs, setDocs] = useState<BoardMessageItem[]>([]);
   const [archivedSamples, setArchivedSamples] = useState<ArchivedOrderRecord[]>([]);
   const [archivedClients, setArchivedClients] = useState<ArchivedOrderRecord[]>([]);
+  const [archivedPautas, setArchivedPautas] = useState<DecisionQueueItem[]>([]);
   const [activeFolder, setActiveFolder] = useState<ArchiveFolderId>('TODAS');
   const [seenIds, setSeenIds] = useState<string[]>([]);
   const [liveAlertToast, setLiveAlertToast] = useState<{
@@ -168,6 +175,7 @@ export default function DepartmentInboxTray({
         let docsCount = 0;
         let samplesList: ArchivedOrderRecord[] = [];
         let clientsList: ArchivedOrderRecord[] = [];
+        let pautasList: DecisionQueueItem[] = [];
 
         if (wfRes.ok) {
           const wfData = await wfRes.json();
@@ -178,8 +186,12 @@ export default function DepartmentInboxTray({
             clientsList = Array.isArray(wfData.state.archivedClientOrders)
               ? wfData.state.archivedClientOrders
               : [];
+            pautasList = Array.isArray(wfData.state.archivedPautas)
+              ? wfData.state.archivedPautas
+              : [];
             setArchivedSamples(samplesList);
             setArchivedClients(clientsList);
+            setArchivedPautas(pautasList);
           }
         }
 
@@ -215,7 +227,7 @@ export default function DepartmentInboxTray({
           }
         }
 
-        onCountChange?.(docsCount + samplesList.length + clientsList.length);
+        onCountChange?.(docsCount + samplesList.length + clientsList.length + pautasList.length);
       } catch {
         // Silencioso
       }
@@ -305,7 +317,11 @@ export default function DepartmentInboxTray({
       : []),
   ];
 
-  const totalItemsCount = docs.length + archivedClients.length + archivedSamples.length;
+  const visiblePautas =
+    activeFolder === 'TODAS' || activeFolder === 'PAUTAS' ? archivedPautas : [];
+
+  const totalItemsCount =
+    docs.length + archivedClients.length + archivedSamples.length + archivedPautas.length;
 
   return (
     <div
@@ -390,13 +406,15 @@ export default function DepartmentInboxTray({
             </button>
             {ARCHIVE_FOLDERS.map((f) => {
               const docCount = docsWithFolder.filter((i) => i.folder === f.id).length;
-              const orderCount =
+              const extraCount =
                 f.id === 'PEDIDOS'
                   ? archivedClients.length
                   : f.id === 'AMOSTRAS'
                   ? archivedSamples.length
+                  : f.id === 'PAUTAS'
+                  ? archivedPautas.length
                   : 0;
-              const count = docCount + orderCount;
+              const count = docCount + extraCount;
               return (
                 <button
                   key={f.id}
@@ -410,7 +428,7 @@ export default function DepartmentInboxTray({
             })}
           </div>
 
-          {filteredDocs.length === 0 && visibleOrders.length === 0 ? (
+          {filteredDocs.length === 0 && visibleOrders.length === 0 && visiblePautas.length === 0 ? (
             <div className={styles.innerCardCompact} style={{ textAlign: 'center' }}>
               <p className={styles.textBodySmall}>
                 📭 Nenhum arquivo nesta pasta ainda.
@@ -431,6 +449,43 @@ export default function DepartmentInboxTray({
                   </tr>
                 </thead>
                 <tbody>
+                  {visiblePautas.map((pauta) => (
+                    <tr key={`pauta-${pauta.id}`}>
+                      <td style={{ whiteSpace: 'nowrap', fontSize: '11px' }}>
+                        {formatDate(pauta.closedAt || pauta.archivedAt || pauta.createdAt || '') || 'Encerrada'}
+                      </td>
+                      <td style={{ whiteSpace: 'nowrap', fontSize: '11px' }}>
+                        <span className={styles.statusPill}>📋 Pautas</span>
+                      </td>
+                      <td style={{ fontWeight: 700, fontSize: '11.5px' }}>
+                        {pauta.createdBy || 'Diretoria'}
+                      </td>
+                      <td style={{ fontSize: '11px' }}>4 Sócios (Conselho)</td>
+                      <td style={{ fontSize: '11.5px' }}>
+                        <strong>{pauta.title}</strong>
+                        {pauta.voteTexts && (
+                          <div style={{ color: '#424245', fontSize: '11px', marginTop: '4px', display: 'flex', flexDirection: 'column', gap: '2px' }}>
+                            {(['Armando', 'Flavio', 'Tripoint', 'Gustavo'] as const).map((k) => {
+                              const entry = pauta.voteTexts?.[k];
+                              if (!entry?.text) return null;
+                              return (
+                                <span key={k}>
+                                  <strong>{k === 'Flavio' ? 'Flávio' : k}:</strong> {entry.text}
+                                  {entry.suppletiveBy ? ` (Voto supletivo por ${entry.suppletiveBy})` : ''}
+                                </span>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </td>
+                      <td style={{ fontWeight: 700, fontSize: '11.5px' }}>
+                        Ata de Votação (4/4)
+                      </td>
+                      <td style={{ whiteSpace: 'nowrap', fontSize: '11px', color: '#059669', fontWeight: 700 }}>
+                        Arquivada
+                      </td>
+                    </tr>
+                  ))}
                   {visibleOrders.map((ord) => {
                     const isSample = ord.folder === 'AMOSTRAS';
                     const valorTexto = isSample

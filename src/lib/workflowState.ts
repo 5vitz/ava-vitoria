@@ -7,6 +7,12 @@ export interface PartnerVotes {
   Gustavo: VoteState;
 }
 
+export interface PartnerVoteEntry {
+  text: string;
+  votedAt: string;
+  suppletiveBy?: string;
+}
+
 export interface DecisionQueueItem {
   id: string;
   depto: string;
@@ -16,6 +22,12 @@ export interface DecisionQueueItem {
   actionPrimary: string;
   timeAgo: string;
   votes: PartnerVotes;
+  voteTexts?: Partial<Record<keyof PartnerVotes, PartnerVoteEntry>>;
+  status?: "OPEN" | "CLOSED";
+  createdBy?: string;
+  createdAt?: string;
+  closedAt?: string;
+  archivedAt?: string;
   lastNudge?: string;
   decisionType: "COLLECTION_CONCEPT" | "PIECE_PRICING" | "TRAFFIC_BUDGET" | "GENERAL";
   payload?: any;
@@ -677,7 +689,44 @@ export interface WorkflowPersistentState {
   // Diretoria Executiva: Arquivo Central de Pedidos (Gaveta 1: Clientes = [] | Gaveta 2: Amostras = [#755-460-927])
   archivedClientOrders: ArchivedOrderRecord[];
   archivedSampleOrders: ArchivedOrderRecord[];
+  // Pautas encerradas arquivadas automaticamente ao ultrapassar o limite de 5 concluídas na tela
+  archivedPautas?: DecisionQueueItem[];
 }
+
+export const SAMPLE_TEST_PAUTAS: DecisionQueueItem[] = [
+  {
+    id: "pauta-sim-02",
+    depto: "Diretoria · Governança",
+    tag: "Votação Aberta",
+    title: "Vamos trabalhar de modo indexado aos preços da Dimona? Qual critério?",
+    description:
+      "Pauta de simulação: definir se a precificação da AVA será indexada à tabela oficial da Dimona e qual critério/multiplicador adotar.",
+    actionPrimary: "Registrar Decisão",
+    timeAgo: "Agora",
+    status: "OPEN",
+    createdBy: "Armando",
+    createdAt: "2026-12-03T16:15:00-03:00",
+    votes: { Armando: "PENDING", Flavio: "PENDING", Tripoint: "PENDING", Gustavo: "PENDING" },
+    voteTexts: {},
+    decisionType: "GENERAL",
+  },
+  {
+    id: "pauta-sim-01",
+    depto: "Diretoria · Governança",
+    tag: "Votação Aberta",
+    title: "Uma Coleção, após a definição, pelo Tripoint, dos seus 4 pilares, deve ser votada?",
+    description:
+      "Pauta de simulação: alinhar se a Carta Conceitual da Coleção definida no Depto 07 passa por votação formal dos 4 sócios ou segue direto ao Atelier.",
+    actionPrimary: "Registrar Decisão",
+    timeAgo: "Agora",
+    status: "OPEN",
+    createdBy: "Armando",
+    createdAt: "2026-12-03T16:14:00-03:00",
+    votes: { Armando: "PENDING", Flavio: "PENDING", Tripoint: "PENDING", Gustavo: "PENDING" },
+    voteTexts: {},
+    decisionType: "GENERAL",
+  },
+];
 
 export const REAL_DIMONA_SAMPLE_ARCHIVE: ArchivedOrderRecord = {
   id: "arch-dimona-755460927",
@@ -777,10 +826,11 @@ export function createCleanInitialWorkflowState(): WorkflowPersistentState {
   return {
     initializedCleanAt: new Date().toISOString(),
     activeCharter: null,
-    decisionsQueue: [],
+    decisionsQueue: [...SAMPLE_TEST_PAUTAS],
     pilotPiece: null,
     liveOrders: [],
     archivedClientOrders: [],
     archivedSampleOrders: [REAL_DIMONA_SAMPLE_ARCHIVE],
+    archivedPautas: [],
   };
 }
