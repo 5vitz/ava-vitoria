@@ -275,6 +275,57 @@
   margin-left: auto;
 }
 
+.headerTrayGroup {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: rgba(255, 255, 255, 0.55);
+  border: var(--admin-border-card);
+  padding: 5px 8px;
+  border-radius: var(--admin-radius-card);
+  flex-wrap: nowrap;
+  flex-shrink: 0;
+}
+
+.headerTrayBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 4px 8px;
+  background: var(--admin-surface-card);
+  border: var(--admin-border-card);
+  border-radius: 3px;
+  box-shadow: inset 0 1px 0 #FFFFFF;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--admin-text-body);
+  white-space: nowrap;
+  text-decoration: none;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.headerTrayBtn:hover {
+  background: #FFFFFF;
+  color: var(--admin-text-primary);
+  border-color: rgba(0, 0, 0, 0.28);
+}
+
+.headerTrayBtnActive {
+  background: var(--admin-btn-active-bg);
+  color: var(--admin-btn-active-text);
+  border: var(--admin-btn-active-border);
+  backdrop-filter: var(--admin-btn-active-blur);
+  -webkit-backdrop-filter: var(--admin-btn-active-blur);
+}
+
+.headerTrayBtnActive:hover {
+  background: var(--admin-btn-active-hover-bg);
+  color: var(--admin-btn-active-text);
+  border: var(--admin-btn-active-border);
+}
+
 .executiveHeaderBtn {
   display: inline-flex;
   align-items: center;

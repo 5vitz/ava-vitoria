@@ -194,53 +194,75 @@ export default function AdminHeader() {
 
           {isDiretoriaActive && (
             <div className={styles.meetingActionCards}>
-              <Link
-                href="/admin/agentes"
-                className={`${styles.actionCardBtn} ${
-                  pathname === '/admin/agentes' ? styles.actionCardBtnActive : ''
-                }`}
-                title="Mesa Redonda · Telemetria dos Agentes de IA e Dossiês Operacionais"
-              >
-                🤖 Agentes
-              </Link>
-              <button
-                type="button"
-                className={`${styles.actionCardBtn} ${
-                  isRoomOpen ? styles.actionCardBtnActive : ''
-                }`}
-                onClick={handleToggleRoom}
-                title="Abrir Sala de Reuniões, Compartilhamento de Arquivos e Votação"
-              >
-                💬 Sala de Reuniões
-              </button>
-              <button
-                type="button"
-                className={`${styles.actionCardBtn} ${
-                  isArchiveMailboxOpen ? styles.actionCardBtnActive : ''
-                }`}
-                onClick={() => setIsArchiveMailboxOpen((prev) => !prev)}
-                title="Cofre central de arquivos organizados em pastas (Pedidos, Amostras, NF-e, Recibos, Artes, Jurídico e Geral)"
-              >
-                🗄️ Arquivados{archiveCount > 0 ? ` (${archiveCount})` : ''}
-              </button>
+              <div className={styles.headerTrayGroup}>
+                <Link
+                  href="/admin/agentes"
+                  className={`${styles.headerTrayBtn} ${
+                    pathname === '/admin/agentes' ? styles.headerTrayBtnActive : ''
+                  }`}
+                  title="Mesa Redonda · Telemetria dos Agentes de IA e Dossiês Operacionais"
+                >
+                  Agentes
+                </Link>
+              </div>
+
+              <div className={styles.headerTrayGroup}>
+                <button
+                  type="button"
+                  className={`${styles.headerTrayBtn} ${
+                    isRoomOpen && !startLockedNewPauta ? styles.headerTrayBtnActive : ''
+                  }`}
+                  onClick={handleToggleRoom}
+                  title="Abrir Sala de Reuniões, Compartilhamento de Arquivos e Votação"
+                >
+                  Sala de Reuniões
+                </button>
+                <button
+                  type="button"
+                  className={`${styles.headerTrayBtn} ${
+                    isRoomOpen && startLockedNewPauta ? styles.headerTrayBtnActive : ''
+                  }`}
+                  onClick={() => {
+                    setStartLockedNewPauta(true);
+                    setIsRoomOpen(true);
+                  }}
+                  title="Convocar Reunião e abrir uma Nova Pauta"
+                >
+                  Convocar Reunião
+                </button>
+              </div>
+
+              <div className={styles.headerTrayGroup}>
+                <button
+                  type="button"
+                  className={`${styles.headerTrayBtn} ${
+                    isArchiveMailboxOpen ? styles.headerTrayBtnActive : ''
+                  }`}
+                  onClick={() => setIsArchiveMailboxOpen((prev) => !prev)}
+                  title="Cofre central de arquivos organizados em pastas (Pedidos, Amostras, NF-e, Recibos, Artes, Jurídico e Geral)"
+                >
+                  Arquivados{archiveCount > 0 ? ` (${archiveCount})` : ''}
+                </button>
+              </div>
             </div>
           )}
 
           <div className={styles.row1RightAccount}>
-            <Link href="/" target="_blank" className={styles.executiveHeaderBtn}>
-              ↗ Vitrine
-            </Link>
-
-            {user && (
-              <button
-                type="button"
-                onClick={() => signOut({ callbackUrl: '/admin/login' })}
-                className={styles.executiveHeaderBtn}
-                title="Sair do Painel"
-              >
-                Sair
-              </button>
-            )}
+            <div className={styles.headerTrayGroup}>
+              <Link href="/" target="_blank" className={styles.headerTrayBtn}>
+                Vitrine
+              </Link>
+              {user && (
+                <button
+                  type="button"
+                  onClick={() => signOut({ callbackUrl: '/admin/login' })}
+                  className={styles.headerTrayBtn}
+                  title="Sair do Painel"
+                >
+                  Sair
+                </button>
+              )}
+            </div>
           </div>
         </header>
 

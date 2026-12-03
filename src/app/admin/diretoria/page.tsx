@@ -155,30 +155,6 @@ export default function DiretoriaPage() {
       <AdminHeader />
 
       <main className={styles.mainContainer}>
-        <div className={styles.deptModuleHeader}>
-          <div>
-            <h1 className={styles.moduleTitle}>🏛️ Diretoria</h1>
-            <p className={styles.moduleSubtitle}>
-              Urna de Votação (4/4), Jornada da Coleção, Relatórios Executivos e Conselho Societário.
-            </p>
-          </div>
-          <div className={styles.flexRowStart}>
-            <button
-              type="button"
-              className={styles.actionCardBtn}
-              onClick={() =>
-                window.dispatchEvent(
-                  new CustomEvent('ava:open-boardroom', {
-                    detail: { createNewLocked: true },
-                  })
-                )
-              }
-            >
-              🚨 Convocar Reunião / Nova Pauta
-            </button>
-          </div>
-        </div>
-
         {toastMsg && (
           <div className={`${styles.alertBanner} ${styles.alertBannerSuccess}`}>
             {toastMsg}
