@@ -28,10 +28,10 @@ const DEPTS: DeptLink[] = [
 ];
 
 const PARTNERS_PRESENCE = [
-  { username: 'armando', name: 'Armando', title: 'Titular: 03 · Arquitetura & 04 · Produção' },
   { username: 'flavio', name: 'Flávio', title: 'Titular: 01 · Jurídico & 02 · Financeiro' },
-  { username: 'tripoint', name: 'Tripoint', title: 'Titular: 07 · Mkt de Produto & 08 · Atelier' },
+  { username: 'armando', name: 'Armando', title: 'Titular: 03 · Arquitetura & 04 · Produção' },
   { username: 'gustavo', name: 'Gustavo', title: 'Titular: 05 · SAC & 06 · Mkt de Vendas' },
+  { username: 'tripoint', name: 'Tripoint', title: 'Titular: 07 · Mkt de Produto & 08 · Atelier' },
 ];
 
 export default function AdminHeader() {

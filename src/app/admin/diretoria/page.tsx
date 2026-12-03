@@ -13,7 +13,7 @@ import {
 
 type PartnerKey = keyof PartnerVotes;
 
-const PARTNERS_KEYS: PartnerKey[] = ['Armando', 'Flavio', 'Tripoint', 'Gustavo'];
+const PARTNERS_KEYS: PartnerKey[] = ['Flavio', 'Armando', 'Gustavo', 'Tripoint'];
 const PARTNER_LABELS: Record<PartnerKey, string> = {
   Flavio: 'Flávio',
   Armando: 'Armando',

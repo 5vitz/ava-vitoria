@@ -501,7 +501,7 @@
 .moduleTitle {
   font-family: var(--font-title), sans-serif;
   font-size: 22px;
-  font-weight: 700;
+  font-weight: 400;
   letter-spacing: 0.4px;
   color: var(--admin-container-title-color);
   text-transform: uppercase;
@@ -583,7 +583,7 @@
   text-transform: uppercase;
   letter-spacing: 0.6px;
   color: var(--admin-container-title-color);
-  font-weight: 800;
+  font-weight: 400;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -592,7 +592,7 @@
 
 .cardHeading {
   font-size: 14px;
-  font-weight: 800;
+  font-weight: 400;
   text-transform: uppercase;
   letter-spacing: 0.5px;
   color: var(--admin-container-title-color);
@@ -603,7 +603,7 @@
 
 .cardHeadingNoBorder {
   font-size: 14px;
-  font-weight: 800;
+  font-weight: 400;
   text-transform: uppercase;
   letter-spacing: 0.5px;
   color: var(--admin-container-title-color);

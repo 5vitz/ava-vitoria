@@ -465,7 +465,7 @@ export default function DepartmentInboxTray({
                         <strong>{pauta.title}</strong>
                         {pauta.voteTexts && (
                           <div style={{ color: '#424245', fontSize: '11px', marginTop: '4px', display: 'flex', flexDirection: 'column', gap: '2px' }}>
-                            {(['Armando', 'Flavio', 'Tripoint', 'Gustavo'] as const).map((k) => {
+                            {(['Flavio', 'Armando', 'Gustavo', 'Tripoint'] as const).map((k) => {
                               const entry = pauta.voteTexts?.[k];
                               if (!entry?.text) return null;
                               return (

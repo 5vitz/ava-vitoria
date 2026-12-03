@@ -104,10 +104,10 @@ interface BoardroomPopupProps {
 }
 
 const PARTNERS_INFO = [
-  { username: 'armando', name: 'Armando', initials: 'AR', dept: '03 · Arq & TI / 04 · Produção' },
   { username: 'flavio', name: 'Flávio', initials: 'FL', dept: '01 · Jurídico / 02 · Financeiro' },
-  { username: 'tripoint', name: 'Tripoint', initials: 'TR', dept: '07 · Mkt Produto / 08 · Atelier' },
+  { username: 'armando', name: 'Armando', initials: 'AR', dept: '03 · Arq & TI / 04 · Produção' },
   { username: 'gustavo', name: 'Gustavo', initials: 'GU', dept: '05 · SAC / 06 · Mkt Vendas' },
+  { username: 'tripoint', name: 'Tripoint', initials: 'TR', dept: '07 · Mkt Produto / 08 · Atelier' },
 ];
 
 export const DEPARTMENTS_ROUTING = [
