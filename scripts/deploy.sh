@@ -66,6 +66,21 @@ connect_ssh() {
   fi
 }
 
+# Injeta chaves de API do .env local na VPS de forma segura (sem gravar segredos no GitHub)
+EXTRA_ENV_CONTENT=""
+if [ ! -z "$GEMINI_API_KEY" ]; then
+  EXTRA_ENV_CONTENT="${EXTRA_ENV_CONTENT}GEMINI_API_KEY=\"${GEMINI_API_KEY}\"\n"
+fi
+if [ ! -z "$MAGNIFIC_API_KEY" ]; then
+  EXTRA_ENV_CONTENT="${EXTRA_ENV_CONTENT}MAGNIFIC_API_KEY=\"${MAGNIFIC_API_KEY}\"\n"
+fi
+if [ ! -z "$DIMONA_API_KEY" ]; then
+  EXTRA_ENV_CONTENT="${EXTRA_ENV_CONTENT}DIMONA_API_KEY=\"${DIMONA_API_KEY}\"\n"
+fi
+if [ ! -z "$EXTRA_ENV_CONTENT" ]; then
+  printf "%b" "$EXTRA_ENV_CONTENT" | connect_ssh "cat > /tmp/ava_extra_env && chmod 600 /tmp/ava_extra_env"
+fi
+
 connect_ssh << 'EOF'
   # Verifica se a pasta ~/ava-vitoria existe na VPS, senão clona
   if [ ! -d "/root/ava-vitoria" ]; then
@@ -86,6 +101,10 @@ DATABASE_URL="postgresql://ava_vitoria_user:AvaVitoriaSecretPass!@localhost:5432
 NEXTAUTH_SECRET="f6c8d76d4001cbe13658514101e52dbbfa9796e6"
 NEXTAUTH_URL="https://avasemlimites.com.br"
 ENV
+  if [ -f /tmp/ava_extra_env ]; then
+      cat /tmp/ava_extra_env >> .env
+      rm -f /tmp/ava_extra_env
+  fi
 
   # Carrega variáveis de ambiente comuns para garantir que o PM2 e Node sejam localizados
   export PATH=$PATH:/usr/local/bin:/usr/bin:/root/.nvm/versions/node/*/bin
