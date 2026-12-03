@@ -100,6 +100,7 @@ interface BoardroomPopupProps {
   currentDisplayName: string;
   level2Guests: GuestCredentialItem[];
   onPautaCreated?: (pauta: BoardPautaItem) => void;
+  onOpenInviteModal?: () => void;
 }
 
 const PARTNERS_INFO = [
@@ -130,6 +131,7 @@ export default function BoardroomPopup({
   currentDisplayName,
   level2Guests,
   onPautaCreated,
+  onOpenInviteModal,
 }: BoardroomPopupProps) {
   const winRef = useRef<HTMLElement | null>(null);
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
@@ -977,6 +979,20 @@ export default function BoardroomPopup({
         </div>
 
         <div className={styles.titlebarControls}>
+          {onOpenInviteModal && (
+            <button
+              type="button"
+              className={styles.winBtn}
+              style={{ width: 'auto', padding: '0 10px', fontSize: '11px', fontWeight: 700, gap: '4px' }}
+              title="Convidar profissional externo e gerar senha de acesso para a Sala de Reuniões"
+              onClick={(e) => {
+                e.stopPropagation();
+                onOpenInviteModal();
+              }}
+            >
+              🔑 Convidar
+            </button>
+          )}
           <button
             type="button"
             className={`${styles.winBtn} ${isGhost ? styles.winBtnActive : ''}`}

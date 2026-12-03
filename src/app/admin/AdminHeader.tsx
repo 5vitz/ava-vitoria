@@ -152,27 +152,29 @@ export default function AdminHeader() {
               />
             </Link>
 
-            <div className={styles.meetingActionCards}>
-              <Link
-                href="/admin/agentes"
-                className={`${styles.actionCardBtn} ${
-                  pathname === '/admin/agentes' ? styles.actionCardBtnActive : ''
-                }`}
-                title="Mesa Redonda · Telemetria dos Agentes de IA e Dossiês Operacionais"
-              >
-                🤖 Agentes
-              </Link>
-              <button
-                type="button"
-                className={`${styles.actionCardBtn} ${
-                  isRoomOpen ? styles.actionCardBtnActive : ''
-                }`}
-                onClick={handleToggleRoom}
-                title="Abrir Sala de Reuniões, Compartilhamento de Arquivos e Votação"
-              >
-                💬 Sala de Reuniões
-              </button>
-            </div>
+            {isDiretoriaActive && (
+              <div className={styles.meetingActionCards}>
+                <Link
+                  href="/admin/agentes"
+                  className={`${styles.actionCardBtn} ${
+                    pathname === '/admin/agentes' ? styles.actionCardBtnActive : ''
+                  }`}
+                  title="Mesa Redonda · Telemetria dos Agentes de IA e Dossiês Operacionais"
+                >
+                  🤖 Agentes
+                </Link>
+                <button
+                  type="button"
+                  className={`${styles.actionCardBtn} ${
+                    isRoomOpen ? styles.actionCardBtnActive : ''
+                  }`}
+                  onClick={handleToggleRoom}
+                  title="Abrir Sala de Reuniões, Compartilhamento de Arquivos e Votação"
+                >
+                  💬 Sala de Reuniões
+                </button>
+              </div>
+            )}
           </div>
 
           <div className={styles.connectedPartnersCard}>
@@ -220,21 +222,12 @@ export default function AdminHeader() {
               isArchiveMailboxOpen ? styles.actionCardBtnActive : ''
             }`}
             onClick={() => setIsArchiveMailboxOpen((prev) => !prev)}
-            title="Cofre central de arquivos organizados em 6 pastas (Pedidos, NF-e, Recibos, Artes, Jurídico e Geral)"
+            title="Cofre central de arquivos organizados em pastas (Pedidos, Amostras, NF-e, Recibos, Artes, Jurídico e Geral)"
           >
             🗄️ Arquivados{archiveCount > 0 ? ` (${archiveCount})` : ''}
           </button>
 
           <div className={styles.row1RightAccount}>
-            <button
-              type="button"
-              onClick={() => setShowPasswordModal(true)}
-              className={styles.executiveHeaderBtn}
-              title="Gerenciar Senhas de Acesso (Nível 1: Painel | Nível 2: Painel + Sala de Reuniões)"
-            >
-              🔑 Senha
-            </button>
-
             <Link href="/" target="_blank" className={styles.executiveHeaderBtn}>
               ↗ Vitrine
             </Link>
@@ -300,6 +293,7 @@ export default function AdminHeader() {
         currentUsername={normalizedUsername}
         currentDisplayName={shortName}
         level2Guests={level2Guests}
+        onOpenInviteModal={() => setShowPasswordModal(true)}
       />
 
       {showPasswordModal && (

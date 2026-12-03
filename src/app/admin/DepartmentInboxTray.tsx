@@ -3,10 +3,12 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import styles from './admin-cockpit.module.css';
 import { BoardMessageItem } from './BoardroomPopup';
+import { ArchivedOrderRecord } from '@/lib/workflowState';
 
 export type ArchiveFolderId =
   | 'TODAS'
   | 'PEDIDOS'
+  | 'AMOSTRAS'
   | 'NFE'
   | 'RECIBOS'
   | 'ARTES'
@@ -15,6 +17,7 @@ export type ArchiveFolderId =
 
 export const ARCHIVE_FOLDERS: { id: Exclude<ArchiveFolderId, 'TODAS'>; label: string; icon: string }[] = [
   { id: 'PEDIDOS', label: 'Pedidos', icon: '📦' },
+  { id: 'AMOSTRAS', label: 'Amostras', icon: '🧪' },
   { id: 'NFE', label: 'NF-e', icon: '🧾' },
   { id: 'RECIBOS', label: 'Recibos', icon: '💸' },
   { id: 'ARTES', label: 'Artes', icon: '🎨' },
@@ -28,10 +31,11 @@ export function detectArchiveFolder(
   senderLabel: string
 ): Exclude<ArchiveFolderId, 'TODAS'> {
   const subj = (subjectText || '').toUpperCase();
-  const explicitMatch = subj.match(/\[📁\s*(PEDIDOS|NFE|NF-E|RECIBOS|ARTES|JURIDICO|JURÍDICO|GERAL)\]/i);
+  const explicitMatch = subj.match(/\[📁\s*(PEDIDOS|AMOSTRAS|NFE|NF-E|RECIBOS|ARTES|JURIDICO|JURÍDICO|GERAL)\]/i);
   if (explicitMatch) {
     const token = explicitMatch[1].toUpperCase();
     if (token === 'PEDIDOS') return 'PEDIDOS';
+    if (token === 'AMOSTRAS') return 'AMOSTRAS';
     if (token === 'NFE' || token === 'NF-E') return 'NFE';
     if (token === 'RECIBOS') return 'RECIBOS';
     if (token === 'ARTES') return 'ARTES';
@@ -46,7 +50,10 @@ export function detectArchiveFolder(
   if (combined.includes('recibo') || combined.includes('pix') || combined.includes('comprovante') || combined.includes('fatura') || combined.includes('boleto')) {
     return 'RECIBOS';
   }
-  if (combined.includes('pedido') || combined.includes('amostra') || combined.includes('dimona') || combined.includes('romaneio') || combined.includes('rastreio')) {
+  if (combined.includes('amostra')) {
+    return 'AMOSTRAS';
+  }
+  if (combined.includes('pedido') || combined.includes('dimona') || combined.includes('romaneio') || combined.includes('rastreio')) {
     return 'PEDIDOS';
   }
   if (
@@ -114,6 +121,8 @@ export default function DepartmentInboxTray({
   onCountChange,
 }: DepartmentInboxTrayProps) {
   const [docs, setDocs] = useState<BoardMessageItem[]>([]);
+  const [archivedSamples, setArchivedSamples] = useState<ArchivedOrderRecord[]>([]);
+  const [archivedClients, setArchivedClients] = useState<ArchivedOrderRecord[]>([]);
   const [activeFolder, setActiveFolder] = useState<ArchiveFolderId>('TODAS');
   const [seenIds, setSeenIds] = useState<string[]>([]);
   const [liveAlertToast, setLiveAlertToast] = useState<{
@@ -151,13 +160,35 @@ export default function DepartmentInboxTray({
   const fetchArchiveDocs = useCallback(
     async (triggerSoundOnNew = false) => {
       try {
-        const res = await fetch('/api/admin/boardroom/messages?deptCode=ARQUIVADOS');
-        if (res.ok) {
-          const data = await res.json();
+        const [msgRes, wfRes] = await Promise.all([
+          fetch('/api/admin/boardroom/messages?deptCode=ARQUIVADOS'),
+          fetch('/api/admin/workflow', { cache: 'no-store' }),
+        ]);
+
+        let docsCount = 0;
+        let samplesList: ArchivedOrderRecord[] = [];
+        let clientsList: ArchivedOrderRecord[] = [];
+
+        if (wfRes.ok) {
+          const wfData = await wfRes.json();
+          if (wfData.success && wfData.state) {
+            samplesList = Array.isArray(wfData.state.archivedSampleOrders)
+              ? wfData.state.archivedSampleOrders
+              : [];
+            clientsList = Array.isArray(wfData.state.archivedClientOrders)
+              ? wfData.state.archivedClientOrders
+              : [];
+            setArchivedSamples(samplesList);
+            setArchivedClients(clientsList);
+          }
+        }
+
+        if (msgRes.ok) {
+          const data = await msgRes.json();
           if (Array.isArray(data.messages)) {
             const list: BoardMessageItem[] = data.messages;
             setDocs(list);
-            onCountChange?.(list.length);
+            docsCount = list.length;
 
             if (list.length > 0) {
               const newest = list[0];
@@ -183,6 +214,8 @@ export default function DepartmentInboxTray({
             }
           }
         }
+
+        onCountChange?.(docsCount + samplesList.length + clientsList.length);
       } catch {
         // Silencioso
       }
@@ -263,6 +296,17 @@ export default function DepartmentInboxTray({
       ? docsWithFolder
       : docsWithFolder.filter((item) => item.folder === activeFolder);
 
+  const visibleOrders: (ArchivedOrderRecord & { folder: 'PEDIDOS' | 'AMOSTRAS' })[] = [
+    ...(activeFolder === 'TODAS' || activeFolder === 'PEDIDOS'
+      ? archivedClients.map((o) => ({ ...o, folder: 'PEDIDOS' as const }))
+      : []),
+    ...(activeFolder === 'TODAS' || activeFolder === 'AMOSTRAS'
+      ? archivedSamples.map((o) => ({ ...o, folder: 'AMOSTRAS' as const }))
+      : []),
+  ];
+
+  const totalItemsCount = docs.length + archivedClients.length + archivedSamples.length;
+
   return (
     <div
       style={{
@@ -319,7 +363,7 @@ export default function DepartmentInboxTray({
           <div className={styles.flexRowBetween} style={{ marginBottom: '10px' }}>
             <div>
               <strong style={{ fontSize: '13px', color: '#1D1D1F', textTransform: 'uppercase' }}>
-                🗄️ ARQUIVADOS ({docs.length})
+                🗄️ ARQUIVADOS ({totalItemsCount})
               </strong>
               <div style={{ fontSize: '11px', color: '#424245', marginTop: '2px' }}>
                 Arquivo único organizado por pastas — sem duplicação de arquivos no servidor.
@@ -335,17 +379,24 @@ export default function DepartmentInboxTray({
             </button>
           </div>
 
-          {/* 6 PASTAS OFICIAIS */}
+          {/* PASTAS OFICIAIS */}
           <div className={styles.tabStripContainer} style={{ marginBottom: '12px' }}>
             <button
               type="button"
               className={`${styles.tabBtn} ${activeFolder === 'TODAS' ? styles.tabBtnActive : ''}`}
               onClick={() => setActiveFolder('TODAS')}
             >
-              🗄️ Todas ({docs.length})
+              🗄️ Todas ({totalItemsCount})
             </button>
             {ARCHIVE_FOLDERS.map((f) => {
-              const count = docsWithFolder.filter((i) => i.folder === f.id).length;
+              const docCount = docsWithFolder.filter((i) => i.folder === f.id).length;
+              const orderCount =
+                f.id === 'PEDIDOS'
+                  ? archivedClients.length
+                  : f.id === 'AMOSTRAS'
+                  ? archivedSamples.length
+                  : 0;
+              const count = docCount + orderCount;
               return (
                 <button
                   key={f.id}
@@ -359,7 +410,7 @@ export default function DepartmentInboxTray({
             })}
           </div>
 
-          {filteredDocs.length === 0 ? (
+          {filteredDocs.length === 0 && visibleOrders.length === 0 ? (
             <div className={styles.innerCardCompact} style={{ textAlign: 'center' }}>
               <p className={styles.textBodySmall}>
                 📭 Nenhum arquivo nesta pasta ainda.
@@ -374,12 +425,63 @@ export default function DepartmentInboxTray({
                     <th>Pasta</th>
                     <th>DE (Remetente)</th>
                     <th>PARA (Destinatário)</th>
-                    <th>Assunto</th>
-                    <th>Arquivo</th>
+                    <th>Assunto / Registro</th>
+                    <th>Arquivo / Documento</th>
                     <th>Ação</th>
                   </tr>
                 </thead>
                 <tbody>
+                  {visibleOrders.map((ord) => {
+                    const isSample = ord.folder === 'AMOSTRAS';
+                    const valorTexto = isSample
+                      ? `P&D: R$ ${ord.productionCost.toFixed(2).replace('.', ',')}`
+                      : `Venda: R$ ${ord.grossRevenue.toFixed(2).replace('.', ',')}`;
+                    return (
+                      <tr key={`ord-${ord.id}`}>
+                        <td style={{ whiteSpace: 'nowrap', fontSize: '11px' }}>
+                          {ord.deliveredAt || ord.archivedAt || 'Arquivado'}
+                        </td>
+                        <td style={{ whiteSpace: 'nowrap', fontSize: '11px' }}>
+                          <span className={styles.statusPill}>
+                            {isSample ? '🧪 Amostras' : '📦 Pedidos'}
+                          </span>
+                        </td>
+                        <td style={{ fontWeight: 700, fontSize: '11.5px' }}>
+                          {ord.supplier || 'AVA Sem Limites'}
+                        </td>
+                        <td style={{ fontSize: '11px' }}>
+                          {ord.customerOrTarget}
+                        </td>
+                        <td style={{ fontSize: '11.5px' }}>
+                          <strong>
+                            {ord.orderCode} — {ord.title}
+                          </strong>
+                          <div style={{ color: '#424245', fontSize: '11px', marginTop: '2px' }}>
+                            {ord.qtyTotal} un. · {ord.garmentModel} · {valorTexto}
+                            {ord.nfeNumber ? ` · NF-e ${ord.nfeNumber}` : ''}
+                          </div>
+                        </td>
+                        <td style={{ fontWeight: 700, fontSize: '11.5px' }}>
+                          {ord.nfeDocumentName ? `📎 ${ord.nfeDocumentName}` : 'Registro no Sistema'}
+                        </td>
+                        <td style={{ whiteSpace: 'nowrap' }}>
+                          <div style={{ display: 'flex', gap: '6px' }}>
+                            {ord.nfeDocumentUrl ? (
+                              <a
+                                href={ord.nfeDocumentUrl}
+                                target="_blank"
+                                rel="noreferrer"
+                                className={styles.executiveHeaderBtn}
+                                style={{ textDecoration: 'none' }}
+                              >
+                                ⬇ Abrir PDF
+                              </a>
+                            ) : null}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
                   {filteredDocs.map(({ doc, folder }) => {
                     const folderMeta = ARCHIVE_FOLDERS.find((f) => f.id === folder);
                     const recs = Array.isArray(doc.recipients) ? doc.recipients : ['TODOS'];

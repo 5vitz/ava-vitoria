@@ -29,7 +29,6 @@ export default function AdminCockpitClient() {
   const pilot = wfState?.pilotPiece;
   const liveOrders = wfState?.liveOrders || [];
   const archivedClients = wfState?.archivedClientOrders || [];
-  const archivedSamples = wfState?.archivedSampleOrders || [];
 
   const DEPARTMENTS_DATA = [
     {
@@ -155,14 +154,6 @@ export default function AdminCockpitClient() {
             <h2 className={styles.sectionHeading}>
               Departamentos Operacionais
             </h2>
-            <div className={styles.flexRowStart}>
-              <span className={styles.statusPill}>
-                🧪 Amostras Arquivadas: {archivedSamples.length} (#755-460-927)
-              </span>
-              <span className={`${styles.statusPill} ${styles.statusPillSuccess}`}>
-                👤 Pedidos de Clientes Arquivados: {archivedClients.length}
-              </span>
-            </div>
           </div>
 
           <div className={styles.deptGrid}>
