@@ -1,40 +1,100 @@
 'use client';
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import Link from 'next/link';
 import AdminHeader from '../AdminHeader';
 import styles from '../admin-cockpit.module.css';
 import { WorkflowPersistentState } from '@/lib/workflowState';
 
+interface BlockchainArchiveEntry {
+  id: string;
+  label: string;
+  fileName: string;
+  sourceType: 'ATELIER_PILOT' | 'UPLOAD_ARQUIVO' | 'TEXTO_JSON';
+  sha256: string;
+  blockchainTxId: string;
+  calendarUrl: string;
+  otsFileName: string;
+  otsBase64: string;
+  otsSizeBytes: number;
+  stampedAt: string;
+  verifyUrl: string;
+}
+
+interface LexMessage {
+  role: 'user' | 'model';
+  text: string;
+  timestamp: string;
+  model?: string;
+}
+
 export default function JuridicoPage() {
   const [openBlockchain, setOpenBlockchain] = useState(false);
   const [openDrLex, setOpenDrLex] = useState(false);
 
-  const [lexQuestion, setLexQuestion] = useState('');
-  const [lexAnswer, setLexAnswer] = useState<string | null>(null);
-
+  // Estado Blockchain (Peça Piloto + Registrador Avulso + Histórico Real .ots)
   const [wfState, setWfState] = useState<WorkflowPersistentState | null>(null);
+  const [blockchainRecords, setBlockchainRecords] = useState<BlockchainArchiveEntry[]>([]);
   const [feedback, setFeedback] = useState<string | null>(null);
-  const [registering, setRegistering] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [registeringPilot, setRegisteringPilot] = useState(false);
 
-  const fetchWorkflow = useCallback(async () => {
+  const [docLabel, setDocLabel] = useState('');
+  const [docText, setDocText] = useState('');
+  const [docFile, setDocFile] = useState<File | null>(null);
+  const [stampingManual, setStampingManual] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  // Estado Dr. Lex (Desconectado por padrão para zero consumo ocioso de API)
+  const [lexConnected, setLexConnected] = useState(false);
+  const [lexConnecting, setLexConnecting] = useState(false);
+  const [lexStatusNote, setLexStatusNote] = useState<string | null>(null);
+  const [lexModelName, setLexModelName] = useState<string>('gemini-2.5-flash');
+  const [lexQuestion, setLexQuestion] = useState('');
+  const [lexAttachmentName, setLexAttachmentName] = useState('');
+  const [lexAttachmentText, setLexAttachmentText] = useState('');
+  const [lexMessages, setLexMessages] = useState<LexMessage[]>([]);
+  const [lexSending, setLexSending] = useState(false);
+  const lexFileRef = useRef<HTMLInputElement | null>(null);
+
+  const showToast = (msg: string, isErr = false) => {
+    if (isErr) {
+      setErrorMsg(msg);
+      setTimeout(() => setErrorMsg(null), 7000);
+    } else {
+      setFeedback(msg);
+      setTimeout(() => setFeedback(null), 7000);
+    }
+  };
+
+  const fetchAllData = useCallback(async () => {
     try {
-      const res = await fetch('/api/admin/workflow', { cache: 'no-store' });
-      const data = await res.json();
-      if (data.success && data.state) {
-        setWfState(data.state);
+      const [wfRes, bcRes] = await Promise.all([
+        fetch('/api/admin/workflow', { cache: 'no-store' }),
+        fetch('/api/juridico/blockchain', { cache: 'no-store' }),
+      ]);
+      if (wfRes.ok) {
+        const data = await wfRes.json();
+        if (data.success && data.state) setWfState(data.state);
+      }
+      if (bcRes.ok) {
+        const bcData = await bcRes.json();
+        if (bcData.success && Array.isArray(bcData.records)) {
+          setBlockchainRecords(bcData.records);
+        }
       }
     } catch (err) {
-      console.error('Erro ao carregar fila Blockchain:', err);
+      console.error('Erro ao carregar dados do Jurídico:', err);
     }
   }, []);
 
   useEffect(() => {
-    fetchWorkflow();
-  }, [fetchWorkflow]);
+    fetchAllData();
+  }, [fetchAllData]);
 
-  const handleRegisterOnBlockchain = async () => {
-    setRegistering(true);
+  // 1. Registrar Peça Piloto vinda do Atelier na Blockchain Real (OpenTimestamps Bitcoin)
+  const handleRegisterPilotOnBlockchain = async () => {
+    setRegisteringPilot(true);
     try {
       const res = await fetch('/api/admin/workflow', {
         method: 'POST',
@@ -44,68 +104,183 @@ export default function JuridicoPage() {
       const data = await res.json();
       if (data.success) {
         setWfState(data.state);
-        setFeedback(data.message);
-        setTimeout(() => setFeedback(null), 6500);
+        showToast(data.message || 'Arte ancorada na Blockchain Bitcoin (OpenTimestamps)!');
+        fetchAllData();
+      } else {
+        showToast(data.error || 'Erro ao registrar arte na Blockchain.', true);
       }
+    } catch {
+      showToast('Erro de conexão ao registrar arte na Blockchain.', true);
     } finally {
-      setRegistering(false);
+      setRegisteringPilot(false);
     }
   };
 
-  const askLexTopic = (questionText: string) => {
-    setLexQuestion(questionText);
-    const q = questionText.toLowerCase();
-    let ans =
-      'Dr. Lex orienta: A conformidade jurídica e tributária da AVA Sem Limites deve resguardar os 4 sócios mediante Contrato Social registrado na JUCEES e emissão regular de NF-e (Modelo 55) via Bling ERP.';
-
-    if (
-      q.includes('rtc') ||
-      q.includes('cbs') ||
-      q.includes('ibs') ||
-      q.includes('reforma') ||
-      q.includes('214') ||
-      q.includes('cclasstrib') ||
-      q.includes('ncm') ||
-      q.includes('b2b')
-    ) {
-      ans =
-        'Dr. Lex (Reforma Tributária — LC 214/2025 · Motor RFB RTC): 1) Na emissão de NF-e (Modelo 55) via Bling ERP, o NCM padrão de vestuário (6109.10.00) deve estar vinculado ao código cClassTrib e CST de IBS/CBS. 2) No Varejo B2C (Site e Marketplaces), recolhemos CBS e IBS por dentro do DAS (Simples Nacional). Em contratos B2B Corporativos, a LC 214/2025 permite avaliar o destaque regular caso o comprador exija crédito integral.';
-    } else if (
-      q.includes('mei') ||
-      q.includes('ltda') ||
-      q.includes('simples') ||
-      q.includes('tribut') ||
-      q.includes('imposto')
-    ) {
-      ans =
-        'Dr. Lex: O desenquadramento de MEI para LTDA no Simples Nacional comporta os 4 sócios no Contrato Social, eleva o teto de faturamento anual e libera canais como Dafiti e Reserva mantendo o mesmo CNPJ.';
-    } else if (
-      q.includes('inpi') ||
-      q.includes('marca') ||
-      q.includes('patente') ||
-      q.includes('registro') ||
-      q.includes('blockchain')
-    ) {
-      ans =
-        'Dr. Lex: A blindagem autoral das artes da AVA opera em fluxo bipartite: o Atelier (Tripoint) aprova o JSON de 26 Chaves gerando o Hash SHA-256, e o Jurídico (Flávio) ancora esse Hash no protocolo OpenTimestamps (Blockchain Bitcoin — custo R$ 0,00), emitindo o comprovante imutável (.ots / Certificado COA).';
-    } else if (
-      q.includes('troca') ||
-      q.includes('devolu') ||
-      q.includes('cdc') ||
-      q.includes('direito') ||
-      q.includes('arrependimento')
-    ) {
-      ans =
-        'Dr. Lex: O Artigo 49 do Código de Defesa do Consumidor garante 7 dias corridos para devolução sem ônus em compras online.';
-    }
-
-    setLexAnswer(ans);
-  };
-
-  const handleAskLex = (e: React.FormEvent) => {
+  // 2. Registrar Arquivo ou Texto/JSON Avulso na Blockchain Real (OpenTimestamps Bitcoin — R$ 0,00)
+  const handleStampManualDocument = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!lexQuestion.trim()) return;
-    askLexTopic(lexQuestion);
+    if (!docFile && !docText.trim()) {
+      showToast('Selecione um arquivo ou cole um texto/JSON para registrar na Blockchain.', true);
+      return;
+    }
+
+    setStampingManual(true);
+    try {
+      let res: Response;
+      if (docFile) {
+        const fd = new FormData();
+        fd.append('file', docFile);
+        if (docLabel.trim()) fd.append('label', docLabel.trim());
+        res = await fetch('/api/juridico/blockchain', { method: 'POST', body: fd });
+      } else {
+        res = await fetch('/api/juridico/blockchain', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            label: docLabel.trim() || 'Registro Autoral AVA',
+            textContent: docText.trim(),
+            sourceType: 'TEXTO_JSON',
+          }),
+        });
+      }
+
+      const data = await res.json();
+      if (data.success) {
+        if (Array.isArray(data.records)) setBlockchainRecords(data.records);
+        setDocLabel('');
+        setDocText('');
+        setDocFile(null);
+        if (fileInputRef.current) fileInputRef.current.value = '';
+        showToast(data.message || 'Registro ancorado na Blockchain Bitcoin!');
+      } else {
+        showToast(data.error || 'Falha ao ancorar na Blockchain.', true);
+      }
+    } catch {
+      showToast('Erro de rede ao conectar ao OpenTimestamps Bitcoin.', true);
+    } finally {
+      setStampingManual(false);
+    }
+  };
+
+  const handleDownloadOts = (record: BlockchainArchiveEntry) => {
+    try {
+      const binaryStr = atob(record.otsBase64);
+      const bytes = new Uint8Array(binaryStr.length);
+      for (let i = 0; i < binaryStr.length; i++) {
+        bytes[i] = binaryStr.charCodeAt(i);
+      }
+      const blob = new Blob([bytes], { type: 'application/octet-stream' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = record.otsFileName || `${record.fileName}.ots`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    } catch {
+      showToast('Erro ao gerar download do arquivo .ots.', true);
+    }
+  };
+
+  // 3. Conectar / Desconectar Dr. Lex (Gemini API — sob demanda para zero gasto ocioso)
+  const handleToggleConnectLex = async () => {
+    if (lexConnected) {
+      setLexConnected(false);
+      setLexStatusNote('Dr. Lex desconectado — zero consumo de API.');
+      return;
+    }
+
+    setLexConnecting(true);
+    setLexStatusNote(null);
+    try {
+      const res = await fetch('/api/dr-lex/chat', { cache: 'no-store' });
+      const data = await res.json();
+      if (data.success && data.configured) {
+        setLexConnected(true);
+        setLexModelName(data.model || 'gemini-2.5-flash');
+        setLexStatusNote(`Conectado via ${data.provider} (${data.model}).`);
+      } else {
+        setLexConnected(false);
+        setLexStatusNote(
+          'Chave GEMINI_API_KEY não configurada no .env do servidor. Adicione GEMINI_API_KEY=... no .env e reinicie.'
+        );
+      }
+    } catch {
+      setLexStatusNote('Erro ao verificar status da API do Dr. Lex.');
+    } finally {
+      setLexConnecting(false);
+    }
+  };
+
+  const handleLexAttachmentPick = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const text = await file.text();
+      setLexAttachmentName(file.name);
+      setLexAttachmentText(text.slice(0, 12000));
+    } catch {
+      showToast('Não foi possível ler o texto do arquivo selecionado.', true);
+    }
+  };
+
+  const sendToDrLex = async (customText?: string) => {
+    if (!lexConnected) {
+      showToast('Clique em "Conectar" antes de enviar consultas ao Dr. Lex.', true);
+      return;
+    }
+    const prompt = (customText ?? lexQuestion).trim();
+    if (!prompt && !lexAttachmentText.trim()) return;
+
+    const nowLabel = new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+    const userDisplay = lexAttachmentName
+      ? `[📎 ${lexAttachmentName}] ${prompt || 'Auditar documento anexado'}`
+      : prompt;
+
+    const historyForApi = lexMessages.map((m) => ({ role: m.role, text: m.text }));
+    setLexMessages((prev) => [...prev, { role: 'user', text: userDisplay, timestamp: nowLabel }]);
+    setLexQuestion('');
+    setLexSending(true);
+
+    try {
+      const res = await fetch('/api/dr-lex/chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          message: prompt,
+          attachmentName: lexAttachmentName,
+          attachmentText: lexAttachmentText,
+          history: historyForApi,
+        }),
+      });
+      const data = await res.json();
+      const replyTime = new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+
+      if (data.success && data.reply) {
+        setLexMessages((prev) => [
+          ...prev,
+          { role: 'model', text: data.reply, timestamp: replyTime, model: data.model },
+        ]);
+        setLexAttachmentName('');
+        setLexAttachmentText('');
+        if (lexFileRef.current) lexFileRef.current.value = '';
+      } else {
+        setLexMessages((prev) => [
+          ...prev,
+          { role: 'model', text: `⚠️ ${data.error || 'Erro ao consultar Dr. Lex.'}`, timestamp: replyTime },
+        ]);
+      }
+    } catch {
+      showToast('Erro de rede ao consultar Dr. Lex.', true);
+    } finally {
+      setLexSending(false);
+    }
+  };
+
+  const handleAskLexSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    sendToDrLex();
   };
 
   const pilot = wfState?.pilotPiece;
@@ -125,9 +300,14 @@ export default function JuridicoPage() {
             {feedback}
           </div>
         )}
+        {errorMsg && (
+          <div className={`${styles.alertBanner} ${styles.alertBannerWarning}`}>
+            {errorMsg}
+          </div>
+        )}
 
         {/* =================================================================== */}
-        {/* CARD 1: REGISTRO BLOCKCHAIN                                         */}
+        {/* CARD 1: REGISTRO BLOCKCHAIN (OPENTIMESTAMPS BITCOIN REAL — R$ 0,00) */}
         {/* =================================================================== */}
         <section className={styles.moduleCard}>
           <div
@@ -153,22 +333,9 @@ export default function JuridicoPage() {
           </div>
 
           {openBlockchain && (
-            <div className={styles.accordionBody}>
-              {!pilot ? (
-                <div className={`${styles.innerCard} ${styles.flexRowBetween}`}>
-                  <div>
-                    <div className={styles.decisionTitle}>
-                      Nenhuma arte aguardando registro na fila
-                    </div>
-                    <p className={styles.textBodySmall}>
-                      Quando o <strong>Depto 08 · Atelier</strong> aprovar uma obra para a coleção, o Hash SHA-256 do JSON de 26 Chaves aparecerá aqui para registro via OpenTimestamps (Bitcoin).
-                    </p>
-                  </div>
-                  <Link href="/admin/atelier" className={styles.btnPrimary}>
-                    Ir ao Atelier (Depto 08) ➔
-                  </Link>
-                </div>
-              ) : (
+            <div className={styles.accordionBody} style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+              {/* BLOCO A: PEÇA PILOTO VINDA DO ATELIER */}
+              {pilot && (
                 <div
                   className={`${styles.innerCard} ${styles.flexColStack} ${
                     pilot.blockchainTxId ? styles.innerCardSuccess : styles.innerCardSelected
@@ -177,32 +344,24 @@ export default function JuridicoPage() {
                   <div className={styles.flexRowBetween}>
                     <div>
                       <div className={styles.decisionTitle}>
-                        {pilot.code} — {pilot.title}
+                        Fila do Atelier: {pilot.code} — {pilot.title}
                       </div>
                       <div className={styles.textBodySmall}>
-                        Coleção: <strong>{pilot.collectionName}</strong> · Modelagem:{' '}
-                        <strong>
-                          {pilot.garmentModel} ({pilot.garmentColor} · Tam {pilot.garmentSize})
-                        </strong>{' '}
-                        · MDV: <strong>{pilot.mutatedKeysCount}/26 Chaves</strong>
+                        Coleção: <strong>{pilot.collectionName}</strong> · MDV:{' '}
+                        <strong>{pilot.mutatedKeysCount}/26 Chaves</strong>
                       </div>
                     </div>
                     <span className={styles.statusPill}>
-                      {pilot.blockchainTxId
-                        ? `🔒 ${pilot.blockchainTxId}`
-                        : 'Aguardando Registro'}
+                      {pilot.blockchainTxId ? `🔒 ${pilot.blockchainTxId}` : 'Aguardando Registro'}
                     </span>
                   </div>
 
                   <div className={styles.innerCardCompact}>
-                    <div className={styles.kpiLabel}>
-                      Hash Criptográfico SHA-256 do JSON de 26 Chaves:
-                    </div>
-                    <code>{pilot.sha256}</code>
+                    <div className={styles.kpiLabel}>Hash SHA-256 do JSON de 26 Chaves:</div>
+                    <code style={{ wordBreak: 'break-all', fontSize: '11px' }}>{pilot.sha256}</code>
                     {pilot.otsReceipt && (
-                      <div className={`${styles.textPrimaryBold} ${styles.textSuccess}`}>
-                        ✓ Certificado OpenTimestamps emitido: {pilot.otsReceipt} em{' '}
-                        {pilot.blockchainRegisteredAt}
+                      <div className={`${styles.textPrimaryBold} ${styles.textSuccess}`} style={{ marginTop: '4px' }}>
+                        ✓ Certificado OpenTimestamps emitido: {pilot.otsReceipt} ({pilot.blockchainRegisteredAt})
                       </div>
                     )}
                   </div>
@@ -211,13 +370,13 @@ export default function JuridicoPage() {
                     {pilot.status === 'APPROVED_PENDING_BLOCKCHAIN' ? (
                       <button
                         type="button"
-                        onClick={handleRegisterOnBlockchain}
-                        disabled={registering}
+                        onClick={handleRegisterPilotOnBlockchain}
+                        disabled={registeringPilot}
                         className={styles.btnPrimary}
                       >
-                        {registering
-                          ? 'Registrando Hash SHA-256 na Blockchain...'
-                          : 'Registrar JSON na Blockchain (OpenTimestamps)'}
+                        {registeringPilot
+                          ? 'Ancorando na Blockchain Bitcoin...'
+                          : 'Registrar Arte na Blockchain (OpenTimestamps · R$ 0,00)'}
                       </button>
                     ) : (
                       <Link href="/admin/financeiro" className={styles.btnSuccess}>
@@ -227,12 +386,145 @@ export default function JuridicoPage() {
                   </div>
                 </div>
               )}
+
+              {/* BLOCO B: REGISTRADOR AVULSO REAL (ARQUIVO OU TEXTO/JSON -> BITCOIN .OTS) */}
+              <form
+                onSubmit={handleStampManualDocument}
+                className={styles.innerCard}
+                style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}
+              >
+                <div className={styles.flexRowBetween}>
+                  <div className={styles.decisionTitle}>
+                    Ancorar Documento / Arte / JSON na Blockchain Bitcoin (OpenTimestamps · Gratuito)
+                  </div>
+                  <a
+                    href="https://opentimestamps.org"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className={styles.btnSecondary}
+                    style={{ textDecoration: 'none', fontSize: '11px' }}
+                  >
+                    Verificar em opentimestamps.org ↗
+                  </a>
+                </div>
+
+                <input
+                  type="text"
+                  value={docLabel}
+                  onChange={(e) => setDocLabel(e.target.value)}
+                  placeholder="Título do registro (ex.: Contrato Social AVA, Estampa Op-Art 01, Ata de Reunião)..."
+                  className={styles.inputField}
+                />
+
+                <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', alignItems: 'center' }}>
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    onChange={(e) => setDocFile(e.target.files?.[0] || null)}
+                    style={{ fontSize: '12px' }}
+                  />
+                  {docFile && (
+                    <span className={styles.statusPill}>
+                      📎 {docFile.name} ({Math.max(1, Math.round(docFile.size / 1024))} KB)
+                    </span>
+                  )}
+                </div>
+
+                {!docFile && (
+                  <textarea
+                    rows={3}
+                    value={docText}
+                    onChange={(e) => setDocText(e.target.value)}
+                    placeholder="Ou cole aqui o JSON / texto que deseja carimbar com prova criptográfica na rede Bitcoin..."
+                    className={styles.formTextarea}
+                  />
+                )}
+
+                <div className={styles.flexRowStart}>
+                  <button
+                    type="submit"
+                    disabled={stampingManual || (!docFile && !docText.trim())}
+                    className={styles.btnPrimary}
+                  >
+                    {stampingManual
+                      ? 'Conectando aos calendários Bitcoin...'
+                      : 'Gerar SHA-256 & Registrar na Blockchain'}
+                  </button>
+                </div>
+              </form>
+
+              {/* BLOCO C: HISTÓRICO DE CERTIFICADOS .OTS ANCORADOS */}
+              <div className={styles.innerCard}>
+                <div className={styles.flexRowBetween} style={{ marginBottom: '10px' }}>
+                  <div className={styles.decisionTitle}>
+                    Certificados Ancorados ({blockchainRecords.length})
+                  </div>
+                </div>
+
+                {blockchainRecords.length === 0 ? (
+                  <p className={styles.textBodySmall}>
+                    Nenhum documento registrado ainda. Envie qualquer arquivo ou texto acima para gerar um recibo <code>.ots</code> real na Blockchain Bitcoin.
+                  </p>
+                ) : (
+                  <div className={styles.tableWrapper}>
+                    <table className={styles.table}>
+                      <thead>
+                        <tr>
+                          <th>Data</th>
+                          <th>Documento</th>
+                          <th>SHA-256 / Protocolo</th>
+                          <th>Calendário Bitcoin</th>
+                          <th>Certificado</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {blockchainRecords.map((rec) => (
+                          <tr key={rec.id}>
+                            <td style={{ whiteSpace: 'nowrap', fontSize: '11px' }}>
+                              {new Date(rec.stampedAt).toLocaleString('pt-BR', {
+                                day: '2-digit',
+                                month: '2-digit',
+                                hour: '2-digit',
+                                minute: '2-digit',
+                              })}
+                            </td>
+                            <td style={{ fontSize: '11.5px' }}>
+                              <strong>{rec.label}</strong>
+                              <div style={{ fontSize: '10.5px', color: '#6E6E73' }}>{rec.fileName}</div>
+                            </td>
+                            <td style={{ fontSize: '10.5px' }}>
+                              <div>
+                                <strong>{rec.blockchainTxId}</strong>
+                              </div>
+                              <code style={{ fontSize: '10px', color: '#424245' }}>
+                                {rec.sha256.slice(0, 24)}...
+                              </code>
+                            </td>
+                            <td style={{ fontSize: '11px' }}>
+                              {rec.calendarUrl.replace(/^https?:\/\//, '').split('/')[0]}
+                            </td>
+                            <td style={{ whiteSpace: 'nowrap' }}>
+                              <button
+                                type="button"
+                                onClick={() => handleDownloadOts(rec)}
+                                className={styles.executiveHeaderBtn}
+                              >
+                                ⬇ Baixar .ots
+                              </button>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
             </div>
           )}
         </section>
 
         {/* =================================================================== */}
-        {/* CARD 2: DR. LEX (HORIZONTAL EXPANSÍVEL EM 1 LINHA)                  */}
+        {/* CARD 2: DR. LEX (GEMINI API REAL COM BOTÃO CONECTAR SOB DEMANDA)    */}
         {/* =================================================================== */}
         <section className={styles.moduleCard}>
           <div
@@ -258,50 +550,154 @@ export default function JuridicoPage() {
           </div>
 
           {openDrLex && (
-            <div className={styles.accordionBody}>
-              <div className={styles.flexRowStart} style={{ marginBottom: '10px' }}>
-                <button
-                  type="button"
-                  onClick={() => askLexTopic('Como funciona o registro Blockchain do JSON 26 chaves?')}
-                  className={styles.btnSecondary}
-                >
-                  Registro Blockchain (.ots)
-                </button>
-                <button
-                  type="button"
-                  onClick={() => askLexTopic('Como funciona a Reforma Tributária (RTC — CBS, IBS e cClassTrib) na AVA?')}
-                  className={styles.btnSecondary}
-                >
-                  Reforma Tributária (LC 214/2025)
-                </button>
-                <button
-                  type="button"
-                  onClick={() => askLexTopic('Qual a estratégia de transição MEI para LTDA no Simples Nacional?')}
-                  className={styles.btnSecondary}
-                >
-                  Transição MEI ➔ LTDA
-                </button>
-              </div>
+            <div className={styles.accordionBody} style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+              {/* BARRA DE CONEXÃO SOB DEMANDA (ZERO GASTO OCIOSO DE API) */}
+              <div className={`${styles.innerCardCompact} ${styles.flexRowBetween}`}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+                  <span
+                    className={`${styles.statusPill} ${
+                      lexConnected ? styles.statusPillSuccess : ''
+                    }`}
+                  >
+                    {lexConnected ? `🟢 Conectado · ${lexModelName}` : '⚪ Desconectado (0 consumo de API)'}
+                  </span>
+                  {lexStatusNote && (
+                    <span style={{ fontSize: '11.5px', color: '#424245' }}>{lexStatusNote}</span>
+                  )}
+                </div>
 
-              <form onSubmit={handleAskLex} className={styles.flexColStack}>
-                <textarea
-                  rows={3}
-                  placeholder="Digite sua dúvida jurídica ou tributária para o Dr. Lex..."
-                  value={lexQuestion}
-                  onChange={(e) => setLexQuestion(e.target.value)}
-                  className={styles.formTextarea}
-                />
-                <div>
-                  <button type="submit" className={styles.btnPrimary}>
-                    Consultar Dr. Lex
+                <div style={{ display: 'flex', gap: '8px' }}>
+                  {lexMessages.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setLexMessages([])}
+                      className={styles.btnSecondary}
+                    >
+                      Limpar Conversa
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={handleToggleConnectLex}
+                    disabled={lexConnecting}
+                    className={lexConnected ? styles.btnSecondary : styles.btnPrimary}
+                  >
+                    {lexConnecting ? 'Verificando...' : lexConnected ? 'Desconectar' : 'Conectar'}
                   </button>
                 </div>
-              </form>
+              </div>
 
-              {lexAnswer && (
-                <div className={styles.innerCard} style={{ marginTop: '12px' }}>
-                  <p className={styles.textBodySmall}>{lexAnswer}</p>
-                </div>
+              {lexConnected && (
+                <>
+                  {/* ATALHOS DE CONSULTA RÁPIDA */}
+                  <div className={styles.flexRowStart} style={{ flexWrap: 'wrap' }}>
+                    <button
+                      type="button"
+                      disabled={lexSending}
+                      onClick={() =>
+                        sendToDrLex(
+                          'Quais cláusulas essenciais devem constar no Contrato Social LTDA dos 4 sócios (Flávio, Armando, Gustavo e Tripoint) na JUCEES?'
+                        )
+                      }
+                      className={styles.btnSecondary}
+                    >
+                      Contrato Social (4 Sócios)
+                    </button>
+                    <button
+                      type="button"
+                      disabled={lexSending}
+                      onClick={() =>
+                        sendToDrLex(
+                          'Como configurar NCM 6109.10.00 e cClassTrib de IBS/CBS (LC 214/2025) no Bling ERP para a AVA no Simples Nacional?'
+                        )
+                      }
+                      className={styles.btnSecondary}
+                    >
+                      Reforma Tributária (LC 214/2025)
+                    </button>
+                    <button
+                      type="button"
+                      disabled={lexSending}
+                      onClick={() =>
+                        sendToDrLex(
+                          'Qual a validade jurídica do comprovante .ots do OpenTimestamps (Bitcoin) combinado com o registro no INPI para nossas estampas?'
+                        )
+                      }
+                      className={styles.btnSecondary}
+                    >
+                      Validade Jurídica Blockchain + INPI
+                    </button>
+                  </div>
+
+                  {/* HISTÓRICO DA CONVERSA MULTI-TURNOS */}
+                  {lexMessages.length > 0 && (
+                    <div
+                      style={{
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: '10px',
+                        maxHeight: '420px',
+                        overflowY: 'auto',
+                        padding: '4px 0',
+                      }}
+                    >
+                      {lexMessages.map((msg, i) => (
+                        <div
+                          key={i}
+                          className={styles.innerCardCompact}
+                          style={{
+                            background: msg.role === 'user' ? '#FFFFFF' : '#F5F5F8',
+                            borderLeft:
+                              msg.role === 'model' ? '3px solid #1D1D1F' : '3px solid rgba(220, 38, 38, 0.55)',
+                          }}
+                        >
+                          <div className={styles.flexRowBetween} style={{ marginBottom: '4px' }}>
+                            <strong style={{ fontSize: '11.5px' }}>
+                              {msg.role === 'user' ? 'Consulta' : `Dr. Lex${msg.model ? ` (${msg.model})` : ''}`}
+                            </strong>
+                            <span style={{ fontSize: '10.5px', color: '#6E6E73' }}>{msg.timestamp}</span>
+                          </div>
+                          <div style={{ fontSize: '12.5px', whiteSpace: 'pre-wrap', lineHeight: 1.55 }}>
+                            {msg.text}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {/* COMPOSER COM ANEXO DE TEXTO/CONTRATO */}
+                  <form onSubmit={handleAskLexSubmit} className={styles.flexColStack}>
+                    <textarea
+                      rows={3}
+                      placeholder="Pergunte ao Dr. Lex sobre contratos, JUCEES, INPI, Reforma Tributária, CDC/LGPD ou cole uma cláusula para auditoria..."
+                      value={lexQuestion}
+                      onChange={(e) => setLexQuestion(e.target.value)}
+                      className={styles.formTextarea}
+                      disabled={lexSending}
+                    />
+                    <div className={styles.flexRowBetween} style={{ flexWrap: 'wrap', gap: '8px' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                        <input
+                          ref={lexFileRef}
+                          type="file"
+                          accept=".txt,.md,.json,.csv,.html"
+                          onChange={handleLexAttachmentPick}
+                          style={{ fontSize: '11.5px' }}
+                        />
+                        {lexAttachmentName && (
+                          <span className={styles.statusPill}>📎 {lexAttachmentName}</span>
+                        )}
+                      </div>
+                      <button
+                        type="submit"
+                        disabled={lexSending || (!lexQuestion.trim() && !lexAttachmentText.trim())}
+                        className={styles.btnPrimary}
+                      >
+                        {lexSending ? 'Dr. Lex analisando...' : 'Enviar Consulta'}
+                      </button>
+                    </div>
+                  </form>
+                </>
               )}
             </div>
           )}

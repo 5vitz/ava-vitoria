@@ -3,6 +3,7 @@ import crypto from "crypto";
 import { getServerSession } from "next-auth/next";
 import { authOptions } from "@/app/api/auth/[...nextauth]/route";
 import { prisma } from "@/lib/db";
+import { stampSha256OnBitcoin } from "@/lib/opentimestamps";
 import {
   WorkflowPersistentState,
   createCleanInitialWorkflowState,
@@ -739,15 +740,50 @@ export async function POST(req: Request) {
         );
       }
 
-      const txHash = crypto
-        .createHash("sha256")
-        .update(`OTS-BITCOIN-${state.pilotPiece.sha256}-${Date.now()}`)
-        .digest("hex");
+      const targetSha = /^[a-f0-9]{64}$/i.test(state.pilotPiece.sha256 || "")
+        ? state.pilotPiece.sha256.toLowerCase()
+        : crypto
+            .createHash("sha256")
+            .update(`${state.pilotPiece.code}|${state.pilotPiece.title}|${state.pilotPiece.collectionName}`)
+            .digest("hex");
 
+      const ots = await stampSha256OnBitcoin(targetSha);
+      const otsFileName = `${state.pilotPiece.code}_writing_matrix26.json.ots`;
+
+      state.pilotPiece.sha256 = ots.sha256;
       state.pilotPiece.status = "REGISTERED_ON_BLOCKCHAIN";
-      state.pilotPiece.blockchainTxId = `OTS-BTC-${txHash.slice(0, 16).toUpperCase()}`;
-      state.pilotPiece.otsReceipt = `${state.pilotPiece.code}_writing_matrix26.json.ots`;
+      state.pilotPiece.blockchainTxId = ots.blockchainTxId;
+      state.pilotPiece.otsReceipt = otsFileName;
       state.pilotPiece.blockchainRegisteredAt = new Date().toLocaleString("pt-BR");
+
+      // Salva também o recibo binário .ots real na tabela de Certificados Ancorados do Jurídico
+      try {
+        const bcRow = await prisma.siteSettings.findUnique({
+          where: { config_key: "ava_juridico_blockchain_records_v1" },
+        });
+        const existingRecords = Array.isArray(bcRow?.config_value) ? (bcRow.config_value as any[]) : [];
+        const newEntry = {
+          id: `ots-${Date.now()}`,
+          label: `${state.pilotPiece.code} — ${state.pilotPiece.title}`,
+          fileName: `${state.pilotPiece.code}_writing_matrix26.json`,
+          sourceType: "ATELIER_PILOT",
+          sha256: ots.sha256,
+          blockchainTxId: ots.blockchainTxId,
+          calendarUrl: ots.calendarUrl,
+          otsFileName,
+          otsBase64: ots.otsBase64,
+          otsSizeBytes: ots.otsSizeBytes,
+          stampedAt: ots.stampedAt,
+          verifyUrl: ots.verifyUrl,
+        };
+        await prisma.siteSettings.upsert({
+          where: { config_key: "ava_juridico_blockchain_records_v1" },
+          update: { config_value: [newEntry, ...existingRecords].slice(0, 100) as any },
+          create: { config_key: "ava_juridico_blockchain_records_v1", config_value: [newEntry] as any },
+        });
+      } catch {
+        // ignore if settings table fails
+      }
 
       // Atualiza também o registro no banco Artwork se existir
       try {
@@ -762,7 +798,7 @@ export async function POST(req: Request) {
       await saveWorkflowState(state);
       return NextResponse.json({
         success: true,
-        message: `⛓️ JSON 26 Chaves registrado na Blockchain (OpenTimestamps Bitcoin) por Flávio / Dr. Lex! Comprovante ${state.pilotPiece.otsReceipt} emitido. Peça liberada para Precificação no Depto 02 · Financeiro!`,
+        message: `⛓️ JSON 26 Chaves ancorado na Blockchain Bitcoin (OpenTimestamps) via ${new URL(ots.calendarUrl).hostname}! Certificado ${otsFileName} pronto para download.`,
         state,
         reports: computeReports(state),
       });
