@@ -152,80 +152,79 @@ export default function AdminHeader() {
               />
             </Link>
 
-            {isDiretoriaActive && (
-              <div className={styles.meetingActionCards}>
-                <Link
-                  href="/admin/agentes"
-                  className={`${styles.actionCardBtn} ${
-                    pathname === '/admin/agentes' ? styles.actionCardBtnActive : ''
-                  }`}
-                  title="Mesa Redonda · Telemetria dos Agentes de IA e Dossiês Operacionais"
-                >
-                  🤖 Agentes
-                </Link>
-                <button
-                  type="button"
-                  className={`${styles.actionCardBtn} ${
-                    isRoomOpen ? styles.actionCardBtnActive : ''
-                  }`}
-                  onClick={handleToggleRoom}
-                  title="Abrir Sala de Reuniões, Compartilhamento de Arquivos e Votação"
-                >
-                  💬 Sala de Reuniões
-                </button>
-              </div>
-            )}
-          </div>
+            <div className={styles.connectedPartnersCard}>
+              <span className={styles.connectedLabel}>Conectados:</span>
+              {PARTNERS_PRESENCE.map((p) => {
+                const isCurrent = p.username === normalizedUsername;
+                const isOnline =
+                  isCurrent ||
+                  onlineUsers.includes(p.username) ||
+                  (p.username === 'armando' && (onlineUsers.includes('admin') || onlineUsers.includes('armando sinkovitz (genera)')));
 
-          <div className={styles.connectedPartnersCard}>
-            <span className={styles.connectedLabel}>Conectados:</span>
-            {PARTNERS_PRESENCE.map((p) => {
-              const isCurrent = p.username === normalizedUsername;
-              const isOnline =
-                isCurrent ||
-                onlineUsers.includes(p.username) ||
-                (p.username === 'armando' && (onlineUsers.includes('admin') || onlineUsers.includes('armando sinkovitz (genera)')));
-
-              return (
-                <span
-                  key={p.username}
-                  className={`${styles.partnerPresencePill} ${
-                    isCurrent ? styles.partnerPresenceCurrentUser : ''
-                  }`}
-                  title={`${p.name} (${p.title}) · ${isOnline ? '🟢 Conectado' : '🟡 Desconectado'}`}
-                >
+                return (
                   <span
-                    className={`${styles.ledDot} ${
-                      isOnline ? styles.ledOnline : styles.ledOffline
+                    key={p.username}
+                    className={`${styles.partnerPresencePill} ${
+                      isCurrent ? styles.partnerPresenceCurrentUser : ''
                     }`}
-                  />
-                  {p.name}
-                </span>
-              );
-            })}
+                    title={`${p.name} (${p.title}) · ${isOnline ? '🟢 Conectado' : '🟡 Desconectado'}`}
+                  >
+                    <span
+                      className={`${styles.ledDot} ${
+                        isOnline ? styles.ledOnline : styles.ledOffline
+                      }`}
+                    />
+                    {p.name}
+                  </span>
+                );
+              })}
 
-            {level2Guests.map((guest) => (
-              <span
-                key={guest.id}
-                className={`${styles.partnerPresencePill} ${styles.partnerPresenceGuestLevel2}`}
-                title={`Convidado Nível 2 (Painel + Sala de Reuniões) · Código: ${guest.access_code}`}
-              >
-                <span className={`${styles.ledDot} ${styles.ledOnline}`} />🔑 {guest.guest_name}{' '}
-                (Nível 2)
-              </span>
-            ))}
+              {level2Guests.map((guest) => (
+                <span
+                  key={guest.id}
+                  className={`${styles.partnerPresencePill} ${styles.partnerPresenceGuestLevel2}`}
+                  title={`Convidado Nível 2 (Painel + Sala de Reuniões) · Código: ${guest.access_code}`}
+                >
+                  <span className={`${styles.ledDot} ${styles.ledOnline}`} />🔑 {guest.guest_name}{' '}
+                  (Nível 2)
+                </span>
+              ))}
+            </div>
           </div>
 
-          <button
-            type="button"
-            className={`${styles.actionCardBtn} ${
-              isArchiveMailboxOpen ? styles.actionCardBtnActive : ''
-            }`}
-            onClick={() => setIsArchiveMailboxOpen((prev) => !prev)}
-            title="Cofre central de arquivos organizados em pastas (Pedidos, Amostras, NF-e, Recibos, Artes, Jurídico e Geral)"
-          >
-            🗄️ Arquivados{archiveCount > 0 ? ` (${archiveCount})` : ''}
-          </button>
+          {isDiretoriaActive && (
+            <div className={styles.meetingActionCards}>
+              <Link
+                href="/admin/agentes"
+                className={`${styles.actionCardBtn} ${
+                  pathname === '/admin/agentes' ? styles.actionCardBtnActive : ''
+                }`}
+                title="Mesa Redonda · Telemetria dos Agentes de IA e Dossiês Operacionais"
+              >
+                🤖 Agentes
+              </Link>
+              <button
+                type="button"
+                className={`${styles.actionCardBtn} ${
+                  isRoomOpen ? styles.actionCardBtnActive : ''
+                }`}
+                onClick={handleToggleRoom}
+                title="Abrir Sala de Reuniões, Compartilhamento de Arquivos e Votação"
+              >
+                💬 Sala de Reuniões
+              </button>
+              <button
+                type="button"
+                className={`${styles.actionCardBtn} ${
+                  isArchiveMailboxOpen ? styles.actionCardBtnActive : ''
+                }`}
+                onClick={() => setIsArchiveMailboxOpen((prev) => !prev)}
+                title="Cofre central de arquivos organizados em pastas (Pedidos, Amostras, NF-e, Recibos, Artes, Jurídico e Geral)"
+              >
+                🗄️ Arquivados{archiveCount > 0 ? ` (${archiveCount})` : ''}
+              </button>
+            </div>
+          )}
 
           <div className={styles.row1RightAccount}>
             <Link href="/" target="_blank" className={styles.executiveHeaderBtn}>
