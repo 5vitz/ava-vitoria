@@ -36,10 +36,10 @@ interface ProductBuilderCardProps {
 }
 
 type MatrixCategoryTab =
-  | 'I_ONTOLOGICO'
-  | 'II_EPISTEMOLOGICO'
-  | 'III_METODOLOGICO'
-  | 'IV_EXTENSAO_MDV'
+  | 'CENA_SUJEITO'
+  | 'CAMERA_ENQUADRAMENTO'
+  | 'LUZ_COR_CONTRASTE'
+  | 'TRACO_TEXTURA_ESTAMPA'
   | 'CUSTOM';
 
 interface CustomPromptKey {
@@ -49,12 +49,54 @@ interface CustomPromptKey {
   enabled: boolean;
 }
 
+interface CinePhotoKeySpec {
+  key: keyof WritingMatrix26;
+  category: Exclude<MatrixCategoryTab, 'CUSTOM'>;
+  label: string;
+}
+
 const MATRIX_CATEGORY_TABS: Array<{ id: MatrixCategoryTab; label: string }> = [
-  { id: 'I_ONTOLOGICO', label: 'I. Ontológico (01–07)' },
-  { id: 'II_EPISTEMOLOGICO', label: 'II. Epistemológico (08–16)' },
-  { id: 'III_METODOLOGICO', label: 'III. Metodológico (17–24)' },
-  { id: 'IV_EXTENSAO_MDV', label: 'IV. DNA & Zonas (25–26)' },
+  { id: 'CENA_SUJEITO', label: '1. Cena & Sujeito' },
+  { id: 'CAMERA_ENQUADRAMENTO', label: '2. Câmera & Enquadramento' },
+  { id: 'LUZ_COR_CONTRASTE', label: '3. Luz, Cor & Contraste' },
+  { id: 'TRACO_TEXTURA_ESTAMPA', label: '4. Traço, Textura & Estampa' },
   { id: 'CUSTOM', label: '+ Extras' },
+];
+
+const CINE_PHOTO_KEYS: CinePhotoKeySpec[] = [
+  // 1. Cena & Sujeito
+  { key: '04_primary_subject', category: 'CENA_SUJEITO', label: 'Sujeito Principal' },
+  { key: '01_ontological_essence', category: 'CENA_SUJEITO', label: 'Conceito da Cena' },
+  { key: '03_emotional_gravity', category: 'CENA_SUJEITO', label: 'Clima / Atmosfera' },
+  { key: '02_archetypal_symbolism', category: 'CENA_SUJEITO', label: 'Simbolismo / Referência' },
+  { key: '05_satellite_elements', category: 'CENA_SUJEITO', label: 'Elementos Secundários' },
+  { key: '06_narrative_context', category: 'CENA_SUJEITO', label: 'Fundo / Isolamento' },
+  { key: '07_typography_and_epigraphy', category: 'CENA_SUJEITO', label: 'Tipografia (se houver)' },
+
+  // 2. Câmera & Enquadramento
+  { key: '09_compositional_geometry', category: 'CAMERA_ENQUADRAMENTO', label: 'Ângulo de Câmera & Perspectiva' },
+  { key: '23_framing_and_containment', category: 'CAMERA_ENQUADRAMENTO', label: 'Plano & Enquadramento (sem moldura)' },
+  { key: '10_focal_anchor_point', category: 'CAMERA_ENQUADRAMENTO', label: 'Ponto Focal' },
+  { key: '15_scale_and_proportions', category: 'CAMERA_ENQUADRAMENTO', label: 'Lente & Proporção' },
+  { key: '11_dynamic_force_vectors', category: 'CAMERA_ENQUADRAMENTO', label: 'Linhas de Força & Movimento' },
+  { key: '08_spatial_density_ratio', category: 'CAMERA_ENQUADRAMENTO', label: 'Espaço Negativo (Respiro na Malha)' },
+  { key: '16_visual_silence_level', category: 'CAMERA_ENQUADRAMENTO', label: 'Limpeza de Quadro' },
+
+  // 3. Luz, Cor & Contraste
+  { key: '12_lighting_source_and_angle', category: 'LUZ_COR_CONTRASTE', label: 'Direção e Tipo de Luz' },
+  { key: '13_chiaroscuro_depth', category: 'LUZ_COR_CONTRASTE', label: 'Contraste & Sombras' },
+  { key: '14_chromatic_hierarchy', category: 'LUZ_COR_CONTRASTE', label: 'Paleta de Cores' },
+  { key: '22_optical_effects', category: 'LUZ_COR_CONTRASTE', label: 'Efeitos Ópticos / Ilusão' },
+  { key: '19_mass_and_fill_treatment', category: 'LUZ_COR_CONTRASTE', label: 'Equilíbrio de Massa (Cheio × Vazio)' },
+
+  // 4. Traço, Textura & Estampa
+  { key: '17_linework_typology', category: 'TRACO_TEXTURA_ESTAMPA', label: 'Linguagem Visual / Traço' },
+  { key: '18_stroke_weight_and_pressure', category: 'TRACO_TEXTURA_ESTAMPA', label: 'Espessura de Linha' },
+  { key: '20_edge_definition', category: 'TRACO_TEXTURA_ESTAMPA', label: 'Recorte & Definição de Bordas' },
+  { key: '21_texture_and_surface_grain', category: 'TRACO_TEXTURA_ESTAMPA', label: 'Textura & Grão' },
+  { key: '24_medium_simulation', category: 'TRACO_TEXTURA_ESTAMPA', label: 'Acabamento & Gabarito 300 DPI' },
+  { key: '25_zonal_complexity_map', category: 'TRACO_TEXTURA_ESTAMPA', label: 'Mapa de Densidade na Peça' },
+  { key: '26_autonomous_signature_dna', category: 'TRACO_TEXTURA_ESTAMPA', label: 'Assinatura Visual AVA' },
 ];
 
 const HUMAN_ANATOMY_KEYS: Array<keyof WritingMatrix26> = [
@@ -76,7 +118,7 @@ export default function ProductBuilderCard({
 }: ProductBuilderCardProps) {
   const [openCard, setOpenCard] = useState(false);
 
-  // Passo 2 · Definição Primária (5 tipos)
+  // Passo 2 · Definição Primária (6 tipos)
   const [artType, setArtType] = useState<PrimaryArtType>('GEOMETRIC');
   const [artworkCode, setArtworkCode] = useState('OP01');
   const [artworkTitle, setArtworkTitle] = useState('Obra 01');
@@ -90,7 +132,7 @@ export default function ProductBuilderCard({
   const [showRefResults, setShowRefResults] = useState<boolean>(false);
   const [selectedRef, setSelectedRef] = useState<MagnificRefItem | null>(null);
 
-  // Passo 4 & 5 · Prompt de Leitura x Prompt de Escrita (Categorias + Tela Cheia + Novas Chaves)
+  // Passo 4 & 5 · Prompt de Leitura x Prompt de Escrita (Categorias Fotográficas/Cinematográficas + Tela Cheia + Novas Chaves)
   const [decomposing, setDecomposing] = useState(false);
   const [readingMatrix, setReadingMatrix] = useState<WritingMatrix26 | null>(null);
   const [writingMatrix, setWritingMatrix] = useState<WritingMatrix26>({
@@ -100,7 +142,7 @@ export default function ProductBuilderCard({
     () => new Set(HUMAN_ANATOMY_KEYS)
   );
   const [openMatrixEditor, setOpenMatrixEditor] = useState(false);
-  const [activeCategory, setActiveCategory] = useState<MatrixCategoryTab>('I_ONTOLOGICO');
+  const [activeCategory, setActiveCategory] = useState<MatrixCategoryTab>('CENA_SUJEITO');
   const [isMatrixFullscreen, setIsMatrixFullscreen] = useState(false);
   const [customKeys, setCustomKeys] = useState<CustomPromptKey[]>([]);
   const [newKeyLabel, setNewKeyLabel] = useState('');
@@ -279,7 +321,12 @@ export default function ProductBuilderCard({
     }
     setDecomposing(true);
     try {
-      const apiCategory = artType === 'ABSTRACT' ? 'GEOMETRIC' : artType;
+      const apiCategory =
+        artType === 'ABSTRACT'
+          ? 'GEOMETRIC'
+          : artType === 'NATURE'
+          ? 'ORGANIC'
+          : artType;
       const res = await fetch('/api/atelier/magnific', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -502,7 +549,7 @@ export default function ProductBuilderCard({
     const visibleCanonicalKeys =
       activeCategory === 'CUSTOM'
         ? []
-        : MATRIX_26_KEYS_METADATA.filter((m) => m.axis === activeCategory);
+        : CINE_PHOTO_KEYS.filter((m) => m.category === activeCategory);
 
     return (
       <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
@@ -528,7 +575,7 @@ export default function ProductBuilderCard({
           })}
         </div>
 
-        {/* Chaves Canônicas da Categoria Ativa */}
+        {/* Chaves Fotográficas / Cinematográficas da Categoria Ativa */}
         {activeCategory !== 'CUSTOM' && (
           <div className={studioStyles.matrixGrid}>
             {visibleCanonicalKeys.map((meta) => {
@@ -541,9 +588,7 @@ export default function ProductBuilderCard({
                   }`}
                 >
                   <div className={studioStyles.matrixKeyTop}>
-                    <span className={studioStyles.matrixKeyName}>
-                      #{meta.number} · {meta.label}
-                    </span>
+                    <span className={studioStyles.matrixKeyName}>{meta.label}</span>
                     <button
                       type="button"
                       onClick={() => toggleMatrixKey(meta.key)}

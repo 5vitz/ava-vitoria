@@ -333,7 +333,7 @@ export interface ArtworkRecord {
   updated_at?: string;
 }
 
-export type SubjectCategory = "HUMAN" | "ORGANIC" | "GEOMETRIC" | "ABSTRACT" | "TYPOGRAPHY";
+export type SubjectCategory = "HUMAN" | "ORGANIC" | "NATURE" | "GEOMETRIC" | "ABSTRACT" | "TYPOGRAPHY";
 
 export interface CompilePromptOptions {
   disabledKeys?: Set<keyof WritingMatrix26> | Array<keyof WritingMatrix26>;
@@ -343,11 +343,12 @@ export interface CompilePromptOptions {
 
 /**
  * Compila automaticamente o Prompt to Image estruturado a partir das 26 Chaves Canônicas,
- * omitindo chaves desabilitadas pelo Diretor Criativo e aplicando a Categoria Taxonômica do Sujeito:
- * - GEOMETRIC (Geométrica / Op-Art)
+ * omitindo chaves desabilitadas pelo Diretor Criativo e aplicando os 6 Tipos Primários de Arte:
+ * - GEOMETRIC (Geométrica / Arquitetura / Objetos / Op-Art)
  * - ABSTRACT (Abstrata / Expressiva / Não-Figurativa)
  * - HUMAN (Figura Humana)
- * - ORGANIC (Ser Vivo / Animal / Fauna / Flora)
+ * - ORGANIC (Ser Vivo / Animal / Fauna)
+ * - NATURE (Orgânica / Paisagem / Flora / Elementos Naturais)
  * - TYPOGRAPHY (Tipográfica / Lettering)
  */
 export function compilePromptFromMatrix26(
@@ -370,10 +371,11 @@ export function compilePromptFromMatrix26(
       : "GEOMETRIC");
 
   const categoryHeaderMap: Record<SubjectCategory, string> = {
-    GEOMETRIC: "GEOMÉTRICA / OP-ART",
+    GEOMETRIC: "GEOMÉTRICA / ARQUITETURA / OBJETO",
     ABSTRACT: "ABSTRATA / NÃO-FIGURATIVA",
     HUMAN: "FIGURA HUMANA",
-    ORGANIC: "SER VIVO (ANIMAL / FAUNA / FLORA)",
+    ORGANIC: "SER VIVO (ANIMAL / FAUNA)",
+    NATURE: "ORGÂNICA (PAISAGEM / NATUREZA / FLORA)",
     TYPOGRAPHY: "TIPOGRÁFICA / LETTERING AUTORAL",
   };
 
@@ -457,7 +459,11 @@ export function compilePromptFromMatrix26(
     );
   } else if (category === "ORGANIC") {
     lines.push(
-      `• TRAVA ORGÂNICA / SER VIVO ATIVA: Living organic subject (animal, fauna, flora, natural anatomy and expressive texture). ZERO human people or human faces.`
+      `• TRAVA SER VIVO ATIVA: Living creature / animal subject with expressive natural anatomy and texture. ZERO human people or human faces.`
+    );
+  } else if (category === "NATURE") {
+    lines.push(
+      `• TRAVA ORGÂNICA / PAISAGEM ATIVA: Organic natural landscape, flora, water, earth or botanical forms with cinematic atmosphere. ZERO human figures, ZERO urban text.`
     );
   } else if (category === "TYPOGRAPHY") {
     lines.push(

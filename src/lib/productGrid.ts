@@ -8,6 +8,7 @@ export type PrimaryArtType =
   | 'ABSTRACT'
   | 'HUMAN'
   | 'ORGANIC'
+  | 'NATURE'
   | 'TYPOGRAPHY';
 
 export const PRIMARY_ART_TYPES: Array<{ id: PrimaryArtType; label: string }> = [
@@ -15,6 +16,7 @@ export const PRIMARY_ART_TYPES: Array<{ id: PrimaryArtType; label: string }> = [
   { id: 'ABSTRACT', label: 'Abstrata' },
   { id: 'HUMAN', label: 'Figura Humana' },
   { id: 'ORGANIC', label: 'Ser Vivo' },
+  { id: 'NATURE', label: 'Orgânica' },
   { id: 'TYPOGRAPHY', label: 'Tipográfica' },
 ];
 
