@@ -4,7 +4,39 @@ Este documento é a nossa âncora de persistência para as sessões de planejame
 
 ---
 
-## 1. O que realizamos nesta sessão (Estado Atual — 01/12/2026 · Tarde)
+## 1. O que realizamos nesta sessão (Estado Atual — 03/12/2026)
+
+*   **🧹 ETAPA 2 DA FAXINA DESKTOP — HOME (`/admin`), HEADER ZERO-PULO, DIRETORIA (`/admin/diretoria`), JURÍDICO (`/admin/juridico`) & FINANCEIRO (`/admin/financeiro`) ✅:**
+    *   **Header Fixo & Harmonia em 3 Níveis ([`AdminHeader.tsx`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/admin/AdminHeader.tsx), [`admin-cockpit.module.css`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/admin/admin-cockpit.module.css) & [`BoardroomPopup.tsx`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/admin/BoardroomPopup.tsx)):**
+        *   Logo AVA + **`Conectados`** fixos à esquerda (`justify-content: flex-start`), **`Vitrine` + `Sair`** fixos à direita (`margin-left: auto`) — zero pulo horizontal entre telas.
+        *   Ordem dos 4 sócios padronizada pelos departamentos (**Flávio · Armando · Gustavo · Tripoint**) em `Conectados`, vídeos da Sala de Reuniões, Painel de Votação e Pautas Arquivadas.
+        *   Botões **`Agentes`**, **`Sala de Reuniões | Nova Votação`** e **`Arquivados`** visíveis **somente na Diretoria**, sem ícones e no padrão visual de 3 níveis (`.headerTrayGroup` + `.headerTrayBtn`).
+        *   Botão `🔑 Senha` removido do topo e movido para dentro da Sala de Reuniões como **`🔑 Convidar`**.
+        *   **Tipografia dos Títulos:** Todos os títulos principais (`.moduleTitle`, `.sectionHeading`, `.cardHeading`, `.cardHeadingNoBorder`) calibrados para **Title Case natural sem negrito** (`font-weight: 400; text-transform: none;`).
+    *   **Home (`/admin`) & Cofre `Arquivados` ([`AdminCockpitClient.tsx`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/admin/AdminCockpitClient.tsx) & [`DepartmentInboxTray.tsx`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/admin/DepartmentInboxTray.tsx)):**
+        *   Removidos os 2 badges de Amostras/Pedidos ao lado de `Departamentos Operacionais`; criadas as pastas **`📋 Pautas`** e **`🧪 Amostras`** dentro de `Arquivados` (integrando o lote Dimona `#755-460-927`, pedidos de clientes e pautas encerradas).
+    *   **Diretoria (`/admin/diretoria` — [`diretoria/page.tsx`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/admin/diretoria/page.tsx), [`workflowState.ts`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/lib/workflowState.ts) & [`/api/admin/workflow`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/api/admin/workflow/route.ts)):**
+        *   Excluídos o card cabeçalho `DIRETORIA` e os Cards 4 e 5 (`Sistema Central de Arquivamento` e `Conselho Societário`).
+        *   Reduzida para **3 Cards horizontais minimalistas** (fechados exibem apenas **Título + Flecha `▾`/`▴`**): **`Fila de Decisões - Votação`**, **`Esteira de Criação & Produção`** e **`Análise de Dados`**.
+        *   **Nova Governança Assíncrona em Texto (`Nova Votação`):** Voto livre em texto pelos 4 sócios com **3 travas silenciosas** (identidade validada em `getServerSession`, imutabilidade pós-voto `409 Conflict` e carimbo criptográfico `SHA-256` + data/hora), **Voto Supletivo (3/4 presentes)** pela Cláusula de Continuidade, alerta ao acumular 5 pautas abertas e rotação automática da 6ª pauta concluída mais antiga para **`Arquivados > Pautas`**. Pré-carregadas 2 pautas de simulação.
+    *   **Depto 01 · Jurídico (`/admin/juridico` — [`juridico/page.tsx`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/admin/juridico/page.tsx), [`src/lib/opentimestamps.ts`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/lib/opentimestamps.ts), [`/api/juridico/blockchain`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/api/juridico/blockchain/route.ts), [`/api/dr-lex/chat`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/api/dr-lex/chat/route.ts) & [`/api/juridico/empresa`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/api/juridico/empresa/route.ts)):**
+        *   Limpo em **3 Cards horizontais** (`Registro Blockchain`, `Dr. Lex` e `Documentos da Empresa`).
+        *   **Registro Blockchain 100% Real (OpenTimestamps Bitcoin · R$ 0,00):** Ancora qualquer arquivo (`.webp`, `.png`, `.svg`, `.pdf`, `.json`, texto ou colar imagem `Ctrl+V`) nos calendários públicos Bitcoin, salva o **par probatório completo (`Original bit-a-bit` + `.ots`)** no banco/cofre com download de ambos e link para `opentimestamps.org`.
+        *   **Dr. Lex 100% Real (`gemini-3-flash-preview` + fallback `gemini-2.5-flash`):** Botão **`Conectar` / `Desconectar`** sob demanda (0 consumo ocioso), histórico multi-turnos, anexo de contratos e **Base de Conhecimento Contábil** integrada. [`scripts/deploy.sh`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/scripts/deploy.sh) atualizado para injetar `GEMINI_API_KEY`, `MAGNIFIC_API_KEY` e `DIMONA_API_KEY` do `.env` local na VPS via SSH sem expor no GitHub.
+        *   **Documentos da Empresa:** 27 campos cadastrais (CNPJ, IE, CNAEs, Endereço, Sócio Admin, Dados Bancários PJ, e-CNPJ A1, INPI) com botão `Copiar` 1-clique e persistência no PostgreSQL.
+    *   **Depto 02 · Financeiro (`/admin/financeiro` — [`financeiro/page.tsx`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/admin/financeiro/page.tsx) & [`/api/financeiro/custo-operacional`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/api/financeiro/custo-operacional/route.ts)):**
+        *   Limpo em **3 Cards horizontais minimalistas**: **`Matriz: Custo Operacional`**, **`Agenda de Pagamentos & Alertas`** e **`Precificação & DRE Real`**.
+        *   Matriz em 100% largura horizontal com coluna `Fornecedor`, hub único **`Google Gemini (Chave Única)`**, Contabo atualizada com recibo real (**US$ 11,40/mês ≈ R$ 68,40 · VPS + Backup · Dia 14**) — **Custo Operacional Mensal Total: R$ 356,99/mês** (~R$ 11,90/dia).
+    *   **Auditoria Dimona Dropsimples:** Confirmada tabela oficial B2B de lojista (**Estonada Prime R$ 55,00 / 1 estampa · R$ 73,00 / Frente+Costas**) e confirmação de **Etiqueta Personalizada AVA na gola** (ou envio *white-label* sem etiqueta Dimona) para a linha Estonada no Dropsimples.
+    *   **Validação Técnica:** `npx tsc --noEmit` validado com **0 erros TypeScript (`Exit code 0`)**.
+    *   **🎯 PRÓXIMAS TAREFAS:**
+        1. Continuar a **Faxina Desktop** nos demais departamentos (`03 · Arquitetura & TI`, `04 · Produção`, `05 · SAC`, `06 · Mkt de Vendas`, `07 · Mkt de Produto`, `08 · Atelier` e faxina interna do Chat/Sala de Reuniões incluindo 5ª janela WebRTC p/ Convidado).
+        2. Registrar no `Depto 04 · Produção` o **Laudo Real das Amostras Dimona** (Camisa Estonada aprovada + Etiqueta AVA, Bonés reprovados, trava Silk HD vs. DTF emborrachado).
+        3. Após Desktop 100% limpo ➔ **Operação Mobile** (Sala de Reuniões, Admin e Vitrine `/` 9:16) e validação E2E final em `https://avasemlimites.com.br`.
+
+---
+
+## 1.0-AAAAAAAA. Histórico da Sessão Anterior (01/12/2026 · Tarde/Noite)
 
 *   **🏛️ MARCOS HISTÓRICOS DA REUNIÃO SOCIETÁRIA (01/12/2026 — ARMANDO, TRIPOINT & FLÁVIO):**
     *   **Sociedade Formalizada 4/4:** Acertada explicitamente a sociedade entre os 4 sócios (Armando, Flávio, Gustavo e Tripoint).
