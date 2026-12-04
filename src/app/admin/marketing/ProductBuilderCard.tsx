@@ -141,7 +141,6 @@ export default function ProductBuilderCard({
   const [disabledKeys, setDisabledKeys] = useState<Set<keyof WritingMatrix26>>(
     () => new Set(HUMAN_ANATOMY_KEYS)
   );
-  const [openMatrixEditor, setOpenMatrixEditor] = useState(false);
   const [activeCategory, setActiveCategory] = useState<MatrixCategoryTab>('CENA_SUJEITO');
   const [isMatrixFullscreen, setIsMatrixFullscreen] = useState(false);
   const [customKeys, setCustomKeys] = useState<CustomPromptKey[]>([]);
@@ -378,8 +377,7 @@ export default function ProductBuilderCard({
         setReadingMatrix(data.readingMatrix26);
         setWritingMatrix(data.writingMatrix26 || data.readingMatrix26);
         setPromptDirty(false);
-        setOpenMatrixEditor(true);
-        onNotify?.('Prompt de Leitura gerado (26 Chaves MDV). Edite para criar o Prompt de Escrita.');
+        onNotify?.('Prompt de Leitura gerado. Clique em "Expandir Tela Cheia" no Passo 5 para editar e salvar.');
       } else {
         onNotify?.(data.error || 'Falha ao decompor imagem de referência.');
       }
@@ -1006,14 +1004,6 @@ export default function ProductBuilderCard({
             <div className={studioStyles.stepHeader}>
               <h3 className={studioStyles.stepTitle}>5 - Prompt de Escrita</h3>
               <div className={styles.flexRowStart}>
-                <button
-                  type="button"
-                  disabled={savingPrompt}
-                  onClick={handleSaveWritingPrompt}
-                  className={styles.btnPrimary}
-                >
-                  {savingPrompt ? 'Salvando...' : 'Salvar'}
-                </button>
                 {promptSavedAt && (
                   <button
                     type="button"
@@ -1025,20 +1015,10 @@ export default function ProductBuilderCard({
                 )}
                 <button
                   type="button"
-                  onClick={() => {
-                    setOpenMatrixEditor(true);
-                    setIsMatrixFullscreen(true);
-                  }}
-                  className={styles.btnSecondary}
+                  onClick={() => setIsMatrixFullscreen(true)}
+                  className={styles.btnPrimary}
                 >
                   Expandir Tela Cheia ⛶
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setOpenMatrixEditor(!openMatrixEditor)}
-                  className={styles.btnSecondary}
-                >
-                  {openMatrixEditor ? 'Recolher Chaves ▴' : 'Editar Chaves ▾'}
                 </button>
               </div>
             </div>
@@ -1048,8 +1028,6 @@ export default function ProductBuilderCard({
                 Prompt de Escrita salvo no banco ({new Date(promptSavedAt).toLocaleTimeString('pt-BR')}) — pronto para gerar a imagem no Passo 6.
               </div>
             )}
-
-            {openMatrixEditor && !isMatrixFullscreen && renderMatrixCategoryEditor()}
           </div>
 
           {/* MODO TELA CHEIA DO EDITOR DE CHAVES */}
