@@ -1,0 +1,151 @@
+/**
+ * Estrutura persistente da Grade de Produtos da Coleção (Depto 07 -> Depto 01 -> Depto 04)
+ * e montador oficial do payload JSON da API v2 da Dimona (POST /api/v2/order).
+ */
+
+export type PrimaryArtType =
+  | 'GEOMETRIC'
+  | 'ABSTRACT'
+  | 'HUMAN'
+  | 'ORGANIC'
+  | 'TYPOGRAPHY';
+
+export const PRIMARY_ART_TYPES: Array<{ id: PrimaryArtType; label: string }> = [
+  { id: 'GEOMETRIC', label: 'Geométrica' },
+  { id: 'ABSTRACT', label: 'Abstrata' },
+  { id: 'HUMAN', label: 'Figura Humana' },
+  { id: 'ORGANIC', label: 'Ser Vivo' },
+  { id: 'TYPOGRAPHY', label: 'Tipográfica' },
+];
+
+export interface StudioPlacementSide {
+  xPercent: number;      // Posição horizontal (0 a 100 dentro do retângulo vermelho A3)
+  yPercent: number;      // Posição vertical (0 a 100 dentro do retângulo vermelho A3)
+  scalePercent: number;  // Escala da arte em % da largura do retângulo vermelho (10 a 100)
+  enabled: boolean;
+}
+
+export interface StudioPlacementConfig {
+  front: StudioPlacementSide;
+  back: StudioPlacementSide;
+}
+
+export interface ProductGridItem {
+  id: string;
+  collectionName: string;
+  artworkId: string;
+  artworkCode: string;
+  artworkTitle: string;
+  artType: PrimaryArtType;
+  productModelId: string;
+  productName: string;
+  productPrefix: string;
+  colorCode: string;
+  colorName: string;
+  colorHex: string;
+  size: string;
+  dimonaSkuId: string;        // SKU oficial Dimona (dimona_sku_id)
+  avaCode: string;            // Cód. AVA interno (sku)
+  designFrontUrl: string;     // URL pública HTTPS da arte 300 DPI Frente (designs[0])
+  designBackUrl?: string;     // URL pública HTTPS da arte 300 DPI Costas (designs[1])
+  mockupFrontUrl: string;     // URL pública HTTPS do mockup Frente (mocks[0])
+  mockupBackUrl?: string;     // URL pública HTTPS do mockup Costas (mocks[1])
+  lookbookUrl?: string;       // URL pública HTTPS do Lookbook 9:16 (Vitrine / Redes Sociais)
+  sha256Hash: string;         // Hash SHA-256 imutável da arte
+  juridicoStatus: 'PENDING' | 'SENT' | 'REGISTERED_OTS';
+  placement: StudioPlacementConfig;
+  unitCostBrl: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface DimonaOrderCustomerAddress {
+  name: string;
+  street: string;
+  number: string;
+  complement?: string;
+  city: string;
+  state: string;
+  zipcode: string;
+  neighborhood: string;
+  phone: string;
+  country?: string;
+}
+
+export interface DimonaApiV2OrderPayload {
+  shipping_speed: 'pac' | 'sedex' | string;
+  delivery_method_id: string;
+  order_id: string;
+  customer_name: string;
+  customer_document: string;
+  customer_email: string;
+  webhook_url: string;
+  items: Array<{
+    name: string;
+    sku: string;
+    qty: number;
+    dimona_sku_id: string;
+    designs: string[];
+    mocks: string[];
+  }>;
+  address: DimonaOrderCustomerAddress;
+}
+
+/**
+ * Converte uma venda/pedido + itens da Grade salvos no PostgreSQL
+ * no payload JSON oficial da API v2 da Dimona (POST /api/v2/order).
+ */
+export function buildDimonaOrderPayload(params: {
+  orderId: string;
+  customerName: string;
+  customerDocument: string;
+  customerEmail: string;
+  address: DimonaOrderCustomerAddress;
+  items: Array<{ gridItem: ProductGridItem; qty: number }>;
+  shippingSpeed?: 'pac' | 'sedex';
+  deliveryMethodId?: string;
+  publicBaseUrl?: string;
+}): DimonaApiV2OrderPayload {
+  const baseUrl = (params.publicBaseUrl || 'https://avasemlimites.com.br').replace(/\/+$/, '');
+
+  const toAbsoluteUrl = (url?: string): string | null => {
+    if (!url || !url.trim()) return null;
+    if (url.startsWith('http://') || url.startsWith('https://')) return url;
+    if (url.startsWith('/')) return `${baseUrl}${url}`;
+    return `${baseUrl}/${url}`;
+  };
+
+  return {
+    shipping_speed: params.shippingSpeed || 'pac',
+    delivery_method_id: params.deliveryMethodId || '177',
+    order_id: params.orderId,
+    customer_name: params.customerName,
+    customer_document: params.customerDocument,
+    customer_email: params.customerEmail,
+    webhook_url: `${baseUrl}/api/webhooks/dimona`,
+    items: params.items.map(({ gridItem, qty }) => {
+      const designs = [
+        toAbsoluteUrl(gridItem.designFrontUrl),
+        toAbsoluteUrl(gridItem.designBackUrl),
+      ].filter((u): u is string => Boolean(u));
+
+      const mocks = [
+        toAbsoluteUrl(gridItem.mockupFrontUrl),
+        toAbsoluteUrl(gridItem.mockupBackUrl),
+      ].filter((u): u is string => Boolean(u));
+
+      return {
+        name: `${gridItem.productName} ${gridItem.colorName} ${gridItem.size} — ${gridItem.artworkTitle}`,
+        sku: gridItem.avaCode,
+        qty: Math.max(1, qty),
+        dimona_sku_id: gridItem.dimonaSkuId,
+        designs,
+        mocks,
+      };
+    }),
+    address: {
+      ...params.address,
+      country: params.address.country || 'BR',
+    },
+  };
+}

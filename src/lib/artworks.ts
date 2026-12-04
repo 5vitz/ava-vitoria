@@ -333,7 +333,7 @@ export interface ArtworkRecord {
   updated_at?: string;
 }
 
-export type SubjectCategory = "HUMAN" | "ORGANIC" | "GEOMETRIC" | "TYPOGRAPHY";
+export type SubjectCategory = "HUMAN" | "ORGANIC" | "GEOMETRIC" | "ABSTRACT" | "TYPOGRAPHY";
 
 export interface CompilePromptOptions {
   disabledKeys?: Set<keyof WritingMatrix26> | Array<keyof WritingMatrix26>;
@@ -344,10 +344,11 @@ export interface CompilePromptOptions {
 /**
  * Compila automaticamente o Prompt to Image estruturado a partir das 26 Chaves Canônicas,
  * omitindo chaves desabilitadas pelo Diretor Criativo e aplicando a Categoria Taxonômica do Sujeito:
- * - HUMAN (Humano / Figurativo Humano)
- * - ORGANIC (Orgânico / Animal / Ser Vivo Não-Humano / Natureza)
- * - GEOMETRIC (Geométrico / Op-Art / Abstrato)
- * - TYPOGRAPHY (Tipografia / Mensagem de Texto / Lettering Autoral)
+ * - GEOMETRIC (Geométrica / Op-Art)
+ * - ABSTRACT (Abstrata / Expressiva / Não-Figurativa)
+ * - HUMAN (Figura Humana)
+ * - ORGANIC (Ser Vivo / Animal / Fauna / Flora)
+ * - TYPOGRAPHY (Tipográfica / Lettering)
  */
 export function compilePromptFromMatrix26(
   matrix: WritingMatrix26,
@@ -369,10 +370,11 @@ export function compilePromptFromMatrix26(
       : "GEOMETRIC");
 
   const categoryHeaderMap: Record<SubjectCategory, string> = {
-    HUMAN: "CATEGORIA 1 · HUMANO / FIGURATIVO HUMANO",
-    ORGANIC: "CATEGORIA 2 · ORGÂNICO / SER VIVO (ANIMAL / FAUNA / FLORA)",
-    GEOMETRIC: "CATEGORIA 3 · GEOMÉTRICO / OP-ART & ABSTRATO",
-    TYPOGRAPHY: "CATEGORIA 4 · TIPOGRAFIA & MENSAGEM DE TEXTO AUTORAL",
+    GEOMETRIC: "GEOMÉTRICA / OP-ART",
+    ABSTRACT: "ABSTRATA / NÃO-FIGURATIVA",
+    HUMAN: "FIGURA HUMANA",
+    ORGANIC: "SER VIVO (ANIMAL / FAUNA / FLORA)",
+    TYPOGRAPHY: "TIPOGRÁFICA / LETTERING AUTORAL",
   };
 
   const valIfActive = (key: keyof WritingMatrix26): string => {
@@ -447,7 +449,11 @@ export function compilePromptFromMatrix26(
 
   if (category === "GEOMETRIC") {
     lines.push(
-      `• TRAVA GEOMÉTRICA / OP-ART ATIVA: Strictly abstract geometric / optical artwork. ZERO human figures, ZERO animals, ZERO characters.`
+      `• TRAVA GEOMÉTRICA / OP-ART ATIVA: Strictly geometric / optical illusion artwork. ZERO human figures, ZERO animals, ZERO characters.`
+    );
+  } else if (category === "ABSTRACT") {
+    lines.push(
+      `• TRAVA ABSTRATA ATIVA: Pure non-figurative abstract expressive art (gestural, fluid, chromatic tension). ZERO literal human bodies, ZERO faces, ZERO animals.`
     );
   } else if (category === "ORGANIC") {
     lines.push(

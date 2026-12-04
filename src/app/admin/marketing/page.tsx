@@ -1,17 +1,15 @@
 'use client';
 
 import React, { useState, useEffect, useCallback } from 'react';
-import Link from 'next/link';
 import AdminHeader from '../AdminHeader';
 import styles from '../admin-cockpit.module.css';
 import {
-  WorkflowPersistentState,
   DIMONA_CATALOG_ITEMS,
   createZeroDimonaCounts,
 } from '@/lib/workflowState';
+import ProductBuilderCard from './ProductBuilderCard';
 
 export default function MarketingPage() {
-  const [wfState, setWfState] = useState<WorkflowPersistentState | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
@@ -29,7 +27,7 @@ export default function MarketingPage() {
     }));
   };
 
-  // Fase 0 — Os 4 Pilares Fundadores da Coleção (Linguagem Visual/Traço/Contraste agora são extraídos diretamente da Imagem de Referência no Depto 08!)
+  // Fase 0 — Concepção & Dimensionamento da Coleção
   const [colName, setColName] = useState('Coleção Nova Era — Peça Única');
   const [colSeason, setColSeason] = useState('Verão');
   const [colYear, setColYear] = useState('2027');
@@ -52,20 +50,18 @@ export default function MarketingPage() {
     try {
       const res = await fetch('/api/admin/workflow', { cache: 'no-store' });
       const data = await res.json();
-      if (data.success && data.state) {
-        setWfState(data.state);
-        if (data.state.activeCharter) {
-          setColName(data.state.activeCharter.name);
-          setColSeason(data.state.activeCharter.season);
-          setColYear(String(data.state.activeCharter.year));
-          setColTheme(data.state.activeCharter.themeTrend);
-          setColMessage(data.state.activeCharter.brandMessage);
-          if (data.state.activeCharter.productMix?.dimonaCounts) {
-            setDimonaCounts({
-              ...createZeroDimonaCounts(),
-              ...data.state.activeCharter.productMix.dimonaCounts,
-            });
-          }
+      if (data.success && data.state?.activeCharter) {
+        const ch = data.state.activeCharter;
+        setColName(ch.name);
+        setColSeason(ch.season);
+        setColYear(String(ch.year));
+        setColTheme(ch.themeTrend);
+        setColMessage(ch.brandMessage);
+        if (ch.productMix?.dimonaCounts) {
+          setDimonaCounts({
+            ...createZeroDimonaCounts(),
+            ...ch.productMix.dimonaCounts,
+          });
         }
       }
     } catch (err) {
@@ -90,7 +86,6 @@ export default function MarketingPage() {
     }));
   };
 
-  // Salva os 4 Pilares no Banco de Dados SEM submeter para a Urna de Votação 4/4
   const handleSaveCharterDraft = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     setSubmitting(true);
@@ -115,76 +110,16 @@ export default function MarketingPage() {
       });
       const data = await res.json();
       if (data.success) {
-        setWfState(data.state);
-        showToast(data.message);
+        showToast(data.message || 'Coleção salva com sucesso.');
       } else {
-        showToast(data.error || 'Erro ao salvar os 4 Pilares no Banco de Dados.');
+        showToast(data.error || 'Erro ao salvar a coleção.');
       }
     } catch {
-      showToast('Erro de conexão ao salvar os 4 Pilares.');
+      showToast('Erro de conexão ao salvar a coleção.');
     } finally {
       setSubmitting(false);
     }
   };
-
-  const handleProposeCharter = async () => {
-    setSubmitting(true);
-    try {
-      const productMix = {
-        dimonaCounts,
-        totalPieces: totalMixPieces,
-      };
-      const res = await fetch('/api/admin/workflow', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          action: 'PROPOSE_COLLECTION_CHARTER',
-          name: colName,
-          season: colSeason,
-          year: Number(colYear),
-          themeTrend: colTheme,
-          aesthetic: colMessage,
-          brandMessage: colMessage,
-          productMix,
-        }),
-      });
-      const data = await res.json();
-      if (data.success) {
-        setWfState(data.state);
-        showToast(data.message);
-      } else {
-        showToast(data.error || 'Erro ao submeter Carta Conceitual.');
-      }
-    } catch {
-      showToast('Erro de conexão ao submeter Carta Conceitual.');
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  const handleQuickApproveCharter44 = async () => {
-    if (!wfState?.activeCharter?.decisionId) return;
-    setSubmitting(true);
-    try {
-      const res = await fetch('/api/admin/workflow', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          action: 'APPROVE_ALL_VOTES_AND_EXECUTE',
-          decisionId: wfState.activeCharter.decisionId,
-        }),
-      });
-      const data = await res.json();
-      if (data.success) {
-        setWfState(data.state);
-        showToast(data.message);
-      }
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  const charter = wfState?.activeCharter;
 
   // Agrupa os 35 itens oficiais do catálogo Dimona nas 6 famílias de produtos
   const dimonaGroups = Array.from(new Set(DIMONA_CATALOG_ITEMS.map((i) => i.group)));
@@ -309,7 +244,7 @@ export default function MarketingPage() {
                       setOpenPilar4Dimensionamento(!openPilar4Dimensionamento)
                     }
                   >
-                    <span className={styles.formLabel} style={{ margin: 0 }}>
+                    <span className={styles.cardHeadingNoBorder}>
                       4 - Dimensionamento
                     </span>
 
@@ -535,49 +470,35 @@ export default function MarketingPage() {
                     )}
                 </div>
 
-                <div className={styles.flexRowBetween}>
-                  <div className={styles.flexRowStart}>
-                    <button
-                      type="submit"
-                      disabled={submitting}
-                      className={styles.btnPrimary}
-                    >
-                      💾 Salvar 4 Pilares ({totalMixPieces} Peças) no BD (Sem Submeter à Votação)
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={handleProposeCharter}
-                      disabled={submitting}
-                      className={styles.btnSecondary}
-                    >
-                      🗳️ Submeter 4 Pilares para Votação na Urna (4/4)
-                    </button>
-
-                    {charter?.status === 'EM_VOTACAO_URNA' && (
-                      <button
-                        type="button"
-                        onClick={handleQuickApproveCharter44}
-                        disabled={submitting}
-                        className={styles.btnSuccess}
-                      >
-                        ⚡ Homologar Votação 4/4 Agora
-                      </button>
-                    )}
-
-                    <Link href="/admin/atelier" className={styles.btnSuccess}>
-                      🎨 Ir ao Atelier Criar Artes da Coleção (Depto 08) ➔
-                    </Link>
-                  </div>
-
-                  <Link href="/admin" className={styles.btnSecondary}>
-                    Ver Urna no Cockpit (/admin) ↗
-                  </Link>
+                <div className={styles.flexRowStart}>
+                  <button
+                    type="submit"
+                    disabled={submitting}
+                    className={styles.btnPrimary}
+                  >
+                    {submitting ? 'Salvando...' : 'Salvar'}
+                  </button>
                 </div>
               </form>
             </div>
           )}
         </section>
+
+        {/* =================================================================== */}
+        {/* CARD 2 · PRODUTO - PROMPT TO IMAGE, STUDIO & GRADE                  */}
+        {/* =================================================================== */}
+        <ProductBuilderCard
+          collectionName={colName}
+          collectionSeason={colSeason}
+          collectionYear={colYear}
+          collectionTheme={colTheme}
+          collectionConcept={colMessage}
+          activeMixModelIds={Object.entries(dimonaCounts)
+            .filter(([, qty]) => Number(qty) > 0)
+            .map(([id]) => id)}
+          totalMixPieces={totalMixPieces}
+          onNotify={showToast}
+        />
       </main>
     </div>
   );
