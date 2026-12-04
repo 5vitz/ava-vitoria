@@ -630,46 +630,19 @@ export default function ProductBuilderCard({
                     </button>
                   </div>
 
-                  {readingMatrix ? (
-                    <div className={studioStyles.matrixKeyCols}>
-                      <div className={studioStyles.matrixKeyColSingle}>
-                        <span className={styles.formLabel}>Leitura</span>
-                        <div className={studioStyles.matrixReadText}>
-                          {readingMatrix[meta.key]}
-                        </div>
-                      </div>
-                      <div className={studioStyles.matrixKeyColSingle}>
-                        <span className={styles.formLabel}>Escrita</span>
-                        <textarea
-                          rows={3}
-                          disabled={isDisabled}
-                          value={writingMatrix[meta.key]}
-                          onChange={(e) => {
-                            setWritingMatrix((prev) => ({
-                              ...prev,
-                              [meta.key]: e.target.value,
-                            }));
-                            setPromptDirty(false);
-                          }}
-                          className={styles.formTextarea}
-                        />
-                      </div>
-                    </div>
-                  ) : (
-                    <textarea
-                      rows={3}
-                      disabled={isDisabled}
-                      value={writingMatrix[meta.key]}
-                      onChange={(e) => {
-                        setWritingMatrix((prev) => ({
-                          ...prev,
-                          [meta.key]: e.target.value,
-                        }));
-                        setPromptDirty(false);
-                      }}
-                      className={styles.formTextarea}
-                    />
-                  )}
+                  <textarea
+                    rows={3}
+                    disabled={isDisabled}
+                    value={writingMatrix[meta.key]}
+                    onChange={(e) => {
+                      setWritingMatrix((prev) => ({
+                        ...prev,
+                        [meta.key]: e.target.value,
+                      }));
+                      setPromptDirty(false);
+                    }}
+                    className={styles.formTextarea}
+                  />
                 </div>
               );
             })}
