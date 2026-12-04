@@ -354,13 +354,13 @@ export default function FinanceiroPage() {
                 </form>
               )}
 
-              <div className={styles.tableWrapper}>
-                <table className={styles.table}>
+              <div className={styles.tableWrapper} style={{ width: '100%' }}>
+                <table className={styles.table} style={{ width: '100%' }}>
                   <thead>
                     <tr>
                       <th>Departamento</th>
                       <th>Serviço</th>
-                      <th>Fornecedor / API</th>
+                      <th>Fornecedor</th>
                       <th>Agentes / Demanda</th>
                       <th>Dia Venc.</th>
                       <th>Mensal (R$)</th>
@@ -381,7 +381,7 @@ export default function FinanceiroPage() {
                             <div style={{ fontSize: '10px', color: '#6E6E73' }}>{item.costNote}</div>
                           )}
                         </td>
-                        <td style={{ fontSize: '11px' }}>{item.providerApi}</td>
+                        <td style={{ fontSize: '11.5px', fontWeight: 600 }}>{item.providerApi}</td>
                         <td style={{ fontSize: '11px', color: '#424245' }}>{item.agentsDemand}</td>
                         <td>
                           <input
@@ -491,12 +491,13 @@ export default function FinanceiroPage() {
 
           {openAgenda && (
             <div className={styles.accordionBody}>
-              <div className={styles.tableWrapper}>
-                <table className={styles.table}>
+              <div className={styles.tableWrapper} style={{ width: '100%' }}>
+                <table className={styles.table} style={{ width: '100%' }}>
                   <thead>
                     <tr>
                       <th>Dia</th>
                       <th>Serviço</th>
+                      <th>Fornecedor</th>
                       <th>Departamento</th>
                       <th>Valor (R$)</th>
                       <th>Situação ({currentMonthKey})</th>
@@ -526,14 +527,15 @@ export default function FinanceiroPage() {
 
                       return (
                         <tr key={item.id}>
-                          <td style={{ fontWeight: 700, fontSize: '12px' }}>
+                          <td style={{ fontWeight: 700, fontSize: '12px', whiteSpace: 'nowrap' }}>
                             Dia {String(item.dueDay).padStart(2, '0')}
                           </td>
                           <td style={{ fontSize: '11.5px' }}>
                             <strong>{item.service}</strong>
                           </td>
-                          <td style={{ fontSize: '11px' }}>{item.department}</td>
-                          <td style={{ fontWeight: 700, fontSize: '11.5px' }}>
+                          <td style={{ fontSize: '11.5px', fontWeight: 600 }}>{item.providerApi}</td>
+                          <td style={{ fontSize: '11px', whiteSpace: 'nowrap' }}>{item.department}</td>
+                          <td style={{ fontWeight: 700, fontSize: '11.5px', whiteSpace: 'nowrap' }}>
                             {item.monthlyCostBrl > 0
                               ? `R$ ${item.monthlyCostBrl.toFixed(2).replace('.', ',')}`
                               : item.costNote || 'Variável'}
