@@ -1,15 +1,23 @@
 import { NextResponse } from 'next/server';
+import fs from 'fs';
+import path from 'path';
 import { prisma } from '@/lib/db';
 import { computeSha256Hex, stampSha256OnBitcoin } from '@/lib/opentimestamps';
 
 export const dynamic = 'force-dynamic';
 
 const BLOCKCHAIN_RECORDS_KEY = 'ava_juridico_blockchain_records_v1';
+const VAULT_DIR = path.join(process.cwd(), 'public', 'uploads', 'blockchain_vault');
+const MAX_DB_INLINE_BYTES = 2 * 1024 * 1024; // Até 2 MB guarda também inline no PostgreSQL
 
 export interface BlockchainArchiveEntry {
   id: string;
   label: string;
   fileName: string;
+  originalMime: string;
+  originalSizeBytes: number;
+  originalStoredPath?: string;
+  originalBase64?: string;
   sourceType: 'ATELIER_PILOT' | 'UPLOAD_ARQUIVO' | 'TEXTO_JSON';
   sha256: string;
   blockchainTxId: string;
@@ -37,10 +45,60 @@ async function saveRecords(records: BlockchainArchiveEntry[]): Promise<void> {
   });
 }
 
-export async function GET() {
+function stripHeavyInlineForList(records: BlockchainArchiveEntry[]) {
+  return records.map(({ originalBase64, ...rest }) => ({
+    ...rest,
+    hasOriginalStored: Boolean(originalBase64 || rest.originalStoredPath),
+  }));
+}
+
+export async function GET(req: Request) {
   try {
+    const { searchParams } = new URL(req.url);
+    const downloadId = searchParams.get('downloadId');
+    const type = searchParams.get('type') || 'ots';
+
     const records = await loadRecords();
-    return NextResponse.json({ success: true, records });
+
+    if (downloadId) {
+      const rec = records.find((r) => r.id === downloadId);
+      if (!rec) {
+        return NextResponse.json({ success: false, error: 'Registro não encontrado.' }, { status: 404 });
+      }
+
+      if (type === 'original') {
+        let fileBuf: Buffer | null = null;
+        if (rec.originalBase64) {
+          fileBuf = Buffer.from(rec.originalBase64, 'base64');
+        } else if (rec.originalStoredPath && fs.existsSync(rec.originalStoredPath)) {
+          fileBuf = fs.readFileSync(rec.originalStoredPath);
+        }
+        if (!fileBuf) {
+          return NextResponse.json(
+            { success: false, error: 'Arquivo original não disponível para este registro antigo.' },
+            { status: 404 }
+          );
+        }
+        return new NextResponse(new Uint8Array(fileBuf), {
+          status: 200,
+          headers: {
+            'Content-Type': rec.originalMime || 'application/octet-stream',
+            'Content-Disposition': `attachment; filename="${rec.fileName}"`,
+          },
+        });
+      }
+
+      const otsBuf = Buffer.from(rec.otsBase64, 'base64');
+      return new NextResponse(new Uint8Array(otsBuf), {
+        status: 200,
+        headers: {
+          'Content-Type': 'application/octet-stream',
+          'Content-Disposition': `attachment; filename="${rec.otsFileName}"`,
+        },
+      });
+    }
+
+    return NextResponse.json({ success: true, records: stripHeavyInlineForList(records) });
   } catch (err: any) {
     return NextResponse.json(
       { success: false, error: err?.message || 'Erro ao carregar registros Blockchain.' },
@@ -54,6 +112,8 @@ export async function POST(req: Request) {
     const contentType = req.headers.get('content-type') || '';
     let label = '';
     let fileName = '';
+    let originalMime = 'application/octet-stream';
+    let originalBuffer: Buffer | null = null;
     let sourceType: BlockchainArchiveEntry['sourceType'] = 'TEXTO_JSON';
     let sha256Hex = '';
 
@@ -69,23 +129,28 @@ export async function POST(req: Request) {
         );
       }
 
-      const buf = Buffer.from(await file.arrayBuffer());
-      fileName = file.name || 'documento.bin';
-      if (!label) label = fileName;
+      originalBuffer = Buffer.from(await file.arrayBuffer());
+      fileName = (file.name || 'documento.bin').replace(/[^a-zA-Z0-9._-]+/g, '_');
+      originalMime = file.type || 'application/octet-stream';
+      if (!label) label = file.name || fileName;
       sourceType = 'UPLOAD_ARQUIVO';
-      sha256Hex = computeSha256Hex(buf);
+      sha256Hex = computeSha256Hex(originalBuffer);
     } else {
       const body = await req.json();
       const rawText = String(body.textContent || '').trim();
       const precomputedSha = String(body.sha256 || '').trim();
       label = String(body.label || 'Documento AVA Sem Limites').trim();
-      fileName = String(body.fileName || `${label.replace(/[^a-zA-Z0-9_-]+/g, '_')}.json`);
+      const safeBase = label.replace(/[^a-zA-Z0-9_-]+/g, '_').slice(0, 60) || 'documento';
+      const isJsonLike = rawText.startsWith('{') || rawText.startsWith('[');
+      fileName = String(body.fileName || `${safeBase}.${isJsonLike ? 'json' : 'txt'}`);
+      originalMime = isJsonLike ? 'application/json; charset=utf-8' : 'text/plain; charset=utf-8';
       sourceType = body.sourceType === 'ATELIER_PILOT' ? 'ATELIER_PILOT' : 'TEXTO_JSON';
 
-      if (precomputedSha && /^[a-f0-9]{64}$/i.test(precomputedSha)) {
+      if (rawText) {
+        originalBuffer = Buffer.from(rawText, 'utf-8');
+        sha256Hex = computeSha256Hex(originalBuffer);
+      } else if (precomputedSha && /^[a-f0-9]{64}$/i.test(precomputedSha)) {
         sha256Hex = precomputedSha.toLowerCase();
-      } else if (rawText) {
-        sha256Hex = computeSha256Hex(rawText);
       } else {
         return NextResponse.json(
           { success: false, error: 'Envie um arquivo, texto/JSON ou hash SHA-256 válido.' },
@@ -94,13 +159,41 @@ export async function POST(req: Request) {
       }
     }
 
+    // 1. Ancorar SHA-256 na Blockchain Bitcoin (OpenTimestamps)
     const ots = await stampSha256OnBitcoin(sha256Hex);
+    const id = `ots-${Date.now()}`;
     const otsFileName = fileName.endsWith('.ots') ? fileName : `${fileName}.ots`;
 
+    // 2. Gravar o arquivo original bit-a-bit no cofre em disco + inline no BD (se <= 2 MB)
+    let originalStoredPath: string | undefined;
+    let originalBase64: string | undefined;
+    const originalSizeBytes = originalBuffer ? originalBuffer.length : 0;
+
+    if (originalBuffer) {
+      try {
+        if (!fs.existsSync(VAULT_DIR)) {
+          fs.mkdirSync(VAULT_DIR, { recursive: true });
+        }
+        const diskPath = path.join(VAULT_DIR, `${id}_${fileName}`);
+        fs.writeFileSync(diskPath, originalBuffer);
+        originalStoredPath = diskPath;
+      } catch {
+        // Fallback para armazenamento inline no PostgreSQL
+      }
+
+      if (originalBuffer.length <= MAX_DB_INLINE_BYTES) {
+        originalBase64 = originalBuffer.toString('base64');
+      }
+    }
+
     const newRecord: BlockchainArchiveEntry = {
-      id: `ots-${Date.now()}`,
+      id,
       label,
       fileName,
+      originalMime,
+      originalSizeBytes,
+      originalStoredPath,
+      originalBase64,
       sourceType,
       sha256: ots.sha256,
       blockchainTxId: ots.blockchainTxId,
@@ -118,9 +211,9 @@ export async function POST(req: Request) {
 
     return NextResponse.json({
       success: true,
-      message: `Hash SHA-256 ancorado na Blockchain Bitcoin via OpenTimestamps (${new URL(ots.calendarUrl).hostname})! Arquivo ${otsFileName} pronto para download.`,
-      record: newRecord,
-      records: updated,
+      message: `Arquivo original salvo e hash SHA-256 ancorado na Blockchain Bitcoin (${new URL(ots.calendarUrl).hostname})!`,
+      record: { ...newRecord, originalBase64: undefined, hasOriginalStored: Boolean(originalBuffer) },
+      records: stripHeavyInlineForList(updated),
     });
   } catch (err: any) {
     console.error('Erro em POST /api/juridico/blockchain:', err);

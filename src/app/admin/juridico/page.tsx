@@ -534,7 +534,17 @@ export default function JuridicoPage() {
                     rows={3}
                     value={docText}
                     onChange={(e) => setDocText(e.target.value)}
-                    placeholder="Ou cole aqui o JSON / texto que deseja carimbar com prova criptográfica na rede Bitcoin..."
+                    onPaste={(e) => {
+                      const pastedFile = e.clipboardData?.files?.[0];
+                      if (pastedFile) {
+                        e.preventDefault();
+                        setDocFile(pastedFile);
+                        if (!docLabel.trim()) {
+                          setDocLabel(pastedFile.name || 'Imagem Colada');
+                        }
+                      }
+                    }}
+                    placeholder="Colar ou Selecionar arquivo: JSON, imagens, vetores, PDF, Texto, o qual deseja registrar"
                     className={styles.formTextarea}
                   />
                 )}
@@ -546,8 +556,8 @@ export default function JuridicoPage() {
                     className={styles.btnPrimary}
                   >
                     {stampingManual
-                      ? 'Conectando aos calendários Bitcoin...'
-                      : 'Gerar SHA-256 & Registrar na Blockchain'}
+                      ? 'Salvando arquivo e ancorando na Blockchain...'
+                      : 'Salvar Arquivo & Registrar na Blockchain'}
                   </button>
                 </div>
               </form>
@@ -562,18 +572,18 @@ export default function JuridicoPage() {
 
                 {blockchainRecords.length === 0 ? (
                   <p className={styles.textBodySmall}>
-                    Nenhum documento registrado ainda. Envie qualquer arquivo ou texto acima para gerar um recibo <code>.ots</code> real na Blockchain Bitcoin.
+                    Nenhum documento registrado ainda.
                   </p>
                 ) : (
-                  <div className={styles.tableWrapper}>
-                    <table className={styles.table}>
+                  <div className={styles.tableWrapper} style={{ width: '100%' }}>
+                    <table className={styles.table} style={{ width: '100%' }}>
                       <thead>
                         <tr>
                           <th>Data</th>
                           <th>Documento</th>
                           <th>SHA-256 / Protocolo</th>
                           <th>Calendário Bitcoin</th>
-                          <th>Certificado</th>
+                          <th>Arquivos (Par Probatório)</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -603,13 +613,23 @@ export default function JuridicoPage() {
                               {rec.calendarUrl.replace(/^https?:\/\//, '').split('/')[0]}
                             </td>
                             <td style={{ whiteSpace: 'nowrap' }}>
-                              <button
-                                type="button"
-                                onClick={() => handleDownloadOts(rec)}
-                                className={styles.executiveHeaderBtn}
-                              >
-                                ⬇ Baixar .ots
-                              </button>
+                              <div style={{ display: 'flex', gap: '6px' }}>
+                                <a
+                                  href={`/api/juridico/blockchain?downloadId=${encodeURIComponent(rec.id)}&type=original`}
+                                  download={rec.fileName}
+                                  className={styles.executiveHeaderBtn}
+                                  style={{ textDecoration: 'none' }}
+                                >
+                                  ⬇ Original
+                                </a>
+                                <button
+                                  type="button"
+                                  onClick={() => handleDownloadOts(rec)}
+                                  className={styles.executiveHeaderBtn}
+                                >
+                                  ⬇ .ots
+                                </button>
+                              </div>
                             </td>
                           </tr>
                         ))}
