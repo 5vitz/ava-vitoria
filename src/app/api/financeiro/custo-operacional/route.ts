@@ -3,7 +3,7 @@ import { prisma } from '@/lib/db';
 
 export const dynamic = 'force-dynamic';
 
-const COST_MATRIX_KEY = 'ava_custo_operacional_v3';
+const COST_MATRIX_KEY = 'ava_custo_operacional_v4';
 
 export type CostOrigin = 'ARMANDO_PESSOAL' | 'CONTA_PJ_AVA' | 'INCLUSO_VPS' | 'SEM_MENSALIDADE';
 
@@ -115,12 +115,12 @@ export const INITIAL_OPERATIONAL_COSTS: OperationalCostItem[] = [
   {
     id: 'ti-vps',
     department: '03 · Arq & TI',
-    service: 'Servidor Produção (Site, Admin, Banco, WebRTC)',
+    service: 'Servidor Produção + Backup Automático (Site, Admin, Banco, WebRTC)',
     providerApi: 'VPS Contabo',
     agentsDemand: 'Base de todos os 8 Deptos',
-    dueDay: 5,
-    monthlyCostBrl: 48.0,
-    costNote: '~€7,50/mês',
+    dueDay: 14,
+    monthlyCostBrl: 68.4,
+    costNote: 'US$ 11,40/mês (VPS + Backup · Recibo Contabo)',
     origin: 'ARMANDO_PESSOAL',
     status: 'ATIVO',
     paidMonths: [],
