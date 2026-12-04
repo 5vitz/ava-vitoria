@@ -48,15 +48,6 @@ export default function MarketingPage() {
     0
   );
 
-  const activeSelectedItemsCount = Object.values(dimonaCounts).filter(
-    (v) => (Number(v) || 0) > 0
-  ).length;
-
-  const totalMixCostBase = DIMONA_CATALOG_ITEMS.reduce(
-    (acc, it) => acc + (Number(dimonaCounts[it.id]) || 0) * it.priceSinglePrint,
-    0
-  );
-
   const fetchWorkflow = useCallback(async () => {
     try {
       const res = await fetch('/api/admin/workflow', { cache: 'no-store' });
@@ -215,50 +206,30 @@ export default function MarketingPage() {
         )}
 
         {/* =================================================================== */}
-        {/* ACCORDION 1 · FASE 0 (PONTO DE PARTIDA): OS 4 PILARES DA COLEÇÃO     */}
+        {/* CARD 1 · COLEÇÃO - CONCEPÇÃO & DIMENSIONAMENTO                       */}
         {/* =================================================================== */}
-        <section className={`${styles.moduleCard} ${styles.moduleCardSpaced}`}>
+        <section className={styles.moduleCard}>
           <div
             className={styles.accordionHeaderBar}
             onClick={() => setOpenFase0(!openFase0)}
           >
             <div className={styles.accordionTitleGroup}>
               <h2 className={styles.cardHeadingNoBorder}>
-                🧭 1. FASE 0 (Ponto de Partida): Carta Conceitual da Coleção — Os 4 Pilares Fundadores
+                COLEÇÃO - Concepção &amp; Dimensionamento
               </h2>
-              <p className={styles.textBodySmall}>
-                <em>&ldquo;Planejar errado é o mesmo que planejar errar!&rdquo;</em> — Salve os 4 Pilares (1. Nome · 2. Tema/Tendência · 3. Mensagem Específica da Coleção · 4. Dimensionamento do Catálogo Dimona) no Banco de Dados para realizar a criação das artes no <strong>Atelier (Depto 08)</strong>.
-              </p>
             </div>
 
-            <div className={styles.accordionRightGroup}>
-              {charter ? (
-                <span
-                  className={`${styles.statusPill} ${
-                    charter.status === 'HOMOLOGADA_4_4'
-                      ? styles.statusPillSuccess
-                      : charter.status === 'RASCUNHO_SALVO'
-                      ? styles.statusPillInfo
-                      : styles.statusPillWarning
-                  }`}
-                >
-                  {charter.status === 'HOMOLOGADA_4_4'
-                    ? '✓ Coleção Homologada 4/4'
-                    : charter.status === 'RASCUNHO_SALVO'
-                    ? '💾 Salvo no BD (Não Submetido à Votação)'
-                    : '⏳ Aguardando Votação 4/4'}
-                </span>
-              ) : (
-                <span className={styles.statusPill}>1º Passo do Roteiro</span>
-              )}
-
+            <div className={styles.accordionRightGroup} onClick={(e) => e.stopPropagation()}>
               <button
                 type="button"
+                onClick={() => setOpenFase0(!openFase0)}
                 className={`${styles.accordionToggleBtn} ${
                   openFase0 ? styles.accordionToggleBtnOpen : ''
                 }`}
+                aria-label={openFase0 ? 'Recolher' : 'Expandir'}
+                title={openFase0 ? 'Recolher' : 'Expandir'}
               >
-                {openFase0 ? '▲ Recolher' : '▼ Expandir Fase 0'}
+                {openFase0 ? '▴' : '▾'}
               </button>
             </div>
           </div>
@@ -266,12 +237,10 @@ export default function MarketingPage() {
           {openFase0 && (
             <div className={styles.accordionBody}>
               <form onSubmit={handleSaveCharterDraft} className={styles.flexColStack}>
-                {/* PILAR 1: UM NOME (+ ESTAÇÃO E ANO) */}
+                {/* 1 - NOME | ESTAÇÃO | ANO */}
                 <div className={styles.autoGridSmall}>
                   <div>
-                    <label className={styles.formLabel}>
-                      1. Um Nome (Batismo Oficial da Coleção) *
-                    </label>
+                    <label className={styles.formLabel}>1 - Nome</label>
                     <input
                       type="text"
                       required
@@ -282,7 +251,7 @@ export default function MarketingPage() {
                   </div>
 
                   <div>
-                    <label className={styles.formLabel}>Estação do Ano (4x/Ano)</label>
+                    <label className={styles.formLabel}>Estação</label>
                     <select
                       value={colSeason}
                       onChange={(e) => setColSeason(e.target.value)}
@@ -306,11 +275,9 @@ export default function MarketingPage() {
                   </div>
                 </div>
 
-                {/* PILAR 2: UM TEMA / UMA TENDÊNCIA */}
+                {/* 2 - TEMA */}
                 <div>
-                  <label className={styles.formLabel}>
-                    2. Um Tema / Uma Tendência (Movimento Cultural ou Conceitual — Traço, Luz e Contraste serão extraídos da Imagem de Referência no Depto 08) *
-                  </label>
+                  <label className={styles.formLabel}>2 - Tema</label>
                   <textarea
                     rows={2}
                     required
@@ -321,69 +288,46 @@ export default function MarketingPage() {
                   />
                 </div>
 
-                {/* PILAR 3: UMA MENSAGEM ESPECÍFICA PARA ESTA COLEÇÃO ESPECÍFICA (ITEM 7) */}
+                {/* 3 - CONCEITO */}
                 <div>
-                  <label className={styles.formLabel}>
-                    3. Uma Mensagem Clara e Específica para esta Coleção (Valores da Coleção, Abordagem Estética e Conceito — em harmonia com os valores da marca: Atitude · Valorização · Amizade) *
-                  </label>
+                  <label className={styles.formLabel}>3 - Conceito</label>
                   <textarea
                     rows={2}
                     required
                     value={colMessage}
                     onChange={(e) => setColMessage(e.target.value)}
-                    placeholder="Explique com clareza a mensagem específica desta coleção, seus valores próprios e sua abordagem estética..."
+                    placeholder="Conceito da coleção..."
                     className={styles.formTextarea}
                   />
                 </div>
 
-                {/* PILAR 4: RETRÁTIL DENTRO DE RETRÁTIL — MESMA FORMATAÇÃO DOS PILARES 1, 2 E 3! */}
-                <div>
-                  <label className={styles.formLabel}>
-                    4. Dimensionamento do Mix da Coleção (Catálogo &amp; Tabela de Preços Oficial Dimona API v2 — 975 SKUs) *
-                  </label>
+                {/* 4 - DIMENSIONAMENTO */}
+                <div className={styles.subAccordionBox}>
+                  <div
+                    className={styles.subAccordionHeader}
+                    onClick={() =>
+                      setOpenPilar4Dimensionamento(!openPilar4Dimensionamento)
+                    }
+                  >
+                    <span className={styles.formLabel} style={{ margin: 0 }}>
+                      4 - Dimensionamento
+                    </span>
 
-                  <div className={styles.subAccordionBox}>
-                    <div
-                      className={styles.subAccordionHeader}
-                      onClick={() =>
-                        setOpenPilar4Dimensionamento(!openPilar4Dimensionamento)
-                      }
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setOpenPilar4Dimensionamento(!openPilar4Dimensionamento);
+                      }}
+                      className={`${styles.accordionToggleBtn} ${
+                        openPilar4Dimensionamento ? styles.accordionToggleBtnOpen : ''
+                      }`}
+                      aria-label={openPilar4Dimensionamento ? 'Recolher' : 'Expandir'}
+                      title={openPilar4Dimensionamento ? 'Recolher' : 'Expandir'}
                     >
-                      <div className={styles.flexRowStart}>
-                        <strong>
-                          📐 Tabela Retrátil de Dimensionamento da Coleção (6 Categorias Dimona · 35 Modelos)
-                        </strong>
-                        <span className={styles.textMutedSmall}>
-                          (Clique para abrir/recolher as categorias, comparar preços PoD e definir quantidades)
-                        </span>
-                      </div>
-
-                      <div className={styles.flexRowStart}>
-                        <span className={`${styles.statusPill} ${styles.statusPillSuccess}`}>
-                          🟢 API Dimona v2
-                        </span>
-                        <span
-                          className={`${styles.statusPill} ${
-                            totalMixPieces > 0 && totalMixPieces % 3 === 0
-                              ? styles.statusPillSuccess
-                              : styles.statusPillInfo
-                          }`}
-                        >
-                          📊 {activeSelectedItemsCount} Modelo(s) · {totalMixPieces} Peças (
-                          {Math.ceil(totalMixPieces / 3)} fileiras × 3) · Custo Base: R${' '}
-                          {totalMixCostBase.toFixed(2)}
-                        </span>
-                        <span
-                          className={`${styles.accordionToggleBtn} ${
-                            openPilar4Dimensionamento ? styles.accordionToggleBtnOpen : ''
-                          }`}
-                        >
-                          {openPilar4Dimensionamento
-                            ? '▲ Recolher Tabela de Dimensionamento'
-                            : '▼ Expandir Tabela de Dimensionamento'}
-                        </span>
-                      </div>
-                    </div>
+                      {openPilar4Dimensionamento ? '▴' : '▾'}
+                    </button>
+                  </div>
 
                     {openPilar4Dimensionamento && (
                       <div className={styles.subAccordionContent}>
@@ -589,7 +533,6 @@ export default function MarketingPage() {
                         </div>
                       </div>
                     )}
-                  </div>
                 </div>
 
                 <div className={styles.flexRowBetween}>
