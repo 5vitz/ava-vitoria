@@ -13,8 +13,8 @@ export default function MarketingPage() {
   const [feedback, setFeedback] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
-  // Controle de Accordions da Fase 0
-  const [openFase0, setOpenFase0] = useState(true);
+  // Controle de Accordions da Fase 0 (todos nascem recolhidos)
+  const [openFase0, setOpenFase0] = useState(false);
   // Retrátil dentro de Retrátil: O 4º Pilar (Tabela de Dimensionamento da Coleção) nasce recolhido dentro da Fase 0!
   const [openPilar4Dimensionamento, setOpenPilar4Dimensionamento] = useState(false);
   // As 6 Categorias do Catálogo Dimona nascem recolhidas por padrão!

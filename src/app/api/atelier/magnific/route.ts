@@ -92,6 +92,113 @@ async function downloadImageToTempOrBuffer(imageUrl: string): Promise<{ buffer: 
   return { buffer, localTempPath: tempFilePath };
 }
 
+const GEMINI_VISION_MODELS = ['gemini-3-flash-preview', 'gemini-2.5-flash'];
+
+function detectImageMimeType(buffer: Buffer): string {
+  if (buffer.length >= 4 && buffer[0] === 0x89 && buffer[1] === 0x50 && buffer[2] === 0x4e && buffer[3] === 0x47) {
+    return 'image/png';
+  }
+  if (buffer.length >= 4 && buffer[0] === 0x52 && buffer[1] === 0x49 && buffer[2] === 0x46 && buffer[3] === 0x46) {
+    return 'image/webp';
+  }
+  return 'image/jpeg';
+}
+
+async function analyzeImageWithGeminiVision(
+  imageBuffer: Buffer,
+  category: string,
+  focusText: string
+): Promise<Partial<WritingMatrix26> | null> {
+  const apiKey = (process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || '').trim();
+  if (!apiKey || !imageBuffer || imageBuffer.length === 0) return null;
+
+  const mimeType = detectImageMimeType(imageBuffer);
+  const base64Data = imageBuffer.toString('base64');
+
+  const prompt = `Você é um Diretor de Fotografia e Diretor de Arte sênior analisando esta imagem de referência para a marca de moda autoral AVA Sem Limites.
+Descreva FIELMENTE e OBJETIVAMENTE o que você REALMENTE VÊ nesta imagem (em português do Brasil, linguagem direta de fotografia, cinema e direção de arte — sem jargão filosófico e sem inventar elementos que não existem na imagem).
+Tipo de arte selecionado: ${category}.${focusText ? `\nContexto da coleção: ${focusText}` : ''}
+
+Retorne APENAS um objeto JSON válido contendo exatamente estas 26 chaves preenchidas com a leitura visual real da imagem:
+{
+  "04_primary_subject": "Sujeito Principal exatamente como aparece na imagem (espécie/objeto/pessoa, postura, expressão, direção do olhar, detalhes marcantes)",
+  "01_ontological_essence": "Conceito visual central transmitido pela cena",
+  "03_emotional_gravity": "Clima e atmosfera emocional da imagem",
+  "02_archetypal_symbolism": "Simbolismo ou referência estética presente",
+  "05_satellite_elements": "Elementos secundários visíveis ao redor do sujeito (ou 'Nenhum, sujeito totalmente isolado')",
+  "06_narrative_context": "Descrição exata do fundo/cenário e nível de isolamento",
+  "07_typography_and_epigraphy": "Tipografia/texto visível na imagem (ou 'Ausência total de texto')",
+  "09_compositional_geometry": "Ângulo de câmera, perspectiva e geometria da composição",
+  "23_framing_and_containment": "Tipo de plano e enquadramento (close-up, plano médio, corpo inteiro, recorte)",
+  "10_focal_anchor_point": "Ponto focal exato onde o olhar é atraído primeiro",
+  "15_scale_and_proportions": "Sensação de lente (ex: 35mm, 50mm, 85mm tele) e proporção do sujeito no quadro",
+  "11_dynamic_force_vectors": "Direção de movimento, postura ou linhas de força",
+  "08_spatial_density_ratio": "Proporção aproximada entre espaço vazio (respiro) e massa visual ocupada",
+  "16_visual_silence_level": "Nível de limpeza/simplicidade do quadro",
+  "12_lighting_source_and_angle": "Direção, qualidade e tipo real da iluminação (frontal, lateral, contraluz, luz dura/suave)",
+  "13_chiaroscuro_depth": "Nível de contraste e comportamento das sombras e altas luzes",
+  "14_chromatic_hierarchy": "Paleta de cores real predominante e cores de acento na imagem",
+  "22_optical_effects": "Efeitos ópticos, profundidade de campo (bokeh), brilho ou ilusão visual",
+  "19_mass_and_fill_treatment": "Distribuição de áreas cheias, sólidas e vazadas",
+  "17_linework_typology": "Linguagem visual e estilo (fotografia realista, ilustração vetorial, gravura, pintura, 3D, etc.)",
+  "18_stroke_weight_and_pressure": "Qualidade dos traços, nitidez de detalhes ou finura das linhas",
+  "20_edge_definition": "Definição de recorte e bordas entre sujeito e fundo",
+  "21_texture_and_surface_grain": "Texturas reais visíveis (pelagem, pele, tecido, metal, grão fotográfico, papel)",
+  "24_medium_simulation": "Sugestão de adaptação para estampa Silk HD 300 DPI em malha de algodão",
+  "25_zonal_complexity_map": "Onde está concentrado o maior nível de detalhe na imagem",
+  "26_autonomous_signature_dna": "Resumo em 1 frase do diferencial visual marcante desta referência"
+}`;
+
+  for (const model of GEMINI_VISION_MODELS) {
+    try {
+      const res = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            contents: [
+              {
+                role: 'user',
+                parts: [
+                  { inline_data: { mime_type: mimeType, data: base64Data } },
+                  { text: prompt },
+                ],
+              },
+            ],
+            generationConfig: {
+              temperature: 0.2,
+              responseMimeType: 'application/json',
+            },
+          }),
+        }
+      );
+
+      if (!res.ok) continue;
+      const data = await res.json();
+      const rawText =
+        data?.candidates?.[0]?.content?.parts
+          ?.map((p: any) => p?.text || '')
+          .join('')
+          .trim() || '';
+
+      if (!rawText) continue;
+      const cleanJson = rawText
+        .replace(/^```json\s*/i, '')
+        .replace(/^```\s*/i, '')
+        .replace(/```$/i, '')
+        .trim();
+      const parsed = JSON.parse(cleanJson);
+      if (parsed && typeof parsed === 'object' && parsed['04_primary_subject']) {
+        return parsed as Partial<WritingMatrix26>;
+      }
+    } catch (err) {
+      console.warn(`Gemini Vision (${model}) falhou na leitura da referência:`, err);
+    }
+  }
+  return null;
+}
+
 export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url);
   const action = searchParams.get('action') || 'search';
@@ -307,9 +414,11 @@ export async function POST(req: NextRequest) {
       };
 
       let tempFileToClean: string | null = null;
+      let refImageBuffer: Buffer | null = null;
 
       try {
-        const { localTempPath } = await downloadImageToTempOrBuffer(referenceUrl);
+        const { buffer, localTempPath } = await downloadImageToTempOrBuffer(referenceUrl);
+        refImageBuffer = buffer;
         if (localTempPath.includes('ref_temp_')) {
           tempFileToClean = localTempPath;
         }
@@ -479,14 +588,35 @@ export async function POST(req: NextRequest) {
         };
       }
 
+      // LEITURA VISUAL REAL COM GEMINI VISION (enxerga a imagem de verdade!)
+      let visionSource: 'GEMINI_VISION' | 'FALLBACK_TEMPLATE' = 'FALLBACK_TEMPLATE';
+      if (refImageBuffer) {
+        const visionResult = await analyzeImageWithGeminiVision(
+          refImageBuffer,
+          category,
+          focusText
+        );
+        if (visionResult) {
+          readingMatrix26 = {
+            ...readingMatrix26,
+            ...visionResult,
+          };
+          visionSource = 'GEMINI_VISION';
+        }
+      }
+
       return NextResponse.json({
         success: true,
+        visionSource,
         scannerMetrics,
         readingMatrix26,
         recommendedDisabledKeys,
         subjectCategory: category,
         hasHumanSubject: category === 'HUMAN',
-        message: `✓ JSON de Leitura extraído na Categoria [${category}]${focusText ? ` com realce humano em "${focusText}"` : ''}!`,
+        message:
+          visionSource === 'GEMINI_VISION'
+            ? `✓ Leitura Visual Real concluída via Gemini Vision (${category})!`
+            : `✓ Leitura extraída (modo fallback heurístico · ${category}).`,
       });
     }
 
