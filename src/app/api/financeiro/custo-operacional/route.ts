@@ -3,7 +3,7 @@ import { prisma } from '@/lib/db';
 
 export const dynamic = 'force-dynamic';
 
-const COST_MATRIX_KEY = 'ava_custo_operacional_v2';
+const COST_MATRIX_KEY = 'ava_custo_operacional_v3';
 
 export type CostOrigin = 'ARMANDO_PESSOAL' | 'CONTA_PJ_AVA' | 'INCLUSO_VPS' | 'SEM_MENSALIDADE';
 
@@ -203,14 +203,14 @@ export const INITIAL_OPERATIONAL_COSTS: OperationalCostItem[] = [
     paidMonths: [],
   },
   {
-    id: 'vendas-openrouter',
+    id: 'vendas-gemini-hub',
     department: '06 · Mkt Vendas',
     service: 'Hub IA Compartilhado (Agentes Cognitivos)',
-    providerApi: 'OpenRouter',
+    providerApi: 'Google Gemini (Chave Única)',
     agentsDemand: 'Sofia SAC, Copywriter, Growth, Curador',
     dueDay: 10,
-    monthlyCostBrl: 50.0,
-    costNote: 'Consumo sob demanda',
+    monthlyCostBrl: 0,
+    costNote: 'Mesma chave Gemini (US$ 10 grátis)',
     origin: 'CONTA_PJ_AVA',
     status: 'SOB_DEMANDA',
     paidMonths: [],

@@ -176,12 +176,6 @@ export default function FinanceiroPage() {
   };
 
   const totalMonthly = costItems.reduce((acc, i) => acc + (Number(i.monthlyCostBrl) || 0), 0);
-  const totalArmando = costItems
-    .filter((i) => i.origin === 'ARMANDO_PESSOAL')
-    .reduce((acc, i) => acc + (Number(i.monthlyCostBrl) || 0), 0);
-  const totalPj = costItems
-    .filter((i) => i.origin === 'CONTA_PJ_AVA')
-    .reduce((acc, i) => acc + (Number(i.monthlyCostBrl) || 0), 0);
 
   const scheduledItems = costItems
     .filter((i) => i.dueDay !== null && (i.monthlyCostBrl > 0 || i.id === 'fin-das'))
@@ -252,28 +246,14 @@ export default function FinanceiroPage() {
 
           {openMatrix && (
             <div className={styles.accordionBody} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-              <div className={styles.kpiGrid}>
-                <div className={styles.kpiCard}>
+              <div className={styles.flexRowBetween} style={{ flexWrap: 'wrap', gap: '12px' }}>
+                <div className={styles.kpiCard} style={{ minWidth: '240px' }}>
                   <span className={styles.kpiLabel}>Custo Operacional Mensal</span>
                   <div className={styles.kpiValue}>
                     R$ {totalMonthly.toFixed(2).replace('.', ',')}
                   </div>
                 </div>
-                <div className={styles.kpiCard}>
-                  <span className={styles.kpiLabel}>Cartão Armando (Migrar p/ PJ)</span>
-                  <div className={`${styles.kpiValue} ${styles.textDanger}`}>
-                    R$ {totalArmando.toFixed(2).replace('.', ',')}
-                  </div>
-                </div>
-                <div className={styles.kpiCard}>
-                  <span className={styles.kpiLabel}>Conta PJ AVA</span>
-                  <div className={styles.kpiValue}>
-                    R$ {totalPj.toFixed(2).replace('.', ',')}
-                  </div>
-                </div>
-              </div>
 
-              <div className={styles.flexRowBetween}>
                 <button
                   type="button"
                   onClick={() => setShowAddForm((prev) => !prev)}
@@ -310,7 +290,7 @@ export default function FinanceiroPage() {
                     type="text"
                     value={newProvider}
                     onChange={(e) => setNewProvider(e.target.value)}
-                    placeholder="Fornecedor / API"
+                    placeholder="Fornecedor"
                     className={styles.inputField}
                     required
                   />
@@ -339,15 +319,6 @@ export default function FinanceiroPage() {
                     placeholder="R$ / mês"
                     className={styles.inputField}
                   />
-                  <select
-                    value={newOrigin}
-                    onChange={(e) => setNewOrigin(e.target.value as CostOrigin)}
-                    className={styles.inputField}
-                  >
-                    {Object.entries(ORIGIN_LABELS).map(([k, v]) => (
-                      <option key={k} value={k}>{v}</option>
-                    ))}
-                  </select>
                   <button type="submit" disabled={saving} className={styles.btnPrimary}>
                     Salvar
                   </button>
@@ -364,7 +335,6 @@ export default function FinanceiroPage() {
                       <th>Agentes / Demanda</th>
                       <th>Dia Venc.</th>
                       <th>Mensal (R$)</th>
-                      <th>Origem</th>
                       <th>Status</th>
                       <th></th>
                     </tr>
@@ -409,24 +379,6 @@ export default function FinanceiroPage() {
                             }
                             style={{ width: '74px', fontSize: '11px', padding: '3px 5px', fontWeight: 700 }}
                           />
-                        </td>
-                        <td>
-                          <select
-                            value={item.origin}
-                            onChange={(e) =>
-                              handleUpdateItem(item.id, { origin: e.target.value as CostOrigin })
-                            }
-                            style={{
-                              fontSize: '11px',
-                              padding: '3px 4px',
-                              color: item.origin === 'ARMANDO_PESSOAL' ? '#991B1B' : '#1D1D1F',
-                              fontWeight: item.origin === 'ARMANDO_PESSOAL' ? 700 : 500,
-                            }}
-                          >
-                            {Object.entries(ORIGIN_LABELS).map(([k, v]) => (
-                              <option key={k} value={k}>{v}</option>
-                            ))}
-                          </select>
                         </td>
                         <td>
                           <select

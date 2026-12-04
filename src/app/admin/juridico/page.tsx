@@ -5,6 +5,7 @@ import Link from 'next/link';
 import AdminHeader from '../AdminHeader';
 import styles from '../admin-cockpit.module.css';
 import { WorkflowPersistentState } from '@/lib/workflowState';
+import type { CompanyDocumentsData } from '@/app/api/juridico/empresa/route';
 
 interface BlockchainArchiveEntry {
   id: string;
@@ -28,9 +29,66 @@ interface LexMessage {
   model?: string;
 }
 
+const COMPANY_DOC_GROUPS: {
+  title: string;
+  fields: { key: keyof CompanyDocumentsData; label: string; placeholder?: string }[];
+}[] = [
+  {
+    title: 'Identificação Empresarial',
+    fields: [
+      { key: 'razaoSocial', label: 'Razão Social' },
+      { key: 'nomeFantasia', label: 'Nome Fantasia' },
+      { key: 'cnpj', label: 'CNPJ', placeholder: '00.000.000/0001-00' },
+      { key: 'inscricaoEstadual', label: 'Inscrição Estadual (IE)' },
+      { key: 'inscricaoMunicipal', label: 'Inscrição Municipal' },
+      { key: 'regimeTributario', label: 'Regime Tributário' },
+      { key: 'cnaePrincipal', label: 'CNAE Principal' },
+      { key: 'cnaesSecundarios', label: 'CNAEs Secundários' },
+      { key: 'nireDataAbertura', label: 'NIRE / Data de Abertura' },
+    ],
+  },
+  {
+    title: 'Endereço & Contato',
+    fields: [
+      { key: 'cep', label: 'CEP', placeholder: '29000-000' },
+      { key: 'logradouro', label: 'Logradouro' },
+      { key: 'numero', label: 'Número' },
+      { key: 'complemento', label: 'Complemento' },
+      { key: 'bairro', label: 'Bairro' },
+      { key: 'cidadeUf', label: 'Cidade / UF' },
+      { key: 'emailCorporativo', label: 'E-mail Corporativo / Integrações' },
+      { key: 'telefoneWhatsapp', label: 'Telefone / WhatsApp Comercial' },
+      { key: 'siteOficial', label: 'Site Oficial' },
+    ],
+  },
+  {
+    title: 'Representante Legal (Gateways & Marketplaces)',
+    fields: [
+      { key: 'socioAdminNome', label: 'Sócio Administrador (Nome Completo)' },
+      { key: 'socioAdminCpf', label: 'CPF', placeholder: '000.000.000-00' },
+      { key: 'socioAdminRgCnh', label: 'RG / CNH / CIN' },
+      { key: 'socioAdminNascimento', label: 'Data de Nascimento', placeholder: 'DD/MM/AAAA' },
+    ],
+  },
+  {
+    title: 'Dados Bancários PJ & Fiscal',
+    fields: [
+      { key: 'bancoPj', label: 'Banco PJ' },
+      { key: 'agenciaContaPj', label: 'Agência e Conta PJ' },
+      { key: 'chavePixPj', label: 'Chave PIX PJ' },
+      { key: 'certificadoA1Validade', label: 'Certificado e-CNPJ A1 (Validade)' },
+      { key: 'protocoloInpi', label: 'Protocolo INPI (Marca)' },
+    ],
+  },
+];
+
 export default function JuridicoPage() {
   const [openBlockchain, setOpenBlockchain] = useState(false);
   const [openDrLex, setOpenDrLex] = useState(false);
+  const [openCompanyDocs, setOpenCompanyDocs] = useState(false);
+
+  const [companyDocs, setCompanyDocs] = useState<CompanyDocumentsData | null>(null);
+  const [savingCompanyDocs, setSavingCompanyDocs] = useState(false);
 
   // Estado Blockchain (Peça Piloto + Registrador Avulso + Histórico Real .ots)
   const [wfState, setWfState] = useState<WorkflowPersistentState | null>(null);
@@ -49,7 +107,7 @@ export default function JuridicoPage() {
   const [lexConnected, setLexConnected] = useState(false);
   const [lexConnecting, setLexConnecting] = useState(false);
   const [lexStatusNote, setLexStatusNote] = useState<string | null>(null);
-  const [lexModelName, setLexModelName] = useState<string>('gemini-2.5-flash');
+  const [lexModelName, setLexModelName] = useState<string>('gemini-3-flash-preview');
   const [lexQuestion, setLexQuestion] = useState('');
   const [lexAttachmentName, setLexAttachmentName] = useState('');
   const [lexAttachmentText, setLexAttachmentText] = useState('');
@@ -69,9 +127,10 @@ export default function JuridicoPage() {
 
   const fetchAllData = useCallback(async () => {
     try {
-      const [wfRes, bcRes] = await Promise.all([
+      const [wfRes, bcRes, docsRes] = await Promise.all([
         fetch('/api/admin/workflow', { cache: 'no-store' }),
         fetch('/api/juridico/blockchain', { cache: 'no-store' }),
+        fetch('/api/juridico/empresa', { cache: 'no-store' }),
       ]);
       if (wfRes.ok) {
         const data = await wfRes.json();
@@ -83,10 +142,50 @@ export default function JuridicoPage() {
           setBlockchainRecords(bcData.records);
         }
       }
+      if (docsRes.ok) {
+        const dData = await docsRes.json();
+        if (dData.success && dData.data) {
+          setCompanyDocs(dData.data);
+        }
+      }
     } catch (err) {
       console.error('Erro ao carregar dados do Jurídico:', err);
     }
   }, []);
+
+  const handleSaveCompanyDocs = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!companyDocs) return;
+    setSavingCompanyDocs(true);
+    try {
+      const res = await fetch('/api/juridico/empresa', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ data: companyDocs }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        setCompanyDocs(data.data);
+        showToast('Documentos da Empresa salvos.');
+      } else {
+        showToast(data.error || 'Erro ao salvar.', true);
+      }
+    } catch {
+      showToast('Erro de conexão ao salvar Documentos da Empresa.', true);
+    } finally {
+      setSavingCompanyDocs(false);
+    }
+  };
+
+  const handleCopyField = async (value: string, label: string) => {
+    if (!value.trim()) return;
+    try {
+      await navigator.clipboard.writeText(value);
+      showToast(`${label} copiado.`);
+    } catch {
+      showToast('Não foi possível copiar.', true);
+    }
+  };
 
   useEffect(() => {
     fetchAllData();
@@ -700,6 +799,103 @@ export default function JuridicoPage() {
                 </>
               )}
             </div>
+          )}
+        </section>
+
+        {/* =================================================================== */}
+        {/* CARD 3: DOCUMENTOS DA EMPRESA (DADOS PARA CADASTROS & INTEGRAÇÕES)  */}
+        {/* =================================================================== */}
+        <section className={styles.moduleCard}>
+          <div
+            className={styles.accordionHeaderBar}
+            onClick={() => setOpenCompanyDocs(!openCompanyDocs)}
+          >
+            <div className={styles.accordionTitleGroup}>
+              <h2 className={styles.cardHeadingNoBorder}>Documentos da Empresa</h2>
+            </div>
+            <div className={styles.accordionRightGroup} onClick={(e) => e.stopPropagation()}>
+              <button
+                type="button"
+                onClick={() => setOpenCompanyDocs(!openCompanyDocs)}
+                className={`${styles.accordionToggleBtn} ${
+                  openCompanyDocs ? styles.accordionToggleBtnOpen : ''
+                }`}
+                aria-label={openCompanyDocs ? 'Recolher' : 'Expandir'}
+                title={openCompanyDocs ? 'Recolher' : 'Expandir'}
+              >
+                {openCompanyDocs ? '▴' : '▾'}
+              </button>
+            </div>
+          </div>
+
+          {openCompanyDocs && companyDocs && (
+            <form
+              onSubmit={handleSaveCompanyDocs}
+              className={styles.accordionBody}
+              style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}
+            >
+              {COMPANY_DOC_GROUPS.map((group) => (
+                <div
+                  key={group.title}
+                  className={styles.innerCard}
+                  style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}
+                >
+                  <div className={styles.decisionTitle}>{group.title}</div>
+                  <div
+                    style={{
+                      display: 'grid',
+                      gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))',
+                      gap: '10px',
+                    }}
+                  >
+                    {group.fields.map((field) => {
+                      const val = String(companyDocs[field.key] || '');
+                      return (
+                        <div key={field.key} style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                          <label className={styles.kpiLabel}>{field.label}</label>
+                          <div style={{ display: 'flex', gap: '6px' }}>
+                            <input
+                              type="text"
+                              value={val}
+                              placeholder={field.placeholder || ''}
+                              onChange={(e) =>
+                                setCompanyDocs((prev) =>
+                                  prev ? { ...prev, [field.key]: e.target.value } : prev
+                                )
+                              }
+                              className={styles.inputField}
+                              style={{ flex: 1, fontSize: '12px' }}
+                            />
+                            {val.trim() && (
+                              <button
+                                type="button"
+                                onClick={() => handleCopyField(val, field.label)}
+                                className={styles.executiveHeaderBtn}
+                                style={{ padding: '4px 8px', fontSize: '10.5px' }}
+                                title={`Copiar ${field.label}`}
+                              >
+                                Copiar
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              ))}
+
+              <div className={styles.flexRowBetween}>
+                <span style={{ fontSize: '11px', color: '#6E6E73' }}>
+                  {companyDocs.updatedAt
+                    ? `Última atualização: ${new Date(companyDocs.updatedAt).toLocaleString('pt-BR')}`
+                    : ''}
+                </span>
+                <button type="submit" disabled={savingCompanyDocs} className={styles.btnPrimary}>
+                  {savingCompanyDocs ? 'Salvando...' : 'Salvar Dados da Empresa'}
+                </button>
+              </div>
+            </form>
           )}
         </section>
       </main>
