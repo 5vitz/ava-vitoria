@@ -35,6 +35,28 @@ interface ProductBuilderCardProps {
   onNotify?: (msg: string) => void;
 }
 
+type MatrixCategoryTab =
+  | 'I_ONTOLOGICO'
+  | 'II_EPISTEMOLOGICO'
+  | 'III_METODOLOGICO'
+  | 'IV_EXTENSAO_MDV'
+  | 'CUSTOM';
+
+interface CustomPromptKey {
+  id: string;
+  label: string;
+  value: string;
+  enabled: boolean;
+}
+
+const MATRIX_CATEGORY_TABS: Array<{ id: MatrixCategoryTab; label: string }> = [
+  { id: 'I_ONTOLOGICO', label: 'I. Ontológico (01–07)' },
+  { id: 'II_EPISTEMOLOGICO', label: 'II. Epistemológico (08–16)' },
+  { id: 'III_METODOLOGICO', label: 'III. Metodológico (17–24)' },
+  { id: 'IV_EXTENSAO_MDV', label: 'IV. DNA & Zonas (25–26)' },
+  { id: 'CUSTOM', label: '+ Extras' },
+];
+
 const HUMAN_ANATOMY_KEYS: Array<keyof WritingMatrix26> = [
   '10_focal_anchor_point',
   '11_dynamic_force_vectors',
@@ -59,13 +81,16 @@ export default function ProductBuilderCard({
   const [artworkCode, setArtworkCode] = useState('OP01');
   const [artworkTitle, setArtworkTitle] = useState('Obra 01');
 
-  // Passo 3 · Referência (Magnific Search + Upload Local)
+  // Passo 3 · Referência (Magnific Search + Upload Local + Paginação/Fechar)
   const [searchTerm, setSearchTerm] = useState('op art geometric monochrome');
+  const [searchLimit, setSearchLimit] = useState<number>(18);
+  const [searchPage, setSearchPage] = useState<number>(1);
   const [searchingRefs, setSearchingRefs] = useState(false);
   const [refResults, setRefResults] = useState<MagnificRefItem[]>([]);
+  const [showRefResults, setShowRefResults] = useState<boolean>(false);
   const [selectedRef, setSelectedRef] = useState<MagnificRefItem | null>(null);
 
-  // Passo 4 & 5 · Prompt de Leitura x Prompt de Escrita (26 Chaves)
+  // Passo 4 & 5 · Prompt de Leitura x Prompt de Escrita (Categorias + Tela Cheia + Novas Chaves)
   const [decomposing, setDecomposing] = useState(false);
   const [readingMatrix, setReadingMatrix] = useState<WritingMatrix26 | null>(null);
   const [writingMatrix, setWritingMatrix] = useState<WritingMatrix26>({
@@ -75,6 +100,11 @@ export default function ProductBuilderCard({
     () => new Set(HUMAN_ANATOMY_KEYS)
   );
   const [openMatrixEditor, setOpenMatrixEditor] = useState(false);
+  const [activeCategory, setActiveCategory] = useState<MatrixCategoryTab>('I_ONTOLOGICO');
+  const [isMatrixFullscreen, setIsMatrixFullscreen] = useState(false);
+  const [customKeys, setCustomKeys] = useState<CustomPromptKey[]>([]);
+  const [newKeyLabel, setNewKeyLabel] = useState('');
+  const [newKeyValue, setNewKeyValue] = useState('');
   const [compiledPrompt, setCompiledPrompt] = useState('');
   const [promptDirty, setPromptDirty] = useState(false);
 
@@ -108,13 +138,29 @@ export default function ProductBuilderCard({
     loadGridItems();
   }, [loadGridItems]);
 
-  // Recalcula o Prompt Compilado quando Matriz / Tipo de Arte / Chaves mudam
+  // Tecla ESC fecha o modo Tela Cheia do editor de chaves
+  useEffect(() => {
+    if (!isMatrixFullscreen) return;
+    const onKeyDown = (ev: KeyboardEvent) => {
+      if (ev.key === 'Escape') setIsMatrixFullscreen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isMatrixFullscreen]);
+
+  // Recalcula o Prompt Compilado quando Matriz / Tipo de Arte / Chaves / Chaves Extras mudam
   const autoCompiledPrompt = useMemo(() => {
-    return compilePromptFromMatrix26(writingMatrix, artworkTitle, {
+    const basePrompt = compilePromptFromMatrix26(writingMatrix, artworkTitle, {
       subjectCategory: artType,
       disabledKeys,
     });
-  }, [writingMatrix, artworkTitle, artType, disabledKeys]);
+    const activeExtras = customKeys.filter((k) => k.enabled && k.value.trim().length > 0);
+    if (activeExtras.length === 0) return basePrompt;
+    const extrasText = activeExtras
+      .map((k) => `• ${k.label}: ${k.value.trim()}`)
+      .join('\n');
+    return `${basePrompt}\n${extrasText}`;
+  }, [writingMatrix, artworkTitle, artType, disabledKeys, customKeys]);
 
   useEffect(() => {
     if (!promptDirty) {
@@ -137,20 +183,21 @@ export default function ProductBuilderCard({
     setPromptDirty(false);
   };
 
-  // Passo 3: Buscar imagens de referência via Magnific/Freepik
-  const handleSearchReferences = async (e?: React.FormEvent) => {
-    if (e) e.preventDefault();
+  // Passo 3: Buscar imagens de referência via Magnific/Freepik (com limite até 100 e paginação)
+  const fetchReferencesPage = async (pageToLoad: number, limitToLoad: number) => {
     setSearchingRefs(true);
     try {
       const res = await fetch(
         `/api/atelier/magnific?action=search&term=${encodeURIComponent(
           searchTerm.trim() || collectionTheme
-        )}&limit=18`,
+        )}&limit=${limitToLoad}&page=${pageToLoad}`,
         { cache: 'no-store' }
       );
       const data = await res.json();
       if (data.success && Array.isArray(data.resources)) {
         setRefResults(data.resources);
+        setSearchPage(pageToLoad);
+        setShowRefResults(true);
       } else {
         onNotify?.(data.error || 'Nenhum resultado encontrado na busca.');
       }
@@ -159,6 +206,24 @@ export default function ProductBuilderCard({
     } finally {
       setSearchingRefs(false);
     }
+  };
+
+  const handleSearchReferences = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    await fetchReferencesPage(1, searchLimit);
+  };
+
+  const handleAddCustomKey = () => {
+    const label = newKeyLabel.trim();
+    const value = newKeyValue.trim();
+    if (!label || !value) return;
+    setCustomKeys((prev) => [
+      ...prev,
+      { id: `custom-${Date.now()}`, label, value, enabled: true },
+    ]);
+    setNewKeyLabel('');
+    setNewKeyValue('');
+    setPromptDirty(false);
   };
 
   // Passo 3: Upload local de referência (ou arte pronta para teste direto no Studio)
@@ -389,6 +454,7 @@ export default function ProductBuilderCard({
           imageUrl: generatedArtUrl,
           compiledPrompt,
           writingMatrix26: writingMatrix,
+          customKeys: customKeys.filter((k) => k.enabled),
           stampedAt: new Date().toISOString(),
         },
         null,
@@ -429,6 +495,210 @@ export default function ProductBuilderCard({
     } finally {
       setSendingJuridico(false);
     }
+  };
+
+  // Renderizador compartilhado do Editor por Categorias (funciona no Card e em Tela Cheia)
+  const renderMatrixCategoryEditor = () => {
+    const visibleCanonicalKeys =
+      activeCategory === 'CUSTOM'
+        ? []
+        : MATRIX_26_KEYS_METADATA.filter((m) => m.axis === activeCategory);
+
+    return (
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+        {/* Menu de Categorias — exibe 1 categoria por vez */}
+        <div className={studioStyles.categoryTabsBar}>
+          {MATRIX_CATEGORY_TABS.map((tab) => {
+            const countLabel =
+              tab.id === 'CUSTOM' && customKeys.length > 0
+                ? `${tab.label} (${customKeys.length})`
+                : tab.label;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setActiveCategory(tab.id)}
+                className={`${studioStyles.categoryTabBtn} ${
+                  activeCategory === tab.id ? studioStyles.categoryTabBtnActive : ''
+                }`}
+              >
+                {countLabel}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Chaves Canônicas da Categoria Ativa */}
+        {activeCategory !== 'CUSTOM' && (
+          <div className={studioStyles.matrixGrid}>
+            {visibleCanonicalKeys.map((meta) => {
+              const isDisabled = disabledKeys.has(meta.key);
+              return (
+                <div
+                  key={meta.key}
+                  className={`${studioStyles.matrixKeyCard} ${
+                    isDisabled ? studioStyles.matrixKeyCardDisabled : ''
+                  }`}
+                >
+                  <div className={studioStyles.matrixKeyTop}>
+                    <span className={studioStyles.matrixKeyName}>
+                      #{meta.number} · {meta.label}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => toggleMatrixKey(meta.key)}
+                      className={studioStyles.miniActionBtn}
+                      style={{ flex: 'none', padding: '3px 10px' }}
+                    >
+                      {isDisabled ? 'Desligada' : 'Ligada'}
+                    </button>
+                  </div>
+
+                  {readingMatrix ? (
+                    <div className={studioStyles.matrixKeyCols}>
+                      <div className={studioStyles.matrixKeyColSingle}>
+                        <span className={styles.formLabel}>Leitura</span>
+                        <div className={studioStyles.matrixReadText}>
+                          {readingMatrix[meta.key]}
+                        </div>
+                      </div>
+                      <div className={studioStyles.matrixKeyColSingle}>
+                        <span className={styles.formLabel}>Escrita</span>
+                        <textarea
+                          rows={3}
+                          disabled={isDisabled}
+                          value={writingMatrix[meta.key]}
+                          onChange={(e) => {
+                            setWritingMatrix((prev) => ({
+                              ...prev,
+                              [meta.key]: e.target.value,
+                            }));
+                            setPromptDirty(false);
+                          }}
+                          className={styles.formTextarea}
+                        />
+                      </div>
+                    </div>
+                  ) : (
+                    <textarea
+                      rows={3}
+                      disabled={isDisabled}
+                      value={writingMatrix[meta.key]}
+                      onChange={(e) => {
+                        setWritingMatrix((prev) => ({
+                          ...prev,
+                          [meta.key]: e.target.value,
+                        }));
+                        setPromptDirty(false);
+                      }}
+                      className={styles.formTextarea}
+                    />
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        {/* Aba + Extras: Inclusão e Edição de Novas Chaves */}
+        {activeCategory === 'CUSTOM' && (
+          <div className={studioStyles.matrixGrid}>
+            <div className={studioStyles.newKeyBox}>
+              <span className={studioStyles.matrixKeyName}>Incluir Nova Chave no Prompt</span>
+              <div className={styles.autoGridSmall}>
+                <div>
+                  <label className={styles.formLabel}>Nome da Chave</label>
+                  <input
+                    type="text"
+                    value={newKeyLabel}
+                    onChange={(e) => setNewKeyLabel(e.target.value)}
+                    placeholder="Ex: Paleta Exclusiva / Restrição de Fundo"
+                    className={styles.formInput}
+                  />
+                </div>
+                <div>
+                  <label className={styles.formLabel}>Valor</label>
+                  <input
+                    type="text"
+                    value={newKeyValue}
+                    onChange={(e) => setNewKeyValue(e.target.value)}
+                    placeholder="Descreva a diretriz desta nova chave..."
+                    className={styles.formInput}
+                  />
+                </div>
+              </div>
+              <div className={styles.flexRowStart}>
+                <button
+                  type="button"
+                  onClick={handleAddCustomKey}
+                  disabled={!newKeyLabel.trim() || !newKeyValue.trim()}
+                  className={styles.btnPrimary}
+                >
+                  + Adicionar Chave
+                </button>
+              </div>
+            </div>
+
+            {customKeys.map((ck) => (
+              <div
+                key={ck.id}
+                className={`${studioStyles.matrixKeyCard} ${
+                  !ck.enabled ? studioStyles.matrixKeyCardDisabled : ''
+                }`}
+              >
+                <div className={studioStyles.matrixKeyTop}>
+                  <span className={studioStyles.matrixKeyName}>{ck.label}</span>
+                  <div className={styles.flexRowStart}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCustomKeys((prev) =>
+                          prev.map((item) =>
+                            item.id === ck.id ? { ...item, enabled: !item.enabled } : item
+                          )
+                        );
+                        setPromptDirty(false);
+                      }}
+                      className={studioStyles.miniActionBtn}
+                      style={{ flex: 'none', padding: '3px 10px' }}
+                    >
+                      {ck.enabled ? 'Ligada' : 'Desligada'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCustomKeys((prev) => prev.filter((item) => item.id !== ck.id));
+                        setPromptDirty(false);
+                      }}
+                      className={studioStyles.miniActionBtn}
+                      style={{ flex: 'none', padding: '3px 8px' }}
+                      title="Excluir chave"
+                    >
+                      ×
+                    </button>
+                  </div>
+                </div>
+                <textarea
+                  rows={2}
+                  disabled={!ck.enabled}
+                  value={ck.value}
+                  onChange={(e) => {
+                    const nextVal = e.target.value;
+                    setCustomKeys((prev) =>
+                      prev.map((item) =>
+                        item.id === ck.id ? { ...item, value: nextVal } : item
+                      )
+                    );
+                    setPromptDirty(false);
+                  }}
+                  className={styles.formTextarea}
+                />
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    );
   };
 
   return (
@@ -536,6 +806,23 @@ export default function ProductBuilderCard({
                 placeholder="Buscar referência (ex: op art geometric black white)..."
                 className={styles.formInput}
               />
+              <select
+                value={searchLimit}
+                onChange={(e) => {
+                  const nextLimit = Number(e.target.value);
+                  setSearchLimit(nextLimit);
+                  if (showRefResults) {
+                    fetchReferencesPage(1, nextLimit);
+                  }
+                }}
+                className={studioStyles.refLimitSelect}
+                title="Imagens por página"
+              >
+                <option value={18}>18 / pág</option>
+                <option value={36}>36 / pág</option>
+                <option value={60}>60 / pág</option>
+                <option value={100}>100 / pág</option>
+              </select>
               <button
                 type="submit"
                 disabled={searchingRefs}
@@ -545,28 +832,64 @@ export default function ProductBuilderCard({
               </button>
             </form>
 
-            {refResults.length > 0 && (
-              <div className={studioStyles.refGrid}>
-                {refResults.map((item) => {
-                  const isSel = selectedRef?.id === item.id;
-                  return (
-                    <div
-                      key={item.id}
-                      onClick={() => setSelectedRef(item)}
-                      className={`${studioStyles.refThumbCard} ${
-                        isSel ? studioStyles.refThumbCardSelected : ''
-                      }`}
+            {showRefResults && refResults.length > 0 && (
+              <>
+                <div className={studioStyles.refToolbarRow}>
+                  <span className={studioStyles.stepMeta}>
+                    {refResults.length} resultado(s) · Página {searchPage}
+                  </span>
+                  <div className={styles.flexRowStart}>
+                    <button
+                      type="button"
+                      disabled={searchingRefs || searchPage <= 1}
+                      onClick={() => fetchReferencesPage(searchPage - 1, searchLimit)}
+                      className={styles.btnSecondary}
+                      style={{ padding: '4px 9px' }}
                     >
-                      <img
-                        src={item.previewUrl}
-                        alt={item.title}
-                        className={studioStyles.refThumbImg}
-                      />
-                      <span className={studioStyles.refThumbLabel}>{item.title}</span>
-                    </div>
-                  );
-                })}
-              </div>
+                      ‹
+                    </button>
+                    <button
+                      type="button"
+                      disabled={searchingRefs}
+                      onClick={() => fetchReferencesPage(searchPage + 1, searchLimit)}
+                      className={styles.btnSecondary}
+                      style={{ padding: '4px 9px' }}
+                    >
+                      ›
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setShowRefResults(false)}
+                      className={styles.btnSecondary}
+                      style={{ padding: '4px 10px' }}
+                    >
+                      Fechar ×
+                    </button>
+                  </div>
+                </div>
+
+                <div className={studioStyles.refGrid}>
+                  {refResults.map((item) => {
+                    const isSel = selectedRef?.id === item.id;
+                    return (
+                      <div
+                        key={item.id}
+                        onClick={() => setSelectedRef(item)}
+                        className={`${studioStyles.refThumbCard} ${
+                          isSel ? studioStyles.refThumbCardSelected : ''
+                        }`}
+                      >
+                        <img
+                          src={item.previewUrl}
+                          alt={item.title}
+                          className={studioStyles.refThumbImg}
+                        />
+                        <span className={studioStyles.refThumbLabel}>{item.title}</span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </>
             )}
 
             {selectedRef && (
@@ -604,62 +927,28 @@ export default function ProductBuilderCard({
           <div className={studioStyles.stepBlock}>
             <div className={studioStyles.stepHeader}>
               <h3 className={studioStyles.stepTitle}>5 - Prompt de Escrita</h3>
-              <button
-                type="button"
-                onClick={() => setOpenMatrixEditor(!openMatrixEditor)}
-                className={styles.btnSecondary}
-              >
-                {openMatrixEditor ? 'Recolher 26 Chaves ▴' : 'Editar 26 Chaves ▾'}
-              </button>
+              <div className={styles.flexRowStart}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOpenMatrixEditor(true);
+                    setIsMatrixFullscreen(true);
+                  }}
+                  className={styles.btnSecondary}
+                >
+                  Expandir Tela Cheia ⛶
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setOpenMatrixEditor(!openMatrixEditor)}
+                  className={styles.btnSecondary}
+                >
+                  {openMatrixEditor ? 'Recolher Chaves ▴' : 'Editar Chaves ▾'}
+                </button>
+              </div>
             </div>
 
-            {openMatrixEditor && (
-              <div className={studioStyles.matrixGrid}>
-                {MATRIX_26_KEYS_METADATA.map((meta) => {
-                  const isDisabled = disabledKeys.has(meta.key);
-                  return (
-                    <div
-                      key={meta.key}
-                      className={`${studioStyles.matrixKeyCard} ${
-                        isDisabled ? studioStyles.matrixKeyCardDisabled : ''
-                      }`}
-                    >
-                      <div className={studioStyles.matrixKeyTop}>
-                        <span className={studioStyles.matrixKeyName}>
-                          #{meta.number} · {meta.label}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => toggleMatrixKey(meta.key)}
-                          className={studioStyles.miniActionBtn}
-                          style={{ flex: 'none', padding: '2px 8px' }}
-                        >
-                          {isDisabled ? 'Desligada' : 'Ligada'}
-                        </button>
-                      </div>
-                      {readingMatrix && (
-                        <div className={studioStyles.matrixReadText}>
-                          <strong>Leitura:</strong> {readingMatrix[meta.key]}
-                        </div>
-                      )}
-                      <textarea
-                        rows={2}
-                        disabled={isDisabled}
-                        value={writingMatrix[meta.key]}
-                        onChange={(e) => {
-                          setWritingMatrix((prev) => ({
-                            ...prev,
-                            [meta.key]: e.target.value,
-                          }));
-                          setPromptDirty(false);
-                        }}
-                        className={styles.formTextarea}
-                      />
-                    </div>
-                  );
-                })}
-              </div>
-            )}
+            {openMatrixEditor && !isMatrixFullscreen && renderMatrixCategoryEditor()}
 
             <div>
               <label className={styles.formLabel}>Prompt Compilado (Editável)</label>
@@ -674,6 +963,49 @@ export default function ProductBuilderCard({
               />
             </div>
           </div>
+
+          {/* MODO TELA CHEIA DO EDITOR DE CHAVES */}
+          {isMatrixFullscreen && (
+            <div
+              className={studioStyles.matrixFullscreenBackdrop}
+              onClick={() => setIsMatrixFullscreen(false)}
+            >
+              <div
+                className={studioStyles.matrixFullscreenPanel}
+                onClick={(e) => e.stopPropagation()}
+              >
+                <div className={studioStyles.matrixFullscreenHeader}>
+                  <h3 className={styles.cardHeadingNoBorder}>
+                    5 - Prompt de Escrita · Editor por Categorias ({artworkTitle})
+                  </h3>
+                  <button
+                    type="button"
+                    onClick={() => setIsMatrixFullscreen(false)}
+                    className={styles.btnPrimary}
+                  >
+                    Reduzir / Fechar Tela Cheia ×
+                  </button>
+                </div>
+
+                <div className={studioStyles.matrixFullscreenBody}>
+                  {renderMatrixCategoryEditor()}
+
+                  <div className={studioStyles.stepBlock}>
+                    <label className={styles.formLabel}>Prompt Compilado (Editável)</label>
+                    <textarea
+                      rows={5}
+                      value={compiledPrompt}
+                      onChange={(e) => {
+                        setCompiledPrompt(e.target.value);
+                        setPromptDirty(true);
+                      }}
+                      className={styles.formTextarea}
+                    />
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
 
           {/* PASSO 6 · GERAÇÃO DA ARTE (300 DPI DIMONA) + SHA-256 + JURÍDICO */}
           <div className={studioStyles.stepBlock}>
