@@ -193,6 +193,44 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ success: true, items: updated });
     }
 
+    // 6. Salvar Prompt de Escrita (chaves editadas + chaves extras + prompt compilado) no PostgreSQL
+    if (action === 'SAVE_WRITING_PROMPT') {
+      const artworkCode = String(body?.artworkCode || 'OP01').trim().toUpperCase();
+      const payload = {
+        artworkCode,
+        artworkTitle: String(body?.artworkTitle || ''),
+        artType: String(body?.artType || 'GEOMETRIC'),
+        writingMatrix: body?.writingMatrix || {},
+        disabledKeys: Array.isArray(body?.disabledKeys) ? body.disabledKeys : [],
+        customKeys: Array.isArray(body?.customKeys) ? body.customKeys : [],
+        compiledPrompt: String(body?.compiledPrompt || ''),
+        savedAt: new Date().toISOString(),
+      };
+      const promptJsonStr = JSON.stringify(payload);
+      const sha256 = crypto.createHash('sha256').update(promptJsonStr).digest('hex');
+
+      const key = 'ava_writing_prompts_v1';
+      const existingRow = await prisma.siteSettings.findUnique({ where: { config_key: key } });
+      const map =
+        existingRow?.config_value && typeof existingRow.config_value === 'object'
+          ? { ...(existingRow.config_value as Record<string, any>) }
+          : {};
+      map[artworkCode] = { ...payload, sha256 };
+
+      await prisma.siteSettings.upsert({
+        where: { config_key: key },
+        update: { config_value: map as any },
+        create: { config_key: key, config_value: map as any },
+      });
+
+      return NextResponse.json({
+        success: true,
+        sha256,
+        savedAt: payload.savedAt,
+        message: `Prompt de Escrita (${artworkCode}) salvo no banco de dados.`,
+      });
+    }
+
     return NextResponse.json({ success: false, error: 'Ação desconhecida.' }, { status: 400 });
   } catch (err: any) {
     return NextResponse.json(

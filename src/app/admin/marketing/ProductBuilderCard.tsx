@@ -149,6 +149,9 @@ export default function ProductBuilderCard({
   const [newKeyValue, setNewKeyValue] = useState('');
   const [compiledPrompt, setCompiledPrompt] = useState('');
   const [promptDirty, setPromptDirty] = useState(false);
+  const [savingPrompt, setSavingPrompt] = useState(false);
+  const [promptSavedAt, setPromptSavedAt] = useState<string | null>(null);
+  const [showJsonPreview, setShowJsonPreview] = useState(false);
 
   // Passo 6 · Geração da Arte 300 DPI + SHA-256 + Envio ao Jurídico
   const [generatingArt, setGeneratingArt] = useState(false);
@@ -266,6 +269,36 @@ export default function ProductBuilderCard({
     setNewKeyLabel('');
     setNewKeyValue('');
     setPromptDirty(false);
+  };
+
+  const handleSaveWritingPrompt = async () => {
+    setSavingPrompt(true);
+    try {
+      const res = await fetch('/api/admin/product-grid', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'SAVE_WRITING_PROMPT',
+          artworkCode,
+          artworkTitle,
+          artType,
+          writingMatrix,
+          disabledKeys: Array.from(disabledKeys),
+          customKeys,
+          compiledPrompt: autoCompiledPrompt,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || 'Erro ao salvar Prompt de Escrita.');
+      }
+      setPromptSavedAt(data.savedAt || new Date().toISOString());
+      onNotify?.(data.message || 'Prompt de Escrita salvo no banco de dados.');
+    } catch (err: any) {
+      onNotify?.(err?.message || 'Erro ao salvar Prompt de Escrita.');
+    } finally {
+      setSavingPrompt(false);
+    }
   };
 
   // Passo 3: Upload local de referência (ou arte pronta para teste direto no Studio)
@@ -975,6 +1008,23 @@ export default function ProductBuilderCard({
               <div className={styles.flexRowStart}>
                 <button
                   type="button"
+                  disabled={savingPrompt}
+                  onClick={handleSaveWritingPrompt}
+                  className={styles.btnPrimary}
+                >
+                  {savingPrompt ? 'Salvando...' : 'Salvar'}
+                </button>
+                {promptSavedAt && (
+                  <button
+                    type="button"
+                    onClick={() => setShowJsonPreview(true)}
+                    className={styles.btnSecondary}
+                  >
+                    Visualizar JSON
+                  </button>
+                )}
+                <button
+                  type="button"
                   onClick={() => {
                     setOpenMatrixEditor(true);
                     setIsMatrixFullscreen(true);
@@ -993,20 +1043,13 @@ export default function ProductBuilderCard({
               </div>
             </div>
 
-            {openMatrixEditor && !isMatrixFullscreen && renderMatrixCategoryEditor()}
+            {promptSavedAt && (
+              <div className={studioStyles.stepMeta}>
+                Prompt de Escrita salvo no banco ({new Date(promptSavedAt).toLocaleTimeString('pt-BR')}) — pronto para gerar a imagem no Passo 6.
+              </div>
+            )}
 
-            <div>
-              <label className={styles.formLabel}>Prompt Compilado (Editável)</label>
-              <textarea
-                rows={4}
-                value={compiledPrompt}
-                onChange={(e) => {
-                  setCompiledPrompt(e.target.value);
-                  setPromptDirty(true);
-                }}
-                className={styles.formTextarea}
-              />
-            </div>
+            {openMatrixEditor && !isMatrixFullscreen && renderMatrixCategoryEditor()}
           </div>
 
           {/* MODO TELA CHEIA DO EDITOR DE CHAVES */}
@@ -1023,30 +1066,82 @@ export default function ProductBuilderCard({
                   <h3 className={styles.cardHeadingNoBorder}>
                     5 - Prompt de Escrita · Editor por Categorias ({artworkTitle})
                   </h3>
-                  <button
-                    type="button"
-                    onClick={() => setIsMatrixFullscreen(false)}
-                    className={styles.btnPrimary}
-                  >
-                    Reduzir / Fechar Tela Cheia ×
-                  </button>
+                  <div className={styles.flexRowStart}>
+                    <button
+                      type="button"
+                      disabled={savingPrompt}
+                      onClick={handleSaveWritingPrompt}
+                      className={styles.btnPrimary}
+                    >
+                      {savingPrompt ? 'Salvando...' : 'Salvar'}
+                    </button>
+                    {promptSavedAt && (
+                      <button
+                        type="button"
+                        onClick={() => setShowJsonPreview(true)}
+                        className={styles.btnSecondary}
+                      >
+                        Visualizar JSON
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setIsMatrixFullscreen(false)}
+                      className={styles.btnSecondary}
+                    >
+                      Fechar Tela Cheia ×
+                    </button>
+                  </div>
                 </div>
 
                 <div className={studioStyles.matrixFullscreenBody}>
                   {renderMatrixCategoryEditor()}
+                </div>
+              </div>
+            </div>
+          )}
 
-                  <div className={studioStyles.stepBlock}>
-                    <label className={styles.formLabel}>Prompt Compilado (Editável)</label>
-                    <textarea
-                      rows={5}
-                      value={compiledPrompt}
-                      onChange={(e) => {
-                        setCompiledPrompt(e.target.value);
-                        setPromptDirty(true);
-                      }}
-                      className={styles.formTextarea}
-                    />
-                  </div>
+          {/* MODAL OPCIONAL: VISUALIZAR JSON DE ESCRITA EM TELA CHEIA */}
+          {showJsonPreview && (
+            <div
+              className={studioStyles.matrixFullscreenBackdrop}
+              onClick={() => setShowJsonPreview(false)}
+            >
+              <div
+                className={studioStyles.matrixFullscreenPanel}
+                onClick={(e) => e.stopPropagation()}
+              >
+                <div className={studioStyles.matrixFullscreenHeader}>
+                  <h3 className={styles.cardHeadingNoBorder}>
+                    JSON de Escrita — {artworkCode} ({artworkTitle})
+                  </h3>
+                  <button
+                    type="button"
+                    onClick={() => setShowJsonPreview(false)}
+                    className={styles.btnPrimary}
+                  >
+                    Fechar ×
+                  </button>
+                </div>
+                <div className={studioStyles.matrixFullscreenBody}>
+                  <pre
+                    className={styles.jsonInspectorDrawer}
+                    style={{ margin: 0, maxHeight: 'none', flex: 1, whiteSpace: 'pre-wrap' }}
+                  >
+                    {JSON.stringify(
+                      {
+                        artworkCode,
+                        artworkTitle,
+                        artType,
+                        writingMatrix,
+                        disabledKeys: Array.from(disabledKeys),
+                        customKeys: customKeys.filter((k) => k.enabled),
+                        compiledPrompt,
+                      },
+                      null,
+                      2
+                    )}
+                  </pre>
                 </div>
               </div>
             </div>
