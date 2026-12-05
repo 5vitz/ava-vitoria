@@ -425,8 +425,8 @@
    ========================================================================== */
 .galleryGrid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
-  gap: 14px;
+  grid-template-columns: repeat(auto-fill, minmax(195px, 1fr));
+  gap: 12px;
 }
 
 .galleryCard {
@@ -560,6 +560,100 @@
 
 .miniActionBtn:hover {
   background: rgba(0, 0, 0, 0.08);
+}
+
+.miniActionBtnActive {
+  background: rgba(220, 38, 38, 0.14);
+  color: #991B1B;
+  border-color: rgba(220, 38, 38, 0.55);
+}
+
+/* Carrossel de Tamanhos & SKUs dentro do Card de Cor */
+.sizeCarouselBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  padding: 5px 8px;
+  background: #F5F5F8;
+  border-top: 1px solid rgba(0, 0, 0, 0.08);
+  border-bottom: 1px solid rgba(0, 0, 0, 0.08);
+}
+
+.sizeCarouselArrow {
+  width: 22px;
+  height: 22px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  font-weight: 700;
+  background: #FFFFFF;
+  color: #1D1D1F;
+  border: 1px solid rgba(0, 0, 0, 0.22);
+  border-radius: 2px;
+  cursor: pointer;
+  flex-shrink: 0;
+  padding: 0;
+  line-height: 1;
+}
+
+.sizeCarouselArrow:hover:not(:disabled) {
+  background: rgba(0, 0, 0, 0.07);
+}
+
+.sizeCarouselArrow:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.sizeCarouselPills {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 3px;
+  flex: 1;
+}
+
+.sizeCarouselPill {
+  min-width: 24px;
+  padding: 2px 5px;
+  font-size: 10px;
+  font-weight: 700;
+  background: #FFFFFF;
+  color: #52525B;
+  border: 1px solid rgba(0, 0, 0, 0.18);
+  border-radius: 2px;
+  cursor: pointer;
+}
+
+.sizeCarouselPillActive {
+  background: rgba(220, 38, 38, 0.14);
+  color: #991B1B;
+  border-color: rgba(220, 38, 38, 0.55);
+}
+
+/* Faixa de Variações Adaptativas (Fundo Claro / Fundo Escuro / Especial) no Studio */
+.variantBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 10px;
+  background: #F5F5F8;
+  border: 1px solid rgba(0, 0, 0, 0.15);
+  border-radius: 3px;
+}
+
+.variantBadge {
+  font-size: 10px;
+  font-weight: 600;
+  padding: 2px 6px;
+  border-radius: 2px;
+  background: #FFFFFF;
+  border: 1px solid rgba(0, 0, 0, 0.18);
+  color: #3F3F46;
 }
 
 @media (max-width: 900px) {

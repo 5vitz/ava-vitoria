@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useMemo } from 'react';
+import Link from 'next/link';
 import styles from '../admin-cockpit.module.css';
 import studioStyles from './marketing-studio.module.css';
 import { ProductGridItem, buildDimonaOrderPayload } from '@/lib/productGrid';
@@ -9,20 +10,52 @@ interface ProductGridGalleryProps {
   items: ProductGridItem[];
   onItemsChange: (items: ProductGridItem[]) => void;
   onNotify?: (msg: string) => void;
+  /**
+   * 'technical' (Depto 07): 1 Card por Cor + Carrossel de Tamanhos/SKUs + Arte | Fábrica + JSON (Pronto para Produção)
+   * 'atelier'   (Depto 08): 1 Card por Cor + Carrossel de Tamanhos/SKUs + Arte | Fábrica | Vitrine | Lookbook + Geração IA
+   */
+  mode?: 'technical' | 'atelier';
+  title?: string;
 }
 
-type CardViewMode = 'mockup' | 'arte' | 'lookbook';
+type CardViewMode = 'arte' | 'mockup' | 'vitrine' | 'lookbook';
+
+interface ColorCardGroup {
+  groupKey: string;
+  artworkCode: string;
+  artworkTitle: string;
+  productModelId: string;
+  productName: string;
+  colorCode: string;
+  colorName: string;
+  colorHex: string;
+  sizes: ProductGridItem[];
+}
+
+const SIZE_ORDER = ['PP', 'P', 'M', 'G', 'GG', 'XG', 'XGG', 'G1', 'G2', 'G3', 'G4', 'U', 'UN'];
+
+function sortSizes(a: ProductGridItem, b: ProductGridItem): number {
+  const ia = SIZE_ORDER.indexOf(a.size.toUpperCase());
+  const ib = SIZE_ORDER.indexOf(b.size.toUpperCase());
+  if (ia !== -1 && ib !== -1) return ia - ib;
+  if (ia !== -1) return -1;
+  if (ib !== -1) return 1;
+  return a.size.localeCompare(b.size);
+}
 
 export default function ProductGridGallery({
   items,
   onItemsChange,
   onNotify,
+  mode = 'technical',
+  title,
 }: ProductGridGalleryProps) {
   const [filterModel, setFilterModel] = useState<string>('ALL');
   const [filterColor, setFilterColor] = useState<string>('ALL');
-  const [viewModeByCard, setViewModeByCard] = useState<Record<string, CardViewMode>>({});
+  const [viewModeByGroup, setViewModeByGroup] = useState<Record<string, CardViewMode>>({});
+  const [sizeIndexByGroup, setSizeIndexByGroup] = useState<Record<string, number>>({});
   const [inspectingJsonItem, setInspectingJsonItem] = useState<ProductGridItem | null>(null);
-  const [generatingLookbookFor, setGeneratingLookbookFor] = useState<string | null>(null);
+  const [generatingKey, setGeneratingKey] = useState<string | null>(null);
 
   const uniqueModels = useMemo(
     () => Array.from(new Map(items.map((i) => [i.productModelId, i.productName])).entries()),
@@ -45,28 +78,73 @@ export default function ProductGridGallery({
     });
   }, [items, filterModel, filterColor]);
 
-  const handleDeleteCard = async (id: string) => {
+  // Agrupamento inteligente: 1 Card por Cor (Arte + Modelo + Cor), com todos os tamanhos no Carrossel interno
+  const colorGroups = useMemo<ColorCardGroup[]>(() => {
+    const map = new Map<string, ColorCardGroup>();
+    for (const it of filteredItems) {
+      const groupKey = `${it.artworkCode}__${it.productModelId}__${it.colorCode}`;
+      const existing = map.get(groupKey);
+      if (existing) {
+        existing.sizes.push(it);
+      } else {
+        map.set(groupKey, {
+          groupKey,
+          artworkCode: it.artworkCode,
+          artworkTitle: it.artworkTitle,
+          productModelId: it.productModelId,
+          productName: it.productName,
+          colorCode: it.colorCode,
+          colorName: it.colorName,
+          colorHex: it.colorHex,
+          sizes: [it],
+        });
+      }
+    }
+    const groups = Array.from(map.values());
+    for (const g of groups) {
+      g.sizes.sort(sortSizes);
+    }
+    return groups;
+  }, [filteredItems]);
+
+  const handleDeleteColorGroup = async (group: ColorCardGroup) => {
     try {
       const res = await fetch('/api/admin/product-grid', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'DELETE_ITEM', id }),
+        body: JSON.stringify({
+          action: 'DELETE_COLOR_GROUP',
+          artworkCode: group.artworkCode,
+          productModelId: group.productModelId,
+          colorCode: group.colorCode,
+        }),
       });
       const data = await res.json();
       if (data.success) {
         onItemsChange(data.items || []);
+        onNotify?.(`Cor ${group.colorName} (${group.sizes.length} SKUs) removida da Grade.`);
       }
     } catch {
-      onNotify?.('Erro ao remover item da grade.');
+      onNotify?.('Erro ao remover cor da Grade.');
     }
   };
 
-  // Geração sob demanda do Lookbook 9:16 via Magnific IA
-  const handleGenerateLookbook = async (item: ProductGridItem) => {
-    setGeneratingLookbookFor(item.id);
-    onNotify?.(`Solicitando Lookbook editorial 9:16 (${item.productName} · ${item.colorName}) na Magnific...`);
+  // Geração sob demanda via Magnific IA: 'vitrine' (Modelo vestindo com dobras reais) ou 'lookbook' (Pose elegante + cenário 9:16)
+  const handleGenerateEditorial = async (
+    group: ColorCardGroup,
+    activeItem: ProductGridItem,
+    kind: 'vitrine' | 'lookbook'
+  ) => {
+    const taskKey = `${group.groupKey}:${kind}`;
+    setGeneratingKey(taskKey);
+    const label = kind === 'vitrine' ? 'Mockup de Vitrine (Modelo)' : 'Lookbook 9:16 (Cenário)';
+    onNotify?.(`Gerando ${label} para ${group.productName} · ${group.colorName}...`);
+
     try {
-      const prompt = `High-fashion minimalist editorial lookbook photograph (Balenciaga studio aesthetic), full-body urban model wearing a ${item.colorName} ${item.productName} featuring the artwork "${item.artworkTitle}" cleanly printed on the chest. Clean ivory off-white studio backdrop (#FEFCF5), soft natural gallery lighting, crisp fabric drape, 9:16 vertical portrait, ultra-sharp editorial fashion photography.`;
+      const prompt =
+        kind === 'vitrine'
+          ? `High-fashion e-commerce studio photograph (Balenciaga / luxury streetwear lookbook), real fashion model wearing a ${group.colorName} ${group.productName} featuring the artwork "${group.artworkTitle}" naturally printed on the chest, realistic soft cotton fabric folds and drape following the artwork, clean neutral off-white ivory studio background (#FEFCF5), crisp natural gallery lighting, editorial realism, 3:4 portrait.`
+          : `High-fashion luxury editorial lookbook photograph, stylish urban model in an elegant full-body pose wearing a ${group.colorName} ${group.productName} with the artwork "${group.artworkTitle}" cleanly printed on the chest, set inside a minimalist contemporary architectural concrete gallery scenario with dramatic soft natural light, ultra-sharp editorial fashion photography, 9:16 vertical portrait.`;
 
       const res = await fetch('/api/atelier/magnific', {
         method: 'POST',
@@ -74,16 +152,15 @@ export default function ProductGridGallery({
         body: JSON.stringify({
           action: 'GENERATE_MYSTIC_IMAGE',
           prompt,
-          aspectRatio: 'social_story_9_16',
+          aspectRatio: kind === 'lookbook' ? 'social_story_9_16' : 'classic_4_3',
           resolution: '2k',
         }),
       });
       const data = await res.json();
       if (!data.success || !data.taskId) {
-        throw new Error(data.error || 'Falha ao iniciar geração do Lookbook.');
+        throw new Error(data.error || `Falha ao iniciar geração de ${label}.`);
       }
 
-      // Polling leve até finalizar
       let finalImageUrl: string | null = null;
       for (let attempt = 0; attempt < 24; attempt++) {
         await new Promise((r) => setTimeout(r, 3500));
@@ -99,134 +176,185 @@ export default function ProductGridGallery({
           break;
         }
         if (pollData.status === 'FAILED') {
-          throw new Error('Geração do Lookbook falhou na Magnific.');
+          throw new Error(`Geração de ${label} falhou na Magnific.`);
         }
       }
 
       if (!finalImageUrl) {
-        throw new Error('Tempo limite atingido na geração do Lookbook. Tente novamente.');
+        throw new Error(`Tempo limite atingido na geração de ${label}. Tente novamente.`);
       }
 
-      // Salva no /api/media/... para URL pública persistente
       const upRes = await fetch('/api/admin/product-grid', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           action: 'UPLOAD_MEDIA',
           dataUrl: finalImageUrl,
-          prefix: `lookbook_${item.artworkCode}_${item.colorCode}`,
+          prefix: `${kind}_${group.artworkCode}_${group.colorCode}`,
         }),
       });
       const upData = await upRes.json();
-      const publicLookbookUrl = upData.success && upData.url ? upData.url : finalImageUrl;
+      const publicUrl = upData.success && upData.url ? upData.url : finalImageUrl;
 
-      // Vincula o Lookbook a todos os tamanhos desta mesma cor/modelo/arte
       const bindRes = await fetch('/api/admin/product-grid', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          action: 'UPDATE_ITEM_LOOKBOOK',
-          avaCode: item.avaCode,
-          artworkCode: item.artworkCode,
-          productModelId: item.productModelId,
-          colorCode: item.colorCode,
-          lookbookUrl: publicLookbookUrl,
-        }),
+        body: JSON.stringify(
+          kind === 'vitrine'
+            ? {
+                action: 'UPDATE_ITEM_VITRINE_MOCKUP',
+                avaCode: activeItem.avaCode,
+                artworkCode: group.artworkCode,
+                productModelId: group.productModelId,
+                colorCode: group.colorCode,
+                vitrineMockupUrl: publicUrl,
+              }
+            : {
+                action: 'UPDATE_ITEM_LOOKBOOK',
+                avaCode: activeItem.avaCode,
+                artworkCode: group.artworkCode,
+                productModelId: group.productModelId,
+                colorCode: group.colorCode,
+                lookbookUrl: publicUrl,
+              }
+        ),
       });
       const bindData = await bindRes.json();
       if (bindData.success) {
         onItemsChange(bindData.items || []);
-        setViewModeByCard((prev) => ({ ...prev, [item.id]: 'lookbook' }));
-        onNotify?.(`Lookbook 9:16 salvo e vinculado a todos os tamanhos de ${item.colorName}.`);
+        setViewModeByGroup((prev) => ({ ...prev, [group.groupKey]: kind }));
+        onNotify?.(
+          `${label} salvo e vinculado automaticamente aos ${group.sizes.length} tamanhos de ${group.colorName}.`
+        );
       }
     } catch (err: any) {
-      onNotify?.(err?.message || 'Erro ao gerar Lookbook.');
+      onNotify?.(err?.message || `Erro ao gerar ${label}.`);
     } finally {
-      setGeneratingLookbookFor(null);
+      setGeneratingKey(null);
     }
   };
+
+  const defaultTitle =
+    mode === 'atelier'
+      ? `Galeria Artística da Coleção (${colorGroups.length} ${colorGroups.length === 1 ? 'cor' : 'cores'} · ${filteredItems.length} SKUs)`
+      : `8 - Prévia Técnica da Grade (${colorGroups.length} ${colorGroups.length === 1 ? 'cor' : 'cores'} · ${filteredItems.length} SKUs)`;
 
   return (
     <div className={studioStyles.stepBlock}>
       <div className={studioStyles.stepHeader}>
-        <h3 className={studioStyles.stepTitle}>
-          8 - Galeria / Grade de Produtos da Coleção ({filteredItems.length})
-        </h3>
+        <h3 className={studioStyles.stepTitle}>{title || defaultTitle}</h3>
 
-        {items.length > 0 && (
-          <div className={styles.flexRowStart}>
-            <select
-              value={filterModel}
-              onChange={(e) => setFilterModel(e.target.value)}
-              className={styles.formSelect}
-              style={{ width: 'auto' }}
-            >
-              <option value="ALL">Todos os modelos</option>
-              {uniqueModels.map(([id, name]) => (
-                <option key={id} value={id}>
-                  {name}
-                </option>
-              ))}
-            </select>
+        <div className={styles.flexRowStart}>
+          {items.length > 0 && (
+            <>
+              <select
+                value={filterModel}
+                onChange={(e) => setFilterModel(e.target.value)}
+                className={styles.formSelect}
+                style={{ width: 'auto' }}
+              >
+                <option value="ALL">Todos os modelos</option>
+                {uniqueModels.map(([id, name]) => (
+                  <option key={id} value={id}>
+                    {name}
+                  </option>
+                ))}
+              </select>
 
-            <select
-              value={filterColor}
-              onChange={(e) => setFilterColor(e.target.value)}
-              className={styles.formSelect}
-              style={{ width: 'auto' }}
+              <select
+                value={filterColor}
+                onChange={(e) => setFilterColor(e.target.value)}
+                className={styles.formSelect}
+                style={{ width: 'auto' }}
+              >
+                <option value="ALL">Todas as cores</option>
+                {uniqueColors.map(([code, c]) => (
+                  <option key={code} value={code}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+            </>
+          )}
+
+          {mode === 'technical' && colorGroups.length > 0 && (
+            <Link
+              href="/admin/atelier"
+              className={styles.btnPrimary}
+              style={{ textDecoration: 'none', padding: '5px 10px', fontSize: '11px' }}
             >
-              <option value="ALL">Todas as cores</option>
-              {uniqueColors.map(([code, c]) => (
-                <option key={code} value={code}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
-          </div>
-        )}
+              Apresentação Artística (Depto 08) ➔
+            </Link>
+          )}
+        </div>
       </div>
 
-      {filteredItems.length === 0 ? (
+      {colorGroups.length === 0 ? (
         <div className={studioStyles.stepMeta}>
-          Nenhum card na Grade ainda. Posicione a arte no Passo 7 (Studio) e clique em &ldquo;Aplicar no Mix &amp; Gerar Grade&rdquo;.
+          {mode === 'atelier'
+            ? 'Nenhum produto técnico recebido ainda. Gere a arte e o Mockup Técnico no Depto 07 (Marketing de Produto) para montar a apresentação artística aqui.'
+            : 'Nenhum card na Grade ainda. Posicione a arte no Passo 7 (Studio Técnico) e clique em "Aplicar no Mix & Gerar Grade".'}
         </div>
       ) : (
         <div className={studioStyles.galleryGrid}>
-          {filteredItems.map((item) => {
-            const mode: CardViewMode = viewModeByCard[item.id] || 'mockup';
+          {colorGroups.map((group) => {
+            const rawIdx = sizeIndexByGroup[group.groupKey] ?? 0;
+            const activeIdx = Math.min(Math.max(rawIdx, 0), group.sizes.length - 1);
+            const activeItem = group.sizes[activeIdx];
+
+            const defaultView: CardViewMode =
+              mode === 'atelier'
+                ? activeItem.vitrineMockupUrl
+                  ? 'vitrine'
+                  : activeItem.lookbookUrl
+                  ? 'lookbook'
+                  : 'mockup'
+                : 'mockup';
+
+            const currentView: CardViewMode = viewModeByGroup[group.groupKey] || defaultView;
+
             const displaySrc =
-              mode === 'arte'
-                ? item.designFrontUrl
-                : mode === 'lookbook'
-                ? item.lookbookUrl || item.mockupFrontUrl
-                : item.mockupFrontUrl;
+              currentView === 'arte'
+                ? activeItem.designFrontUrl
+                : currentView === 'vitrine'
+                ? activeItem.vitrineMockupUrl || activeItem.mockupFrontUrl
+                : currentView === 'lookbook'
+                ? activeItem.lookbookUrl || activeItem.mockupFrontUrl
+                : activeItem.mockupFrontUrl;
+
+            const stepSize = (delta: number) => {
+              const len = group.sizes.length;
+              if (len <= 1) return;
+              const next = (activeIdx + delta + len) % len;
+              setSizeIndexByGroup((prev) => ({ ...prev, [group.groupKey]: next }));
+            };
 
             return (
-              <div key={item.id} className={studioStyles.galleryCard}>
-                {/* TOPO: Bolinha de Cor + Nome do Produto + Tamanho */}
+              <div key={group.groupKey} className={studioStyles.galleryCard}>
+                {/* TOPO: Bolinha de Cor + Nome do Produto + Tamanho Atual */}
                 <div className={studioStyles.galleryCardTop}>
                   <div className={studioStyles.galleryCardProductInfo}>
                     <span
                       className={studioStyles.colorDot}
-                      style={{ backgroundColor: item.colorHex }}
-                      title={item.colorName}
+                      style={{ backgroundColor: group.colorHex }}
+                      title={group.colorName}
                     />
                     <span
                       className={studioStyles.galleryCardProductName}
-                      title={`${item.productName} · ${item.colorName}`}
+                      title={`${group.productName} · ${group.colorName}`}
                     >
-                      {item.productName}
+                      {group.productName}
                     </span>
                   </div>
-                  <span className={studioStyles.galleryCardSizeBadge}>{item.size}</span>
+                  <span className={studioStyles.galleryCardSizeBadge}>{activeItem.size}</span>
                 </div>
 
-                {/* CENTRO: Palco da Arte / Mockup / Lookbook */}
+                {/* CENTRO: Palco Visual (Mantém a mesma imagem ao navegar pelos tamanhos) */}
                 <div className={studioStyles.galleryCardMedia}>
                   {displaySrc ? (
                     <img
                       src={displaySrc}
-                      alt={`${item.artworkTitle} - ${item.productName} ${item.colorName} ${item.size}`}
+                      alt={`${group.artworkTitle} - ${group.productName} ${group.colorName}`}
                       className={studioStyles.galleryCardImg}
                     />
                   ) : (
@@ -234,15 +362,15 @@ export default function ProductGridGallery({
                   )}
                 </div>
 
-                {/* Alternância discreta Arte | Mockup | Lookbook */}
+                {/* ABAS DO PALCO */}
                 <div className={studioStyles.galleryViewTabs}>
                   <button
                     type="button"
                     onClick={() =>
-                      setViewModeByCard((prev) => ({ ...prev, [item.id]: 'arte' }))
+                      setViewModeByGroup((prev) => ({ ...prev, [group.groupKey]: 'arte' }))
                     }
                     className={`${studioStyles.galleryViewTab} ${
-                      mode === 'arte' ? studioStyles.galleryViewTabActive : ''
+                      currentView === 'arte' ? studioStyles.galleryViewTabActive : ''
                     }`}
                   >
                     Arte
@@ -250,63 +378,134 @@ export default function ProductGridGallery({
                   <button
                     type="button"
                     onClick={() =>
-                      setViewModeByCard((prev) => ({ ...prev, [item.id]: 'mockup' }))
+                      setViewModeByGroup((prev) => ({ ...prev, [group.groupKey]: 'mockup' }))
                     }
                     className={`${studioStyles.galleryViewTab} ${
-                      mode === 'mockup' ? studioStyles.galleryViewTabActive : ''
+                      currentView === 'mockup' ? studioStyles.galleryViewTabActive : ''
                     }`}
                   >
-                    Mockup
+                    Fábrica
                   </button>
+                  {mode === 'atelier' && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setViewModeByGroup((prev) => ({ ...prev, [group.groupKey]: 'vitrine' }))
+                        }
+                        className={`${studioStyles.galleryViewTab} ${
+                          currentView === 'vitrine' ? studioStyles.galleryViewTabActive : ''
+                        }`}
+                      >
+                        Vitrine{activeItem.vitrineMockupUrl ? ' ✓' : ''}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setViewModeByGroup((prev) => ({ ...prev, [group.groupKey]: 'lookbook' }))
+                        }
+                        className={`${studioStyles.galleryViewTab} ${
+                          currentView === 'lookbook' ? studioStyles.galleryViewTabActive : ''
+                        }`}
+                      >
+                        Lookbook{activeItem.lookbookUrl ? ' ✓' : ''}
+                      </button>
+                    </>
+                  )}
+                </div>
+
+                {/* CARROSSEL DE TAMANHOS & SKUs (mesma imagem, troca SKUs instantaneamente) */}
+                <div className={studioStyles.sizeCarouselBar}>
                   <button
                     type="button"
-                    onClick={() =>
-                      setViewModeByCard((prev) => ({ ...prev, [item.id]: 'lookbook' }))
-                    }
-                    className={`${studioStyles.galleryViewTab} ${
-                      mode === 'lookbook' ? studioStyles.galleryViewTabActive : ''
-                    }`}
+                    onClick={() => stepSize(-1)}
+                    disabled={group.sizes.length <= 1}
+                    className={studioStyles.sizeCarouselArrow}
+                    title="Tamanho anterior"
                   >
-                    Lookbook{item.lookbookUrl ? ' ✓' : ''}
+                    ‹
+                  </button>
+                  <div className={studioStyles.sizeCarouselPills}>
+                    {group.sizes.map((szItem, idx) => (
+                      <button
+                        key={szItem.id}
+                        type="button"
+                        onClick={() =>
+                          setSizeIndexByGroup((prev) => ({ ...prev, [group.groupKey]: idx }))
+                        }
+                        className={`${studioStyles.sizeCarouselPill} ${
+                          idx === activeIdx ? studioStyles.sizeCarouselPillActive : ''
+                        }`}
+                        title={`SKU Dimona: ${szItem.dimonaSkuId}`}
+                      >
+                        {szItem.size}
+                      </button>
+                    ))}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => stepSize(1)}
+                    disabled={group.sizes.length <= 1}
+                    className={studioStyles.sizeCarouselArrow}
+                    title="Próximo tamanho"
+                  >
+                    ›
                   </button>
                 </div>
 
-                {/* RODAPÉ: SKU Dimona + Cód. AVA */}
+                {/* RODAPÉ: SKU Dimona + Cód. AVA sincronizados com o Carrossel */}
                 <div className={studioStyles.galleryCardFooter}>
                   <div className={studioStyles.gallerySkuRow}>
+                    <span className={studioStyles.gallerySkuLabel}>Cor:</span>
+                    <span>{group.colorName}</span>
+                  </div>
+                  <div className={studioStyles.gallerySkuRow}>
                     <span className={studioStyles.gallerySkuLabel}>Dimona:</span>
-                    <span>{item.dimonaSkuId}</span>
+                    <span>{activeItem.dimonaSkuId}</span>
                   </div>
                   <div className={studioStyles.gallerySkuRow}>
                     <span className={studioStyles.gallerySkuLabel}>Cód. AVA:</span>
-                    <span>{item.avaCode}</span>
+                    <span>{activeItem.avaCode}</span>
                   </div>
                 </div>
 
-                {/* Ações discretas: Lookbook IA + JSON Dimona + Excluir */}
+                {/* AÇÕES: Técnicas no Depto 07 | Artísticas no Depto 08 */}
                 <div className={studioStyles.galleryCardActions}>
+                  {mode === 'atelier' && (
+                    <>
+                      <button
+                        type="button"
+                        disabled={generatingKey !== null}
+                        onClick={() => handleGenerateEditorial(group, activeItem, 'vitrine')}
+                        className={studioStyles.miniActionBtn}
+                        title="Gerar Mockup de Vitrine (Modelo vestindo com dobras reais)"
+                      >
+                        {generatingKey === `${group.groupKey}:vitrine` ? 'Gerando...' : 'Vitrine'}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={generatingKey !== null}
+                        onClick={() => handleGenerateEditorial(group, activeItem, 'lookbook')}
+                        className={studioStyles.miniActionBtn}
+                        title="Gerar Lookbook 9:16 (Modelo em pose + cenário)"
+                      >
+                        {generatingKey === `${group.groupKey}:lookbook` ? 'Gerando...' : 'Lookbook'}
+                      </button>
+                    </>
+                  )}
                   <button
                     type="button"
-                    disabled={generatingLookbookFor === item.id}
-                    onClick={() => handleGenerateLookbook(item)}
+                    onClick={() => setInspectingJsonItem(activeItem)}
                     className={studioStyles.miniActionBtn}
-                    title="Gerar Lookbook 9:16 via Magnific"
-                  >
-                    {generatingLookbookFor === item.id ? 'Gerando...' : 'Lookbook'}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setInspectingJsonItem(item)}
-                    className={studioStyles.miniActionBtn}
-                    title="Ver JSON oficial API v2 Dimona (Depto 04)"
+                    title="Ver JSON oficial API v2 Dimona do tamanho selecionado (Depto 04)"
                   >
                     JSON
                   </button>
                   <button
                     type="button"
-                    onClick={() => handleDeleteCard(item.id)}
+                    onClick={() => handleDeleteColorGroup(group)}
                     className={studioStyles.miniActionBtn}
-                    title="Remover da Grade"
+                    title={`Remover cor ${group.colorName} (${group.sizes.length} SKUs)`}
                   >
                     ×
                   </button>
@@ -322,7 +521,7 @@ export default function ProductGridGallery({
         <div className={styles.jsonInspectorDrawer}>
           <div className={styles.jsonInspectorHeader}>
             <span>
-              Payload Oficial API v2 Dimona (POST /api/v2/order) — {inspectingJsonItem.avaCode}
+              Payload Oficial API v2 Dimona (POST /api/v2/order) — {inspectingJsonItem.avaCode} (Tamanho {inspectingJsonItem.size})
             </span>
             <button
               type="button"

@@ -201,6 +201,55 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ success: true, items: updated });
     }
 
+    // 3B. Vincular Mockup de Vitrine / Instagram (Modelo vestindo com dobras reais) a todos os tamanhos da mesma cor
+    if (action === 'UPDATE_ITEM_VITRINE_MOCKUP') {
+      const { avaCode, artworkCode, productModelId, colorCode, vitrineMockupUrl } = body;
+      if (!vitrineMockupUrl) {
+        return NextResponse.json({ success: false, error: 'vitrineMockupUrl obrigatório.' }, { status: 400 });
+      }
+      const current = await readGridItems();
+      const now = new Date().toISOString();
+      const updated = current.map((it) => {
+        const matchSameColor =
+          artworkCode &&
+          productModelId &&
+          colorCode &&
+          it.artworkCode === artworkCode &&
+          it.productModelId === productModelId &&
+          it.colorCode === colorCode;
+        if (it.avaCode === avaCode || matchSameColor) {
+          return { ...it, vitrineMockupUrl, updatedAt: now };
+        }
+        return it;
+      });
+      await saveGridItems(updated);
+      return NextResponse.json({ success: true, items: updated });
+    }
+
+    // 3C. Publicar / Despublicar grupo de cor na Vitrine Oficial (/) pelo Depto 08
+    if (action === 'UPDATE_STOREFRONT_PUBLISH') {
+      const { artworkCode, productModelId, colorCode, publishedInStorefront, storefrontCoverMode } = body;
+      const current = await readGridItems();
+      const now = new Date().toISOString();
+      const updated = current.map((it) => {
+        if (
+          it.artworkCode === artworkCode &&
+          it.productModelId === productModelId &&
+          it.colorCode === colorCode
+        ) {
+          return {
+            ...it,
+            publishedInStorefront: Boolean(publishedInStorefront),
+            storefrontCoverMode: storefrontCoverMode || it.storefrontCoverMode || 'lookbook',
+            updatedAt: now,
+          };
+        }
+        return it;
+      });
+      await saveGridItems(updated);
+      return NextResponse.json({ success: true, items: updated });
+    }
+
     // 4. Marcar arte como enviada ao Jurídico (Depto 01)
     if (action === 'MARK_JURIDICO_SENT') {
       const { artworkCode, sha256Hash } = body;
@@ -219,11 +268,27 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ success: true, items: updated });
     }
 
-    // 5. Excluir 1 item da Grade
+    // 5. Excluir 1 item (tamanho) da Grade
     if (action === 'DELETE_ITEM') {
       const id = String(body?.id || '');
       const current = await readGridItems();
       const updated = current.filter((it) => it.id !== id);
+      await saveGridItems(updated);
+      return NextResponse.json({ success: true, items: updated });
+    }
+
+    // 5B. Excluir todos os tamanhos de uma cor (Card completo)
+    if (action === 'DELETE_COLOR_GROUP') {
+      const { artworkCode, productModelId, colorCode } = body;
+      const current = await readGridItems();
+      const updated = current.filter(
+        (it) =>
+          !(
+            it.artworkCode === artworkCode &&
+            it.productModelId === productModelId &&
+            it.colorCode === colorCode
+          )
+      );
       await saveGridItems(updated);
       return NextResponse.json({ success: true, items: updated });
     }

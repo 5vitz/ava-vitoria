@@ -50,9 +50,13 @@ export interface ProductGridItem {
   avaCode: string;            // Cód. AVA interno (sku)
   designFrontUrl: string;     // URL pública HTTPS da arte 300 DPI Frente (designs[0])
   designBackUrl?: string;     // URL pública HTTPS da arte 300 DPI Costas (designs[1])
-  mockupFrontUrl: string;     // URL pública HTTPS do mockup Frente (mocks[0])
-  mockupBackUrl?: string;     // URL pública HTTPS do mockup Costas (mocks[1])
-  lookbookUrl?: string;       // URL pública HTTPS do Lookbook 9:16 (Vitrine / Redes Sociais)
+  mockupFrontUrl: string;     // URL pública HTTPS do mockup Técnico Frente (mocks[0] — Fábrica)
+  mockupBackUrl?: string;     // URL pública HTTPS do mockup Técnico Costas (mocks[1] — Fábrica)
+  vitrineMockupUrl?: string;  // URL pública HTTPS do Mockup Editorial (Modelo vestindo — Vitrine / Instagram)
+  lookbookUrl?: string;       // URL pública HTTPS do Lookbook 9:16 (Modelo em pose + Cenário)
+  artVariantProfile?: 'LIGHT_BG' | 'DARK_BG' | 'SPECIAL'; // Perfil adaptativo da arte (Claro / Escuro / Especial)
+  publishedInStorefront?: boolean; // Publicado na Vitrine Oficial (/) pelo Depto 08
+  storefrontCoverMode?: 'vitrine' | 'lookbook' | 'mockup'; // Imagem escolhida como capa na Vitrine (/)
   sha256Hash: string;         // Hash SHA-256 imutável da arte
   juridicoStatus: 'PENDING' | 'SENT' | 'REGISTERED_OTS';
   placement: StudioPlacementConfig;

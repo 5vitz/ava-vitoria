@@ -158,6 +158,108 @@ export default function DimonaMockupStudio({
   ]);
   const [selectedSizes, setSelectedSizes] = useState<string[]>(modelSpec.sizes);
 
+  // Variações Adaptativas da Arte: Fundo Claro (padrão) | Fundo Escuro (padrão) | Variante Especial (opcional)
+  const [artVariantMode, setArtVariantMode] = useState<'AUTO' | 'LIGHT_BG' | 'DARK_BG' | 'SPECIAL'>('AUTO');
+  const [removeLightBg, setRemoveLightBg] = useState<boolean>(true);
+  const [invertDarkBgArt, setInvertDarkBgArt] = useState<boolean>(false);
+  const [specialArtDataUrl, setSpecialArtDataUrl] = useState<string | null>(null);
+  const specialArtImgRef = useRef<HTMLImageElement | null>(null);
+  const [specialArtTick, setSpecialArtTick] = useState(0);
+
+  const isHexDark = (hex: string): boolean => {
+    const clean = hex.replace('#', '');
+    if (clean.length !== 6) return false;
+    const r = parseInt(clean.slice(0, 2), 16);
+    const g = parseInt(clean.slice(2, 4), 16);
+    const b = parseInt(clean.slice(4, 6), 16);
+    return 0.299 * r + 0.587 * g + 0.114 * b < 140;
+  };
+
+  const resolveProfileForColor = useCallback(
+    (colorHex: string): 'LIGHT_BG' | 'DARK_BG' | 'SPECIAL' => {
+      if (artVariantMode === 'SPECIAL' && specialArtImgRef.current) return 'SPECIAL';
+      if (artVariantMode === 'LIGHT_BG') return 'LIGHT_BG';
+      if (artVariantMode === 'DARK_BG') return 'DARK_BG';
+      return isHexDark(colorHex) ? 'DARK_BG' : 'LIGHT_BG';
+    },
+    [artVariantMode]
+  );
+
+  const getProcessedArtSource = useCallback(
+    (profile: 'LIGHT_BG' | 'DARK_BG' | 'SPECIAL'): HTMLImageElement | HTMLCanvasElement | null => {
+      const baseImg =
+        profile === 'SPECIAL' && specialArtImgRef.current
+          ? specialArtImgRef.current
+          : loadedImgRef.current;
+      if (!baseImg || baseImg.naturalWidth === 0) return null;
+
+      // Se não há processamento de pixels necessário, retorna a imagem direta
+      const shouldInvert = profile === 'DARK_BG' && invertDarkBgArt;
+      const shouldKnockout = removeLightBg && profile !== 'SPECIAL';
+      if (!shouldInvert && !shouldKnockout) return baseImg;
+
+      try {
+        const w = Math.min(baseImg.naturalWidth, 1400);
+        const h = Math.round((baseImg.naturalHeight / baseImg.naturalWidth) * w);
+        const c = document.createElement('canvas');
+        c.width = w;
+        c.height = h;
+        const cCtx = c.getContext('2d');
+        if (!cCtx) return baseImg;
+        cCtx.drawImage(baseImg, 0, 0, w, h);
+        const imgData = cCtx.getImageData(0, 0, w, h);
+        const d = imgData.data;
+
+        // Detecta cor de fundo pelos 4 cantos (se forem claros, remove o fundo quadrado creme/branco)
+        const sampleCorner = (px: number, py: number) => {
+          const i = (py * w + px) * 4;
+          return [d[i], d[i + 1], d[i + 2], d[i + 3]];
+        };
+        const corners = [
+          sampleCorner(2, 2),
+          sampleCorner(Math.max(2, w - 3), 2),
+          sampleCorner(2, Math.max(2, h - 3)),
+          sampleCorner(Math.max(2, w - 3), Math.max(2, h - 3)),
+        ];
+        const avgR = corners.reduce((s, v) => s + v[0], 0) / 4;
+        const avgG = corners.reduce((s, v) => s + v[1], 0) / 4;
+        const avgB = corners.reduce((s, v) => s + v[2], 0) / 4;
+        const avgA = corners.reduce((s, v) => s + v[3], 0) / 4;
+        const hasLightSolidBg = avgA > 200 && avgR > 215 && avgG > 208 && avgB > 195;
+
+        for (let i = 0; i < d.length; i += 4) {
+          const a = d[i + 3];
+          if (a === 0) continue;
+          const r = d[i];
+          const g = d[i + 1];
+          const b = d[i + 2];
+
+          if (shouldKnockout && hasLightSolidBg) {
+            const dist = Math.abs(r - avgR) + Math.abs(g - avgG) + Math.abs(b - avgB);
+            if (dist < 42) {
+              d[i + 3] = 0;
+              continue;
+            } else if (dist < 75) {
+              d[i + 3] = Math.round(((dist - 42) / 33) * a);
+            }
+          }
+
+          if (shouldInvert) {
+            d[i] = 255 - r;
+            d[i + 1] = 255 - g;
+            d[i + 2] = 255 - b;
+          }
+        }
+
+        cCtx.putImageData(imgData, 0, 0);
+        return c;
+      } catch {
+        return baseImg;
+      }
+    },
+    [invertDarkBgArt, removeLightBg, specialArtTick]
+  );
+
   const [placement, setPlacement] = useState<StudioPlacementConfig>({
     front: { xPercent: 50, yPercent: 34, scalePercent: 84, enabled: true },
     back: { xPercent: 50, yPercent: 30, scalePercent: 84, enabled: false },
@@ -256,11 +358,14 @@ export default function DimonaMockupStudio({
       const box = getPrintBox();
       const sideCfg = placement[side];
 
-      // Arte aplicada dentro da área útil
-      const img = loadedImgRef.current;
-      if (img && sideCfg.enabled) {
+      // Arte aplicada dentro da área útil (usando a Variação Adaptativa correspondente à cor da malha)
+      const profile = resolveProfileForColor(colorHex);
+      const artSource = getProcessedArtSource(profile);
+      if (artSource && sideCfg.enabled) {
+        const srcW = artSource instanceof HTMLImageElement ? artSource.naturalWidth : artSource.width;
+        const srcH = artSource instanceof HTMLImageElement ? artSource.naturalHeight : artSource.height;
         const targetW = (box.w * sideCfg.scalePercent) / 100;
-        const aspect = img.naturalHeight > 0 ? img.naturalHeight / img.naturalWidth : 1.25;
+        const aspect = srcW > 0 ? srcH / srcW : 1.25;
         let targetH = targetW * aspect;
         let finalW = targetW;
         if (targetH > box.h) {
@@ -276,7 +381,7 @@ export default function DimonaMockupStudio({
         targetCtx.beginPath();
         targetCtx.rect(box.x, box.y, box.w, box.h);
         targetCtx.clip();
-        targetCtx.drawImage(img, drawX, drawY, finalW, targetH);
+        targetCtx.drawImage(artSource, drawX, drawY, finalW, targetH);
         targetCtx.restore();
       }
 
@@ -298,7 +403,7 @@ export default function DimonaMockupStudio({
         targetCtx.restore();
       }
     },
-    [getPrintBox, modelSpec.garmentSilhouette, placement, baseLoadedTick]
+    [getPrintBox, modelSpec.garmentSilhouette, placement, baseLoadedTick, resolveProfileForColor, getProcessedArtSource]
   );
 
   // Carrega a imagem da arte para o Canvas
@@ -373,11 +478,17 @@ export default function DimonaMockupStudio({
     );
   };
 
-  // Gera PNG transparente no gabarito A3 Dimona para designs[]
-  const renderDesignPngDataUrl = (side: 'front' | 'back'): string | null => {
-    const img = loadedImgRef.current;
+  // Gera PNG transparente no gabarito A3 Dimona para designs[] usando a Variação Adaptativa
+  const renderDesignPngDataUrl = (
+    side: 'front' | 'back',
+    profile: 'LIGHT_BG' | 'DARK_BG' | 'SPECIAL'
+  ): string | null => {
+    const artSource = getProcessedArtSource(profile);
     const sideCfg = placement[side];
-    if (!img || !sideCfg.enabled) return null;
+    if (!artSource || !sideCfg.enabled) return null;
+
+    const srcW = artSource instanceof HTMLImageElement ? artSource.naturalWidth : artSource.width;
+    const srcH = artSource instanceof HTMLImageElement ? artSource.naturalHeight : artSource.height;
 
     const outCanvas = document.createElement('canvas');
     // Exportação em alta definição proporcional ao gabarito Dimona
@@ -390,7 +501,7 @@ export default function DimonaMockupStudio({
 
     outCtx.clearRect(0, 0, outW, outH);
     const targetW = (outW * sideCfg.scalePercent) / 100;
-    const aspect = img.naturalHeight > 0 ? img.naturalHeight / img.naturalWidth : 1.25;
+    const aspect = srcW > 0 ? srcH / srcW : 1.25;
     let targetH = targetW * aspect;
     let finalW = targetW;
     if (targetH > outH) {
@@ -402,11 +513,11 @@ export default function DimonaMockupStudio({
     const drawX = Math.max(0, Math.min(outW - finalW, cx - finalW / 2));
     const drawY = Math.max(0, Math.min(outH - targetH, cy - targetH / 2));
 
-    outCtx.drawImage(img, drawX, drawY, finalW, targetH);
+    outCtx.drawImage(artSource, drawX, drawY, finalW, targetH);
     return outCanvas.toDataURL('image/png');
   };
 
-  // Gera PNG do Mockup sem o retângulo vermelho para mocks[]
+  // Gera PNG do Mockup Técnico (Fábrica) sem o retângulo vermelho para mocks[]
   const renderMockupPngDataUrl = (colorHex: string, side: 'front' | 'back'): string => {
     const outCanvas = document.createElement('canvas');
     outCanvas.width = CANVAS_W;
@@ -437,26 +548,45 @@ export default function DimonaMockupStudio({
     }
 
     setSavingGrid(true);
-    setStatusMsg('Exportando gabarito Dimona 300 DPI + Mockups por cor...');
+    setStatusMsg('Exportando gabarito Dimona 300 DPI (Variações Adaptativas) + Mockups Técnicos...');
 
     try {
-      // 1. Exporta e sobe PNG transparente da estampa (Frente e Costas se ativa)
-      const frontDesignDataUrl = renderDesignPngDataUrl('front');
-      const backDesignDataUrl = renderDesignPngDataUrl('back');
+      // Cache por perfil adaptativo para subir 1 única vez por perfil (Claro / Escuro / Especial)
+      const designCache = new Map<
+        string,
+        { front: string; back?: string }
+      >();
 
-      const designFrontUrl = frontDesignDataUrl
-        ? await uploadMediaPng(frontDesignDataUrl, `design_front_${artworkCode}`)
-        : artworkImageUrl;
-      const designBackUrl = backDesignDataUrl
-        ? await uploadMediaPng(backDesignDataUrl, `design_back_${artworkCode}`)
-        : undefined;
+      const getUploadedDesignsForProfile = async (
+        profile: 'LIGHT_BG' | 'DARK_BG' | 'SPECIAL'
+      ) => {
+        const cached = designCache.get(profile);
+        if (cached) return cached;
 
-      // 2. Para cada cor selecionada, gera e sobe o Mockup oficial (sem retângulo vermelho)
+        const frontDesignDataUrl = renderDesignPngDataUrl('front', profile);
+        const backDesignDataUrl = renderDesignPngDataUrl('back', profile);
+
+        const front = frontDesignDataUrl
+          ? await uploadMediaPng(frontDesignDataUrl, `design_front_${artworkCode}_${profile.toLowerCase()}`)
+          : artworkImageUrl;
+        const back = backDesignDataUrl
+          ? await uploadMediaPng(backDesignDataUrl, `design_back_${artworkCode}_${profile.toLowerCase()}`)
+          : undefined;
+
+        const pair = { front, back };
+        designCache.set(profile, pair);
+        return pair;
+      };
+
+      // 2. Para cada cor selecionada, gera e sobe o Mockup Técnico oficial (sem retângulo vermelho)
       const chosenColors = modelSpec.colors.filter((c) => selectedColorCodes.includes(c.code));
       const newGridItems: ProductGridItem[] = [];
       const now = new Date().toISOString();
 
       for (const color of chosenColors) {
+        const profile = resolveProfileForColor(color.hex);
+        const designs = await getUploadedDesignsForProfile(profile);
+
         const mockFrontData = renderMockupPngDataUrl(color.hex, 'front');
         const mockupFrontUrl = await uploadMediaPng(
           mockFrontData,
@@ -472,7 +602,7 @@ export default function DimonaMockupStudio({
           );
         }
 
-        // 3. Gera 1 card da Grade por Tamanho selecionado com SKU oficial Dimona + Cód. AVA
+        // 3. Gera 1 SKU individual por Tamanho (no visual ficam agrupados em 1 Card por Cor com Carrossel)
         for (const size of selectedSizes) {
           const dimonaSkuId = buildDimonaSkuId(selectedModelId, color, size);
           const avaCode = buildAvaProductCode(
@@ -498,10 +628,11 @@ export default function DimonaMockupStudio({
             size,
             dimonaSkuId,
             avaCode,
-            designFrontUrl,
-            designBackUrl,
+            designFrontUrl: designs.front,
+            designBackUrl: designs.back,
             mockupFrontUrl,
             mockupBackUrl,
+            artVariantProfile: profile,
             sha256Hash,
             juridicoStatus,
             placement,
@@ -545,7 +676,7 @@ export default function DimonaMockupStudio({
     <div className={studioStyles.stepBlock}>
       <div className={studioStyles.stepHeader}>
         <h3 className={studioStyles.stepTitle}>
-          7 - Studio de Mockups &amp; Aplicação no Mix (Padrão Dimona)
+          7 - Studio de Mockup Técnico &amp; Variações Adaptativas (Guia de Fábrica Dimona)
         </h3>
         <span className={studioStyles.stepMeta}>{modelSpec.printAreaLabel}</span>
       </div>
@@ -636,6 +767,112 @@ export default function DimonaMockupStudio({
                 </option>
               ))}
             </select>
+          </div>
+
+          {/* Variações Adaptativas da Arte (Padrão Claro / Escuro + Variante Especial opcional) */}
+          <div>
+            <label className={styles.formLabel}>
+              Variação Adaptativa da Arte ({resolveProfileForColor(previewColor.hex) === 'LIGHT_BG' ? 'Fundo Claro' : resolveProfileForColor(previewColor.hex) === 'DARK_BG' ? 'Fundo Escuro' : 'Especial'})
+            </label>
+            <div className={studioStyles.variantBar}>
+              <button
+                type="button"
+                onClick={() => setArtVariantMode('AUTO')}
+                className={`${studioStyles.artTypeBtn} ${
+                  artVariantMode === 'AUTO' ? studioStyles.artTypeBtnActive : ''
+                }`}
+                title="Detecta automaticamente se a malha é clara ou escura"
+              >
+                Auto
+              </button>
+              <button
+                type="button"
+                onClick={() => setArtVariantMode('LIGHT_BG')}
+                className={`${studioStyles.artTypeBtn} ${
+                  artVariantMode === 'LIGHT_BG' ? studioStyles.artTypeBtnActive : ''
+                }`}
+              >
+                Fundo Claro
+              </button>
+              <button
+                type="button"
+                onClick={() => setArtVariantMode('DARK_BG')}
+                className={`${studioStyles.artTypeBtn} ${
+                  artVariantMode === 'DARK_BG' ? studioStyles.artTypeBtnActive : ''
+                }`}
+              >
+                Fundo Escuro
+              </button>
+              <label
+                className={`${studioStyles.artTypeBtn} ${
+                  artVariantMode === 'SPECIAL' ? studioStyles.artTypeBtnActive : ''
+                }`}
+                style={{ cursor: 'pointer' }}
+                title="Opcional: carregar uma arte especial (ex.: Peito/Logo ou cor específica)"
+              >
+                {specialArtDataUrl ? 'Especial ✓' : '+ Variante Especial'}
+                <input
+                  type="file"
+                  accept="image/png,image/webp,image/jpeg"
+                  style={{ display: 'none' }}
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (!file) return;
+                    const reader = new FileReader();
+                    reader.onload = () => {
+                      const dataUrl = String(reader.result || '');
+                      setSpecialArtDataUrl(dataUrl);
+                      const img = new Image();
+                      img.onload = () => {
+                        specialArtImgRef.current = img;
+                        setArtVariantMode('SPECIAL');
+                        setSpecialArtTick((t) => t + 1);
+                      };
+                      img.src = dataUrl;
+                    };
+                    reader.readAsDataURL(file);
+                  }}
+                />
+              </label>
+
+              <label
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '4px',
+                  fontSize: '11px',
+                  color: '#3F3F46',
+                  marginLeft: '4px',
+                  cursor: 'pointer',
+                }}
+              >
+                <input
+                  type="checkbox"
+                  checked={removeLightBg}
+                  onChange={(e) => setRemoveLightBg(e.target.checked)}
+                />
+                Remover fundo claro
+              </label>
+
+              <label
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '4px',
+                  fontSize: '11px',
+                  color: '#3F3F46',
+                  cursor: 'pointer',
+                }}
+                title="Ideal para artes P&B / Op-Art / Tipográficas aplicadas em malhas escuras"
+              >
+                <input
+                  type="checkbox"
+                  checked={invertDarkBgArt}
+                  onChange={(e) => setInvertDarkBgArt(e.target.checked)}
+                />
+                Inverter P&amp;B no escuro
+              </label>
+            </div>
           </div>
 
           {/* Lado Frente / Costas */}
