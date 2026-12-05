@@ -150,6 +150,8 @@ export default function DimonaMockupStudio({
   const modelSpec = getDimonaModelSpec(selectedModelId);
 
   const [activeSide, setActiveSide] = useState<'front' | 'back'>('front');
+  const [showRedGuide, setShowRedGuide] = useState<boolean>(true);
+  const [zoomLevel, setZoomLevel] = useState<number>(1);
   const [previewColor, setPreviewColor] = useState<DimonaColorOption>(modelSpec.colors[0]);
   const [selectedColorCodes, setSelectedColorCodes] = useState<string[]>([
     modelSpec.colors[0]?.code || 'PRT',
@@ -166,7 +168,29 @@ export default function DimonaMockupStudio({
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const loadedImgRef = useRef<HTMLImageElement | null>(null);
+  const baseFrontImgRef = useRef<HTMLImageElement | null>(null);
+  const baseBackImgRef = useRef<HTMLImageElement | null>(null);
+  const [baseLoadedTick, setBaseLoadedTick] = useState(0);
   const draggingRef = useRef(false);
+
+  // Carrega moldes fotográficos reais limpos da camiseta AVA (se disponíveis em public/imagens/mockups/)
+  useEffect(() => {
+    const frontImg = new Image();
+    frontImg.crossOrigin = 'anonymous';
+    frontImg.onload = () => {
+      baseFrontImgRef.current = frontImg;
+      setBaseLoadedTick((t) => t + 1);
+    };
+    frontImg.src = '/imagens/mockups/tshirt_front_white.jpg';
+
+    const backImg = new Image();
+    backImg.crossOrigin = 'anonymous';
+    backImg.onload = () => {
+      baseBackImgRef.current = backImg;
+      setBaseLoadedTick((t) => t + 1);
+    };
+    backImg.src = '/imagens/mockups/tshirt_back_white.jpg';
+  }, []);
 
   // Atualiza cores e tamanhos ao trocar o modelo
   useEffect(() => {
@@ -187,9 +211,48 @@ export default function DimonaMockupStudio({
       targetCtx: CanvasRenderingContext2D,
       colorHex: string,
       side: 'front' | 'back',
-      showRedGuide: boolean
+      renderRedGuide: boolean
     ) => {
-      drawGarmentBase(targetCtx, colorHex, modelSpec.garmentSilhouette, side);
+      const realBase =
+        modelSpec.garmentSilhouette === 'tshirt'
+          ? side === 'front'
+            ? baseFrontImgRef.current
+            : baseBackImgRef.current
+          : null;
+
+      if (realBase && realBase.naturalWidth > 0) {
+        // Renderiza foto real da camiseta limpa com tingimento realista (multiply) preservando as dobras
+        targetCtx.save();
+        targetCtx.clearRect(0, 0, CANVAS_W, CANVAS_H);
+        targetCtx.fillStyle = '#FFFFFF';
+        targetCtx.fillRect(0, 0, CANVAS_W, CANVAS_H);
+
+        // Recorte centralizado da camiseta 9:16 para preencher o palco sem sobras excessivas
+        const srcW = realBase.naturalWidth;
+        const srcH = realBase.naturalHeight;
+        const cropY = Math.round(srcH * 0.21);
+        const cropH = Math.round(srcH * 0.58);
+
+        // Offscreen para tingir apenas a camiseta (mantendo fundo branco puro)
+        const off = document.createElement('canvas');
+        off.width = CANVAS_W;
+        off.height = CANVAS_H;
+        const offCtx = off.getContext('2d');
+        if (offCtx) {
+          offCtx.fillStyle = colorHex;
+          offCtx.fillRect(0, 0, CANVAS_W, CANVAS_H);
+          offCtx.globalCompositeOperation = 'multiply';
+          offCtx.drawImage(realBase, 0, cropY, srcW, cropH, 10, 30, CANVAS_W - 20, CANVAS_H - 60);
+          offCtx.globalCompositeOperation = 'source-over';
+          targetCtx.drawImage(off, 0, 0);
+        } else {
+          targetCtx.drawImage(realBase, 0, cropY, srcW, cropH, 10, 30, CANVAS_W - 20, CANVAS_H - 60);
+        }
+        targetCtx.restore();
+      } else {
+        drawGarmentBase(targetCtx, colorHex, modelSpec.garmentSilhouette, side);
+      }
+
       const box = getPrintBox();
       const sideCfg = placement[side];
 
@@ -218,7 +281,7 @@ export default function DimonaMockupStudio({
       }
 
       // Retângulo Vermelho Tracejado (Guia Dimona A3)
-      if (showRedGuide) {
+      if (renderRedGuide) {
         targetCtx.save();
         targetCtx.strokeStyle = '#DC2626';
         targetCtx.lineWidth = 2;
@@ -235,7 +298,7 @@ export default function DimonaMockupStudio({
         targetCtx.restore();
       }
     },
-    [getPrintBox, modelSpec.garmentSilhouette, placement]
+    [getPrintBox, modelSpec.garmentSilhouette, placement, baseLoadedTick]
   );
 
   // Carrega a imagem da arte para o Canvas
@@ -243,7 +306,7 @@ export default function DimonaMockupStudio({
     if (!artworkImageUrl) {
       loadedImgRef.current = null;
       const ctx = canvasRef.current?.getContext('2d');
-      if (ctx) drawScene(ctx, previewColor.hex, activeSide, true);
+      if (ctx) drawScene(ctx, previewColor.hex, activeSide, showRedGuide);
       return;
     }
 
@@ -252,18 +315,18 @@ export default function DimonaMockupStudio({
     img.onload = () => {
       loadedImgRef.current = img;
       const ctx = canvasRef.current?.getContext('2d');
-      if (ctx) drawScene(ctx, previewColor.hex, activeSide, true);
+      if (ctx) drawScene(ctx, previewColor.hex, activeSide, showRedGuide);
     };
     img.src = artworkImageUrl;
-  }, [artworkImageUrl, activeSide, drawScene, previewColor.hex]);
+  }, [artworkImageUrl, activeSide, drawScene, previewColor.hex, showRedGuide]);
 
-  // Redesenha sempre que cor, lado ou posicionamento mudarem
+  // Redesenha sempre que cor, lado, guia vermelho ou posicionamento mudarem
   useEffect(() => {
     const ctx = canvasRef.current?.getContext('2d');
     if (ctx) {
-      drawScene(ctx, previewColor.hex, activeSide, true);
+      drawScene(ctx, previewColor.hex, activeSide, showRedGuide);
     }
-  }, [previewColor.hex, activeSide, placement, drawScene]);
+  }, [previewColor.hex, activeSide, placement, showRedGuide, drawScene]);
 
   const updatePointerPosition = (clientX: number, clientY: number) => {
     const canvas = canvasRef.current;
@@ -488,30 +551,73 @@ export default function DimonaMockupStudio({
       </div>
 
       <div className={studioStyles.studioLayout}>
-        {/* Palco Canvas com Retângulo Vermelho */}
+        {/* Palco Canvas com Retângulo Vermelho + Zoom Rodinha do Mouse */}
         <div className={studioStyles.studioCanvasStage}>
-          <canvas
-            ref={canvasRef}
-            width={CANVAS_W}
-            height={CANVAS_H}
-            className={studioStyles.studioCanvas}
-            onPointerDown={(e) => {
-              draggingRef.current = true;
-              e.currentTarget.setPointerCapture(e.pointerId);
-              updatePointerPosition(e.clientX, e.clientY);
+          <div
+            style={{
+              width: '100%',
+              maxWidth: '340px',
+              maxHeight: '460px',
+              overflow: 'auto',
+              borderRadius: '2px',
+              background: '#FFFFFF',
             }}
-            onPointerMove={(e) => {
-              if (draggingRef.current) {
+            onWheel={(e) => {
+              e.preventDefault();
+              const delta = e.deltaY < 0 ? 0.15 : -0.15;
+              setZoomLevel((prev) => Math.max(1, Math.min(2.6, Number((prev + delta).toFixed(2)))));
+            }}
+            title="Use a rodinha do mouse para ampliar ou reduzir o mockup"
+          >
+            <canvas
+              ref={canvasRef}
+              width={CANVAS_W}
+              height={CANVAS_H}
+              className={studioStyles.studioCanvas}
+              style={{
+                width: `${Math.round(zoomLevel * 100)}%`,
+                maxWidth: 'none',
+              }}
+              onPointerDown={(e) => {
+                draggingRef.current = true;
+                e.currentTarget.setPointerCapture(e.pointerId);
                 updatePointerPosition(e.clientX, e.clientY);
-              }
-            }}
-            onPointerUp={(e) => {
-              draggingRef.current = false;
-              e.currentTarget.releasePointerCapture(e.pointerId);
-            }}
-          />
+              }}
+              onPointerMove={(e) => {
+                if (draggingRef.current) {
+                  updatePointerPosition(e.clientX, e.clientY);
+                }
+              }}
+              onPointerUp={(e) => {
+                draggingRef.current = false;
+                e.currentTarget.releasePointerCapture(e.pointerId);
+              }}
+            />
+          </div>
+
+          <div className={styles.flexRowBetween} style={{ width: '100%', gap: '6px' }}>
+            <button
+              type="button"
+              onClick={() => setShowRedGuide((v) => !v)}
+              className={styles.btnSecondary}
+              style={{ padding: '4px 9px', fontSize: '11px' }}
+            >
+              {showRedGuide ? 'Ocultar Tracejado' : 'Exibir Tracejado'}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setZoomLevel(1)}
+              className={styles.btnSecondary}
+              style={{ padding: '4px 9px', fontSize: '11px' }}
+              title="Resetar zoom para 100%"
+            >
+              Zoom {Math.round(zoomLevel * 100)}%{zoomLevel > 1 ? ' · Reset' : ''}
+            </button>
+          </div>
+
           <span className={studioStyles.stepMeta}>
-            Arraste a arte dentro do retângulo vermelho para posicionar
+            Arraste a arte · Rodinha do mouse amplia/reduz
           </span>
         </div>
 

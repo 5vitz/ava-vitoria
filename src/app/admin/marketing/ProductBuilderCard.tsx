@@ -539,18 +539,42 @@ export default function ProductBuilderCard({
         2
       );
 
+      const docFileName = `AVA_${artworkCode}_${artworkTitle.replace(/[^a-zA-Z0-9_-]+/g, '_')}_SHA256.json`;
+      const docLabel = `${artworkTitle} (${artworkCode}) — ${collectionName}`;
+
       const res = await fetch('/api/juridico/blockchain', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          documentName: `AVA_${artworkCode}_${artworkTitle.replace(/\s+/g, '_')}_SHA256.json`,
-          contentText: dossierPayload,
-          originDepartment: 'Depto 07 · Marketing de Produto',
+          label: docLabel,
+          fileName: docFileName,
+          textContent: dossierPayload,
+          sourceType: 'ATELIER_PILOT',
         }),
       });
       const data = await res.json();
       if (!res.ok || !data.success) {
         throw new Error(data.error || 'Erro ao enviar registro para o Jurídico.');
+      }
+
+      // Protocola também no Cofre Arquivados > Artes (destinatário Flávio · Depto 01 · Jurídico)
+      try {
+        await fetch('/api/admin/boardroom/messages', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            senderName: 'Tripoint',
+            senderDept: 'Depto 07 · Marketing de Produto',
+            recipient: 'Flávio — Depto 01 · Jurídico',
+            folder: 'ARTES',
+            subject: `Arte ${artworkTitle} (${artworkCode}) · SHA-256`,
+            content: `Arte "${artworkTitle}" (${artworkCode}) enviada ao Depto 01 · Jurídico para registro Blockchain Bitcoin. SHA-256: ${artSha256}`,
+            attachmentUrl: generatedArtUrl,
+            attachmentName: `${artworkCode}_${artworkTitle.replace(/[^a-zA-Z0-9_-]+/g, '_')}.png`,
+          }),
+        });
+      } catch {
+        // Não bloqueia se o protocolo de chat falhar
       }
 
       // Atualiza status na Grade
@@ -565,8 +589,8 @@ export default function ProductBuilderCard({
       });
 
       setJuridicoStatus('REGISTERED_OTS');
-      setStep6Status('Enviado e ancorado no Depto 01 · Jurídico (OpenTimestamps Bitcoin).');
-      onNotify?.('Arte + SHA-256 registrados na Blockchain do Depto 01 · Jurídico!');
+      setStep6Status('Ancorado no Depto 01 · Jurídico (Blockchain Bitcoin) e arquivado em Arquivados > Artes.');
+      onNotify?.('Arte + SHA-256 registrados no Jurídico e salvos em Arquivados > Artes!');
       loadGridItems();
     } catch (err: any) {
       onNotify?.(err?.message || 'Erro ao enviar para o Jurídico.');
