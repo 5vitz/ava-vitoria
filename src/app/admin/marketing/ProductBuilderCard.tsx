@@ -1162,9 +1162,34 @@ export default function ProductBuilderCard({
                   </button>
                 </div>
 
+                <div className={styles.autoGridSmall}>
+                  <div>
+                    <label className={styles.formLabel}>Nome da Imagem / Arte</label>
+                    <input
+                      type="text"
+                      value={artworkTitle}
+                      onChange={(e) => setArtworkTitle(e.target.value)}
+                      placeholder="Ex: Pavão Dourado 01"
+                      className={styles.formInput}
+                    />
+                  </div>
+                  <div>
+                    <label className={styles.formLabel}>Código da Arte</label>
+                    <input
+                      type="text"
+                      value={artworkCode}
+                      onChange={(e) => setArtworkCode(e.target.value.toUpperCase())}
+                      placeholder="Ex: PV01"
+                      className={styles.formInput}
+                    />
+                  </div>
+                </div>
+
                 {artSha256 && (
                   <div>
-                    <label className={styles.formLabel}>SHA-256 da Arte</label>
+                    <label className={styles.formLabel}>
+                      SHA-256 — {artworkTitle || 'Sem nome'} ({artworkCode || 'SEM-COD'})
+                    </label>
                     <div className={studioStyles.shaBox}>{artSha256}</div>
                   </div>
                 )}

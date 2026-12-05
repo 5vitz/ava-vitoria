@@ -73,6 +73,15 @@ async function downloadImageToTempOrBuffer(imageUrl: string): Promise<{ buffer: 
     return { buffer: buf, localTempPath: tempFilePath };
   }
 
+  if (imageUrl.startsWith('/api/media/')) {
+    const safeName = path.basename(imageUrl.split('?')[0]);
+    const mediaPath = path.join(process.cwd(), 'data', 'media-uploads', safeName);
+    if (fs.existsSync(mediaPath)) {
+      const buf = fs.readFileSync(mediaPath);
+      return { buffer: buf, localTempPath: mediaPath };
+    }
+  }
+
   if (imageUrl.startsWith('/')) {
     const localPath = path.join(process.cwd(), 'public', imageUrl);
     if (fs.existsSync(localPath)) {
@@ -197,6 +206,60 @@ Retorne APENAS um objeto JSON válido contendo exatamente estas 26 chaves preenc
     }
   }
   return null;
+}
+
+async function synthesizeMagnificEnglishPrompt(rawPrompt: string): Promise<string> {
+  const apiKey = (process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || '').trim();
+  if (!apiKey || !rawPrompt.trim()) return rawPrompt;
+
+  const systemInstruction = `You are an expert prompt engineer for Magnific Mystic / Flux image generation models.
+Convert the structured Portuguese creative brief below into ONE single, dense, crystal-clear, affirmative English image prompt (90 to 150 words).
+
+CRITICAL RULES:
+1. Lead IMMEDIATELY with the exact primary subject and visual style (e.g. "Symmetrical vector graphic illustration of a majestic golden peacock head with ornate flowing plumage...").
+2. Use ONLY positive, affirmative visual descriptions of what MUST appear in the image.
+3. STRICTLY FORBIDDEN: NEVER write negative words or forbidden subjects like "no humans", "zero human faces", "without people", "no text", "no frame" — diffusion models read those nouns and accidentally draw them! Simply omit anything that should not be there.
+4. Translate all photographic/cinematic details (camera angle, lighting, color palette, contrast, texture, isolated clean background for t-shirt screen printing) into idiomatic English photography/illustration terms.
+5. Output ONLY the final English prompt paragraph, with no quotes, no markdown, no bullets, and no explanations.`;
+
+  for (const model of GEMINI_VISION_MODELS) {
+    try {
+      const res = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            contents: [
+              {
+                role: 'user',
+                parts: [{ text: `${systemInstruction}\n\nCREATIVE BRIEF:\n${rawPrompt}` }],
+              },
+            ],
+            generationConfig: {
+              temperature: 0.2,
+              maxOutputTokens: 320,
+            },
+          }),
+        }
+      );
+
+      if (!res.ok) continue;
+      const data = await res.json();
+      const text =
+        data?.candidates?.[0]?.content?.parts
+          ?.map((p: any) => p?.text || '')
+          .join('')
+          .trim() || '';
+
+      if (text.length >= 25) {
+        return text.replace(/^["']|["']$/g, '').trim();
+      }
+    } catch (err) {
+      console.warn(`Sintetizador Inglês (${model}) falhou, usando fallback:`, err);
+    }
+  }
+  return rawPrompt;
 }
 
 export async function GET(req: NextRequest) {
@@ -792,8 +855,10 @@ export async function POST(req: NextRequest) {
         );
       }
 
+      const finalEnglishPrompt = await synthesizeMagnificEnglishPrompt(String(prompt));
+
       const payload = {
-        prompt,
+        prompt: finalEnglishPrompt,
         resolution,
         aspect_ratio: aspectRatio,
         model,
@@ -834,7 +899,8 @@ export async function POST(req: NextRequest) {
         taskId,
         status,
         endpointType: 'mystic',
-        message: `⚡ Geração de Imagem iniciada na Magnific Mystic API (Task ID: ${taskId})! Clique em "Atualizar Status" em alguns segundos para visualizar.`,
+        synthesizedPrompt: finalEnglishPrompt,
+        message: `⚡ Geração de Imagem iniciada na Magnific Mystic API (Task ID: ${taskId})!`,
       });
     }
 
