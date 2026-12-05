@@ -4,7 +4,36 @@ Este documento é a nossa âncora de persistência para as sessões de planejame
 
 ---
 
-## 1. O que realizamos nesta sessão (Estado Atual — 04/12/2026)
+## 1. O que realizamos nesta sessão (Estado Atual — 05/12/2026)
+
+*   **🏛️ FRONTEIRA DEFINITIVA `DEPTO 07` ➔ `DEPTO 08` + FAXINA COMPLETA DO ATELIER + GRADE `1 CARD = 1 COR` (CARROSSEL DE SKUs) + STUDIO TÉCNICO DE PRECISÃO (RECORTE ALPHA, VARIAÇÕES ADAPTATIVAS, ZOOM FIXO 100–150%, SETAS DO TECLADO, NOMEAÇÃO DE ARTES & BANCADA LIMPA) ✅:**
+    *   **Separação Conceitual & Industrial Homologada (`Depto 07` vs. `Depto 08`):**
+        *   **`Depto 07 · Marketing de Produto` (`/admin/marketing`):** Responsável por todo o **pacote técnico/industrial** pronto para fabricação junto ao `Depto 04 · Produção` — Concepção & Mix Dimona, Arte 300 DPI + SHA-256 (`Depto 01 · Jurídico`), **Variações Adaptativas** (`Fundo Claro` · `Fundo Escuro` · `+ Variante Especial`), **Mockup Técnico (Guia de Fábrica plano sem dobras)** e **Prévia Técnica da Grade**.
+        *   **`Depto 08 · Atelier Criativo & Mídias` (`/admin/atelier`):** Responsável exclusivamente pela **Apresentação Artística dos Produtos** — recebe as peças técnicas em **1 Card por Cor**, gera sob demanda o **Mockup de Vitrine** *(modelo vestindo com dobras reais)* e o **Lookbook 9:16** *(modelo em pose elegante + cenário)* com economia 5× (1 geração cobre todos os tamanhos da cor) e faz a curadoria/publicação na **Vitrine Oficial (`/`)**.
+    *   **Depto 08 · Atelier ([`atelier/page.tsx`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/admin/atelier/page.tsx)) — Restaurado para Faxina Card por Card:**
+        *   Restaurado intacto a partir do commit `fb0c3c4` preservando o **Grid da Vitrine**, a **Biblioteca de Mídias** e demais funcionalidades existentes, para fazermos a faxina **card por card em diálogo com o Genera** na próxima etapa (removendo apenas o que já ficou resolvido no Depto 07).
+    *   **Grade Agrupada `1 Card = 1 Cor` + Carrossel de Tamanhos/SKUs ([`ProductGridGallery.tsx`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/admin/marketing/ProductGridGallery.tsx), [`productGrid.ts`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/lib/productGrid.ts), [`/api/admin/product-grid`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/api/admin/product-grid/route.ts) & [`marketing-studio.module.css`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/admin/marketing/marketing-studio.module.css)):**
+        *   Eliminada a repetição de cards por tamanho: cada cor gera **1 único Card** (até 6 cores em 1 linha limpa) com **Carrossel `‹ P · M · G · GG · XGG ›`** em 1 linha que mantém a imagem fixa e atualiza instantaneamente `Dimona:` (`dimona_sku_id`), `Cód. AVA:` e o inspetor `JSON` (`POST /api/v2/order`).
+        *   Suporte dual no mesmo componente: `mode="technical"` no Depto 07 (`Arte | Fábrica` + `JSON` + atalho `Apresentação Artística (Depto 08) ➔`) e `mode="atelier"` pronto para integrar quando desenharmos os cards do Depto 08.
+    *   **Studio Técnico de Precisão & Variações Adaptativas ([`DimonaMockupStudio.tsx`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/admin/marketing/DimonaMockupStudio.tsx) & [`dimonaSkuCatalog.ts`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/lib/dimonaSkuCatalog.ts)):**
+        *   **Recorte Transparente Real da Camiseta Base (`buildCutoutGarmentCanvas` via BFS flood-fill):** Corrigido definitivamente o bug da camiseta preta sumindo no fundo preto — agora o palco permanece sempre claro (`#F7F7FA`) e somente a silhueta da camiseta é tingida (validado visualmente em **Verde Musgo, Branco e Preto**!).
+        *   **Variações Adaptativas (`Auto` · `Fundo Claro` · `Fundo Escuro` · `+ Variante Especial`):** Remoção automática do fundo claro/creme da arte (validado ao vivo com a Coruja 100% recortada na malha!), inversão 1-clique para artes P&B em fundos escuros e upload opcional de variante especial.
+        *   **Bolinhas de Cor Clicáveis (Padrão Studio Dimona / Reserva INK):** 1 clique veste a camiseta na cor na hora + botão `Selecionar todas` + botão **`Limpar / Nova Cor`**.
+        *   **Ajuste Fino pelas Setas do Teclado (`←` `→` `↑` `↓`):** Passo milimétrico de `0,5%` por teclada (`2%` com `Shift`), sem rolar a página.
+        *   **Zoom Fixo `100%` a `150%` (`−` / `+` de 10 em 10%):** Removido o zoom de rodinha; o card e a coluna do palco ampliam fisicamente na horizontal e vertical (`360px` ➔ `540px`) mantendo foco automático no canvas para as setas do teclado.
+        *   **Catálogo Automático de Cores & Tamanhos:** Enriquecido `dimonaSkuCatalog.ts` com `dimona_pima_tshirt`, 9 cores do `dimona_prime_tshirt` e paletas completas.
+    *   **Nomeação Clara das Artes Recuperáveis & Bancada Limpa para Nova Arte ([`ProductBuilderCard.tsx`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/admin/marketing/ProductBuilderCard.tsx) & [`/api/admin/product-grid`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/api/admin/product-grid/route.ts)):**
+        *   Persistência de metadados (`ava_saved_arts_meta_v1` no PostgreSQL) + botão **`Salvar Nome na Lista`** (`RENAME_SAVED_ART`), exibindo nomes legíveis no dropdown `Recuperar Arte Salva` (ex.: `Coruja Geométrica (OP01) · 300 DPI — 05/12, 18:45`) e restaurando imagem + Nome + Código + SHA-256.
+        *   Botão **`+ Nova Arte (Limpar Bancada)`** + filtro **`Mostrar só {código}` ⇄ `Ver todas salvas`**: limpa Palco, Studio Técnico e Prévia da Grade para a próxima arte (`OP01` ➔ `OP02`) preservando 100% dos dados salvos no banco e no Depto 08.
+    *   **Validação Técnica:** `npx tsc --noEmit` validado com **0 erros TypeScript (`Exit code 0`)**.
+    *   **🎯 PRÓXIMAS TAREFAS (06/12/2026):**
+        1. **Faxina & Alinhamento Card por Card do `Depto 08 · Atelier` (`/admin/atelier`):** Analisar junto com o Genera cada seção do `atelier/page.tsx` restaurado — manter e evoluir o **Grid da Vitrine**, **Biblioteca de Mídias** e demais recursos vitais, remover apenas o gerador antigo já resolvido no Depto 07, e integrar a **Apresentação Artística** (`Mockup Vitrine` + `Lookbook 9:16`).
+        2. **Ajustes finos no `Depto 01 · Jurídico`:** Revisar diagramação da tabela de Certificados Ancorados.
+        3. **Continuar Faxina Desktop** nos demais departamentos (`03 · Arquitetura & TI`, `04 · Produção` com Laudo Real Dimona + envio `POST /api/v2/order`, `05 · SAC`, `06 · Mkt de Vendas`, Chat/Sala de Reuniões) ➔ depois **Operação Mobile** e validação E2E final.
+
+---
+
+## 1.0-AAAAAAAAAA. Histórico da Sessão Anterior (04/12/2026)
 
 *   **🎨 DEPTO 07 · MARKETING DE PRODUTO (`/admin/marketing`) — FAXINA COMPLETA + MOTOR `PROMPT TO IMAGE` COM GEMINI VISION + STUDIO DE MOCKUPS NATIVO AVA (PADRÃO DIMONA) + GALERIA / GRADE DE SKUs + RECUPERAÇÃO 1-CLIQUE ✅:**
     *   **Faxina & Padronização Visual ([`marketing/page.tsx`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/admin/marketing/page.tsx)):**
