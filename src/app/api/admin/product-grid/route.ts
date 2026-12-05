@@ -8,12 +8,97 @@ import { ProductGridItem } from '@/lib/productGrid';
 export const dynamic = 'force-dynamic';
 
 const PRODUCT_GRID_KEY = 'ava_collection_product_grid_v1';
+const SAVED_ARTS_META_KEY = 'ava_saved_arts_meta_v1';
 const MEDIA_DIR = path.join(process.cwd(), 'data', 'media-uploads');
+
+interface SavedArtMeta {
+  label?: string;
+  artworkCode?: string;
+  updatedAt?: string;
+}
 
 function ensureMediaDir() {
   if (!fs.existsSync(MEDIA_DIR)) {
     fs.mkdirSync(MEDIA_DIR, { recursive: true });
   }
+}
+
+async function readSavedArtsMeta(): Promise<Record<string, SavedArtMeta>> {
+  try {
+    const row = await prisma.siteSettings.findUnique({
+      where: { config_key: SAVED_ARTS_META_KEY },
+    });
+    if (row?.config_value && typeof row.config_value === 'object' && !Array.isArray(row.config_value)) {
+      return row.config_value as Record<string, SavedArtMeta>;
+    }
+    return {};
+  } catch {
+    return {};
+  }
+}
+
+async function saveSavedArtMetaEntry(filename: string, meta: SavedArtMeta): Promise<Record<string, SavedArtMeta>> {
+  const current = await readSavedArtsMeta();
+  const next = {
+    ...current,
+    [filename]: {
+      ...current[filename],
+      ...meta,
+      updatedAt: new Date().toISOString(),
+    },
+  };
+  await prisma.siteSettings.upsert({
+    where: { config_key: SAVED_ARTS_META_KEY },
+    update: { config_value: next as any },
+    create: { config_key: SAVED_ARTS_META_KEY, config_value: next as any },
+  });
+  return next;
+}
+
+function listSavedArtsFromDisk(metaMap: Record<string, SavedArtMeta>) {
+  const savedArts: Array<{
+    filename: string;
+    url: string;
+    sha256: string;
+    createdAt: string;
+    label: string;
+    artworkCode: string;
+    is300Dpi: boolean;
+  }> = [];
+
+  if (fs.existsSync(MEDIA_DIR)) {
+    const files = fs
+      .readdirSync(MEDIA_DIR)
+      .filter((f) => /^(art|art300dpi)_.*\.(png|jpg|jpeg|webp)$/i.test(f));
+
+    const withStats = files
+      .map((filename) => {
+        const full = path.join(MEDIA_DIR, filename);
+        const stat = fs.statSync(full);
+        return { filename, full, mtimeMs: stat.mtimeMs };
+      })
+      .sort((a, b) => b.mtimeMs - a.mtimeMs)
+      .slice(0, 30);
+
+    for (const f of withStats) {
+      const buf = fs.readFileSync(f.full);
+      const sha256 = crypto.createHash('sha256').update(buf).digest('hex');
+      const meta = metaMap[f.filename];
+      const is300Dpi = f.filename.startsWith('art300dpi_');
+      const codeMatch = f.filename.match(/^art(?:300dpi)?_([a-z0-9]+)_/i);
+      const fallbackCode = codeMatch ? codeMatch[1].toUpperCase() : 'ART';
+      savedArts.push({
+        filename: f.filename,
+        url: `/api/media/${f.filename}`,
+        sha256,
+        createdAt: new Date(f.mtimeMs).toISOString(),
+        label: (meta?.label || '').trim(),
+        artworkCode: (meta?.artworkCode || fallbackCode).trim().toUpperCase(),
+        is300Dpi,
+      });
+    }
+  }
+  return savedArts;
 }
 
 async function readGridItems(): Promise<ProductGridItem[]> {
@@ -41,40 +126,8 @@ async function saveGridItems(items: ProductGridItem[]): Promise<void> {
 export async function GET() {
   try {
     const items = await readGridItems();
-
-    // Lista artes geradas/salvas fisicamente em data/media-uploads/ (mais recentes primeiro)
-    const savedArts: Array<{
-      filename: string;
-      url: string;
-      sha256: string;
-      createdAt: string;
-    }> = [];
-
-    if (fs.existsSync(MEDIA_DIR)) {
-      const files = fs
-        .readdirSync(MEDIA_DIR)
-        .filter((f) => /^(art|art300dpi)_.*\.(png|jpg|jpeg|webp)$/i.test(f));
-
-      const withStats = files
-        .map((filename) => {
-          const full = path.join(MEDIA_DIR, filename);
-          const stat = fs.statSync(full);
-          return { filename, full, mtimeMs: stat.mtimeMs };
-        })
-        .sort((a, b) => b.mtimeMs - a.mtimeMs)
-        .slice(0, 20);
-
-      for (const f of withStats) {
-        const buf = fs.readFileSync(f.full);
-        const sha256 = crypto.createHash('sha256').update(buf).digest('hex');
-        savedArts.push({
-          filename: f.filename,
-          url: `/api/media/${f.filename}`,
-          sha256,
-          createdAt: new Date(f.mtimeMs).toISOString(),
-        });
-      }
-    }
+    const metaMap = await readSavedArtsMeta();
+    const savedArts = listSavedArtsFromDisk(metaMap);
 
     return NextResponse.json({ success: true, items, savedArts });
   } catch (err: any) {
@@ -97,6 +150,8 @@ export async function POST(req: NextRequest) {
         .toLowerCase()
         .replace(/[^a-z0-9_-]/g, '')
         .slice(0, 32);
+      const label = typeof body?.label === 'string' ? body.label.trim() : '';
+      const artworkCode = typeof body?.artworkCode === 'string' ? body.artworkCode.trim().toUpperCase() : '';
 
       let buffer: Buffer;
       let ext = 'png';
@@ -129,12 +184,36 @@ export async function POST(req: NextRequest) {
       const filename = `${prefix || 'ava'}_${Date.now()}_${shortHash}.${ext}`;
       fs.writeFileSync(path.join(MEDIA_DIR, filename), buffer);
 
+      if (label || artworkCode) {
+        await saveSavedArtMetaEntry(filename, { label, artworkCode });
+      }
+
       return NextResponse.json({
         success: true,
         url: `/api/media/${filename}`,
         filename,
         sha256,
         bytes: buffer.length,
+      });
+    }
+
+    // 1B. Nomear / Renomear uma Arte Salva para aparecer legível na lista de recuperação
+    if (action === 'RENAME_SAVED_ART') {
+      const filename = String(body?.filename || '').trim();
+      const label = String(body?.label || '').trim();
+      const artworkCode = String(body?.artworkCode || '').trim().toUpperCase();
+      if (!filename || !label) {
+        return NextResponse.json(
+          { success: false, error: 'Informe o arquivo e o Nome da Arte.' },
+          { status: 400 }
+        );
+      }
+      const nextMeta = await saveSavedArtMetaEntry(filename, { label, artworkCode });
+      const savedArts = listSavedArtsFromDisk(nextMeta);
+      return NextResponse.json({
+        success: true,
+        savedArts,
+        message: `Arte salva como "${label}${artworkCode ? ` (${artworkCode})` : ''}".`,
       });
     }
 

@@ -166,8 +166,17 @@ export default function ProductBuilderCard({
   // Passo 8 · Galeria / Grade persistida no PostgreSQL + Artes salvas no servidor
   const [gridItems, setGridItems] = useState<ProductGridItem[]>([]);
   const [savedArts, setSavedArts] = useState<
-    Array<{ filename: string; url: string; sha256: string; createdAt: string }>
+    Array<{
+      filename: string;
+      url: string;
+      sha256: string;
+      createdAt: string;
+      label?: string;
+      artworkCode?: string;
+      is300Dpi?: boolean;
+    }>
   >([]);
+  const [savingArtName, setSavingArtName] = useState(false);
   const [draftHydrated, setDraftHydrated] = useState(false);
 
   const DRAFT_STORAGE_KEY = 'ava_product_builder_draft_v1';
@@ -379,7 +388,12 @@ export default function ProductBuilderCard({
       const dataUrl = String(reader.result || '');
       if (!dataUrl) return;
       if (asDirectArt) {
-        // Sobe como arte final já gerada + calcula SHA-256 real
+        // Sobe como arte final já gerada + calcula SHA-256 real + grava nome legível
+        const baseName = file.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim();
+        const effectiveLabel =
+          artworkTitle && artworkTitle !== 'Obra 01' ? artworkTitle : baseName || artworkTitle;
+        if (effectiveLabel !== artworkTitle) setArtworkTitle(effectiveLabel);
+
         try {
           const res = await fetch('/api/admin/product-grid', {
             method: 'POST',
@@ -388,6 +402,8 @@ export default function ProductBuilderCard({
               action: 'UPLOAD_MEDIA',
               dataUrl,
               prefix: `art_${artworkCode}`,
+              label: effectiveLabel,
+              artworkCode,
             }),
           });
           const data = await res.json();
@@ -395,7 +411,13 @@ export default function ProductBuilderCard({
             setGeneratedArtUrl(data.url);
             setArtSha256(data.sha256);
             setJuridicoStatus('PENDING');
-            setStep6Status('Arte carregada em mídia pública HTTPS e SHA-256 calculado.');
+            setStep6Status(`Arte "${effectiveLabel}" carregada e salva na lista de recuperação.`);
+            fetch('/api/admin/product-grid', { cache: 'no-store' })
+              .then((r) => r.json())
+              .then((g) => {
+                if (g.success && Array.isArray(g.savedArts)) setSavedArts(g.savedArts);
+              })
+              .catch(() => {});
           }
         } catch {
           onNotify?.('Erro ao carregar arte local.');
@@ -492,6 +514,8 @@ export default function ProductBuilderCard({
             action: 'UPLOAD_MEDIA',
             dataUrl: rawUrl,
             prefix,
+            label: artworkTitle,
+            artworkCode,
           }),
         });
         const upData = await upRes.json();
@@ -499,6 +523,13 @@ export default function ProductBuilderCard({
           setGeneratedArtUrl(upData.url);
           setArtSha256(upData.sha256);
           setJuridicoStatus('PENDING');
+          // Atualiza lista de artes recuperáveis imediatamente
+          fetch('/api/admin/product-grid', { cache: 'no-store' })
+            .then((r) => r.json())
+            .then((g) => {
+              if (g.success && Array.isArray(g.savedArts)) setSavedArts(g.savedArts);
+            })
+            .catch(() => {});
           return upData;
         }
         throw new Error(upData.error || 'Falha ao persistir arte gerada.');
@@ -508,6 +539,51 @@ export default function ProductBuilderCard({
       }
     }
     throw new Error('Tempo limite excedido aguardando a Magnific API.');
+  };
+
+  // Nomear / Renomear a arte atualmente no palco para aparecer legível em "Recuperar Arte Salva"
+  const handleSaveArtName = async () => {
+    if (!generatedArtUrl) {
+      onNotify?.('Gere, importe ou recupere uma arte primeiro para nomeá-la.');
+      return;
+    }
+    const cleanLabel = artworkTitle.trim();
+    if (!cleanLabel) {
+      onNotify?.('Digite o Nome da Imagem / Arte antes de salvar.');
+      return;
+    }
+    const match = generatedArtUrl.match(/\/api\/media\/([^/?#]+)/);
+    const filename = match ? decodeURIComponent(match[1]) : '';
+    if (!filename) {
+      onNotify?.('Esta arte ainda não foi salva no servidor.');
+      return;
+    }
+
+    setSavingArtName(true);
+    try {
+      const res = await fetch('/api/admin/product-grid', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'RENAME_SAVED_ART',
+          filename,
+          label: cleanLabel,
+          artworkCode: artworkCode.trim().toUpperCase(),
+        }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        if (Array.isArray(data.savedArts)) setSavedArts(data.savedArts);
+        setStep6Status(data.message || `Arte salva como "${cleanLabel}".`);
+        onNotify?.(data.message || `Nome "${cleanLabel}" gravado na lista de artes recuperáveis.`);
+      } else {
+        onNotify?.(data.error || 'Erro ao salvar nome da arte.');
+      }
+    } catch {
+      onNotify?.('Erro de conexão ao salvar nome da arte.');
+    } finally {
+      setSavingArtName(false);
+    }
   };
 
   // Passo 6: Gerar Arte via Magnific Mystic (Padrão Dimona)
@@ -1204,18 +1280,35 @@ export default function ProductBuilderCard({
                       if (!picked) return;
                       setGeneratedArtUrl(picked.url);
                       setArtSha256(picked.sha256);
-                      setStep6Status(`Arte recuperada do servidor (${picked.filename}).`);
-                      onNotify?.(`Arte ${picked.filename} recuperada para o Palco e Studio!`);
+                      if (picked.label) setArtworkTitle(picked.label);
+                      if (picked.artworkCode) setArtworkCode(picked.artworkCode);
+                      const friendly = picked.label
+                        ? `${picked.label} (${picked.artworkCode || 'ART'})`
+                        : picked.filename;
+                      setStep6Status(`Arte recuperada: ${friendly}.`);
+                      onNotify?.(`Arte "${friendly}" recuperada para o Palco e Studio!`);
                     }}
                     className={studioStyles.refLimitSelect}
                     title="Recuperar uma arte já gerada e salva no servidor"
                   >
                     <option value="">Recuperar Arte Salva ({savedArts.length})</option>
-                    {savedArts.map((a) => (
-                      <option key={a.filename} value={a.url}>
-                        {a.filename} ({new Date(a.createdAt).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })})
-                      </option>
-                    ))}
+                    {savedArts.map((a) => {
+                      const dt = new Date(a.createdAt).toLocaleString('pt-BR', {
+                        day: '2-digit',
+                        month: '2-digit',
+                        hour: '2-digit',
+                        minute: '2-digit',
+                      });
+                      const dpiTag = a.is300Dpi ? '300 DPI' : 'Original';
+                      const displayName = a.label
+                        ? `${a.label} (${a.artworkCode || 'ART'}) · ${dpiTag} — ${dt}`
+                        : `Sem nome (${a.artworkCode || 'ART'}) · ${dpiTag} — ${dt}`;
+                      return (
+                        <option key={a.filename} value={a.url}>
+                          {displayName}
+                        </option>
+                      );
+                    })}
                   </select>
                 )}
 
@@ -1278,14 +1371,14 @@ export default function ProductBuilderCard({
                   </button>
                 </div>
 
-                <div className={styles.autoGridSmall}>
+                <div className={styles.autoGridSmall} style={{ alignItems: 'end' }}>
                   <div>
-                    <label className={styles.formLabel}>Nome da Imagem / Arte</label>
+                    <label className={styles.formLabel}>Nome da Imagem / Arte (p/ Recuperação)</label>
                     <input
                       type="text"
                       value={artworkTitle}
                       onChange={(e) => setArtworkTitle(e.target.value)}
-                      placeholder="Ex: Pavão Dourado 01"
+                      placeholder="Ex: Coruja Geométrica 01"
                       className={styles.formInput}
                     />
                   </div>
@@ -1295,9 +1388,21 @@ export default function ProductBuilderCard({
                       type="text"
                       value={artworkCode}
                       onChange={(e) => setArtworkCode(e.target.value.toUpperCase())}
-                      placeholder="Ex: PV01"
+                      placeholder="Ex: OP01"
                       className={styles.formInput}
                     />
+                  </div>
+                  <div>
+                    <button
+                      type="button"
+                      disabled={savingArtName || !generatedArtUrl}
+                      onClick={handleSaveArtName}
+                      className={styles.btnSecondary}
+                      style={{ width: '100%' }}
+                      title="Grava este nome na lista Recuperar Arte Salva"
+                    >
+                      {savingArtName ? 'Salvando...' : 'Salvar Nome na Lista'}
+                    </button>
                   </div>
                 </div>
 

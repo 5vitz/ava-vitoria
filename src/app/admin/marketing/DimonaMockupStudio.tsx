@@ -270,17 +270,91 @@ export default function DimonaMockupStudio({
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const loadedImgRef = useRef<HTMLImageElement | null>(null);
-  const baseFrontImgRef = useRef<HTMLImageElement | null>(null);
-  const baseBackImgRef = useRef<HTMLImageElement | null>(null);
+  const baseFrontCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const baseBackCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const [baseLoadedTick, setBaseLoadedTick] = useState(0);
   const draggingRef = useRef(false);
 
-  // Carrega moldes fotográficos reais limpos da camiseta AVA (se disponíveis em public/imagens/mockups/)
+  // Recorta o fundo branco externo da foto da camiseta via BFS flood-fill das bordas (preserva 100% do interior da malha)
+  const buildCutoutGarmentCanvas = (img: HTMLImageElement): HTMLCanvasElement | null => {
+    try {
+      const c = document.createElement('canvas');
+      c.width = CANVAS_W;
+      c.height = CANVAS_H;
+      const ctx = c.getContext('2d');
+      if (!ctx) return null;
+
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
+
+      const srcW = img.naturalWidth;
+      const srcH = img.naturalHeight;
+      const cropY = Math.round(srcH * 0.21);
+      const cropH = Math.round(srcH * 0.58);
+      ctx.drawImage(img, 0, cropY, srcW, cropH, 10, 30, CANVAS_W - 20, CANVAS_H - 60);
+
+      const imgData = ctx.getImageData(0, 0, CANVAS_W, CANVAS_H);
+      const d = imgData.data;
+      const total = CANVAS_W * CANVAS_H;
+
+      // Cor de fundo nos cantos superiores
+      const bgR = d[0];
+      const bgG = d[1];
+      const bgB = d[2];
+
+      const visited = new Uint8Array(total);
+      const queue = new Int32Array(total);
+      let head = 0;
+      let tail = 0;
+
+      const isBgPixel = (idx: number) => {
+        const o = idx * 4;
+        const dr = Math.abs(d[o] - bgR);
+        const dg = Math.abs(d[o + 1] - bgG);
+        const db = Math.abs(d[o + 2] - bgB);
+        return dr + dg + db < 28 && d[o] > 235 && d[o + 1] > 235 && d[o + 2] > 235;
+      };
+
+      const enqueue = (idx: number) => {
+        if (!visited[idx] && isBgPixel(idx)) {
+          visited[idx] = 1;
+          queue[tail++] = idx;
+        }
+      };
+
+      for (let x = 0; x < CANVAS_W; x++) {
+        enqueue(x);
+        enqueue((CANVAS_H - 1) * CANVAS_W + x);
+      }
+      for (let y = 0; y < CANVAS_H; y++) {
+        enqueue(y * CANVAS_W);
+        enqueue(y * CANVAS_W + (CANVAS_W - 1));
+      }
+
+      while (head < tail) {
+        const cur = queue[head++];
+        d[cur * 4 + 3] = 0; // Transparente no fundo externo
+        const x = cur % CANVAS_W;
+        const y = (cur - x) / CANVAS_W;
+        if (x > 0) enqueue(cur - 1);
+        if (x < CANVAS_W - 1) enqueue(cur + 1);
+        if (y > 0) enqueue(cur - CANVAS_W);
+        if (y < CANVAS_H - 1) enqueue(cur + CANVAS_W);
+      }
+
+      ctx.putImageData(imgData, 0, 0);
+      return c;
+    } catch {
+      return null;
+    }
+  };
+
+  // Carrega moldes fotográficos reais limpos da camiseta AVA com fundo recortado transparente
   useEffect(() => {
     const frontImg = new Image();
     frontImg.crossOrigin = 'anonymous';
     frontImg.onload = () => {
-      baseFrontImgRef.current = frontImg;
+      baseFrontCanvasRef.current = buildCutoutGarmentCanvas(frontImg);
       setBaseLoadedTick((t) => t + 1);
     };
     frontImg.src = '/imagens/mockups/tshirt_front_white.jpg';
@@ -288,7 +362,7 @@ export default function DimonaMockupStudio({
     const backImg = new Image();
     backImg.crossOrigin = 'anonymous';
     backImg.onload = () => {
-      baseBackImgRef.current = backImg;
+      baseBackCanvasRef.current = buildCutoutGarmentCanvas(backImg);
       setBaseLoadedTick((t) => t + 1);
     };
     backImg.src = '/imagens/mockups/tshirt_back_white.jpg';
@@ -315,40 +389,50 @@ export default function DimonaMockupStudio({
       side: 'front' | 'back',
       renderRedGuide: boolean
     ) => {
-      const realBase =
+      const cutoutBase =
         modelSpec.garmentSilhouette === 'tshirt'
           ? side === 'front'
-            ? baseFrontImgRef.current
-            : baseBackImgRef.current
+            ? baseFrontCanvasRef.current
+            : baseBackCanvasRef.current
           : null;
 
-      if (realBase && realBase.naturalWidth > 0) {
-        // Renderiza foto real da camiseta limpa com tingimento realista (multiply) preservando as dobras
+      if (cutoutBase) {
+        // Palco SEMPRE claro e limpo (#F7F7FA) — somente a silhueta da camiseta recebe a cor da malha
         targetCtx.save();
         targetCtx.clearRect(0, 0, CANVAS_W, CANVAS_H);
-        targetCtx.fillStyle = '#FFFFFF';
+        targetCtx.fillStyle = '#F7F7FA';
         targetCtx.fillRect(0, 0, CANVAS_W, CANVAS_H);
 
-        // Recorte centralizado da camiseta 9:16 para preencher o palco sem sobras excessivas
-        const srcW = realBase.naturalWidth;
-        const srcH = realBase.naturalHeight;
-        const cropY = Math.round(srcH * 0.21);
-        const cropH = Math.round(srcH * 0.58);
-
-        // Offscreen para tingir apenas a camiseta (mantendo fundo branco puro)
         const off = document.createElement('canvas');
         off.width = CANVAS_W;
         off.height = CANVAS_H;
         const offCtx = off.getContext('2d');
         if (offCtx) {
+          // 1. Mascara a cor exatamente dentro do canal alpha da camiseta recortada
+          offCtx.drawImage(cutoutBase, 0, 0);
+          offCtx.globalCompositeOperation = 'source-in';
           offCtx.fillStyle = colorHex;
           offCtx.fillRect(0, 0, CANVAS_W, CANVAS_H);
+
+          // 2. Aplica a textura/sombreamento original da malha sobre a cor
           offCtx.globalCompositeOperation = 'multiply';
-          offCtx.drawImage(realBase, 0, cropY, srcW, cropH, 10, 30, CANVAS_W - 20, CANVAS_H - 60);
+          offCtx.drawImage(cutoutBase, 0, 0);
+
+          // 3. Em cores escuras (ex.: Preto), aplica sutil luz de estúdio para destacar gola e ombros
+          if (isHexDark(colorHex)) {
+            offCtx.globalCompositeOperation = 'source-atop';
+            const sheen = offCtx.createLinearGradient(0, 40, 0, CANVAS_H - 40);
+            sheen.addColorStop(0, 'rgba(255, 255, 255, 0.14)');
+            sheen.addColorStop(0.5, 'rgba(255, 255, 255, 0.04)');
+            sheen.addColorStop(1, 'rgba(0, 0, 0, 0.08)');
+            offCtx.fillStyle = sheen;
+            offCtx.fillRect(0, 0, CANVAS_W, CANVAS_H);
+          }
+
           offCtx.globalCompositeOperation = 'source-over';
           targetCtx.drawImage(off, 0, 0);
         } else {
-          targetCtx.drawImage(realBase, 0, cropY, srcW, cropH, 10, 30, CANVAS_W - 20, CANVAS_H - 60);
+          targetCtx.drawImage(cutoutBase, 0, 0);
         }
         targetCtx.restore();
       } else {
@@ -457,15 +541,32 @@ export default function DimonaMockupStudio({
     }));
   };
 
-  const toggleColorSelection = (color: DimonaColorOption) => {
+  // Padrão Studio Dimona / Reserva INK: clicar na bolinha troca a cor da camiseta na hora e foca nessa cor
+  const selectColorSwatch = (color: DimonaColorOption) => {
     setPreviewColor(color);
-    setSelectedColorCodes((prev) =>
-      prev.includes(color.code)
-        ? prev.length > 1
-          ? prev.filter((c) => c !== color.code)
-          : prev
-        : [...prev, color.code]
-    );
+    setSelectedColorCodes([color.code]);
+    setStatusMsg(null);
+  };
+
+  // Botão "Limpar / Nova Cor": deixa o palco limpo para posicionar a próxima variação de cor
+  const handleResetForNewColor = () => {
+    const currentIdx = modelSpec.colors.findIndex((c) => c.code === previewColor.code);
+    const nextColor =
+      modelSpec.colors.length > 1
+        ? modelSpec.colors[(currentIdx + 1) % modelSpec.colors.length]
+        : modelSpec.colors[0];
+
+    setPreviewColor(nextColor);
+    setSelectedColorCodes([nextColor.code]);
+    setActiveSide('front');
+    setZoomLevel(1);
+    setShowRedGuide(true);
+    setArtVariantMode('AUTO');
+    setPlacement({
+      front: { xPercent: 50, yPercent: 34, scalePercent: 84, enabled: true },
+      back: { xPercent: 50, yPercent: 30, scalePercent: 84, enabled: false },
+    });
+    setStatusMsg(`Palco limpo e pronto para a cor ${nextColor.name}.`);
   };
 
   const toggleSizeSelection = (size: string) => {
@@ -994,26 +1095,51 @@ export default function DimonaMockupStudio({
             </div>
           </div>
 
-          {/* Cores da Malha (Multi-seleção para Grade) */}
+          {/* Cores da Malha (Bolinhas clicáveis padrão Studio Dimona / Reserva INK) */}
           <div>
-            <label className={styles.formLabel}>
-              Cores da Malha ({selectedColorCodes.length} selecionada(s) — clique para pré-visualizar e incluir na Grade)
-            </label>
+            <div className={styles.flexRowBetween} style={{ marginBottom: '6px' }}>
+              <label className={styles.formLabel} style={{ margin: 0 }}>
+                Cor da Camiseta no Palco: <strong>{previewColor.name}</strong> ({selectedColorCodes.length} selecionada(s))
+              </label>
+              <button
+                type="button"
+                onClick={() =>
+                  setSelectedColorCodes(
+                    selectedColorCodes.length === modelSpec.colors.length
+                      ? [previewColor.code]
+                      : modelSpec.colors.map((c) => c.code)
+                  )
+                }
+                className={styles.btnSecondary}
+                style={{ padding: '2px 8px', fontSize: '10.5px' }}
+              >
+                {selectedColorCodes.length === modelSpec.colors.length
+                  ? 'Usar só cor atual'
+                  : `Selecionar todas (${modelSpec.colors.length})`}
+              </button>
+            </div>
             <div className={studioStyles.colorSwatchesRow}>
               {modelSpec.colors.map((color) => {
                 const isSelected = selectedColorCodes.includes(color.code);
+                const isActivePreview = previewColor.code === color.code;
                 return (
                   <button
                     key={color.code}
                     type="button"
-                    onClick={() => toggleColorSelection(color)}
+                    onClick={() => selectColorSwatch(color)}
                     className={`${studioStyles.colorSwatchBtn} ${
-                      isSelected ? studioStyles.colorSwatchBtnActive : ''
+                      isSelected || isActivePreview ? studioStyles.colorSwatchBtnActive : ''
                     }`}
+                    title={`Clique para vestir a camiseta na cor ${color.name}`}
                   >
                     <span
                       className={studioStyles.colorDot}
-                      style={{ backgroundColor: color.hex }}
+                      style={{
+                        backgroundColor: color.hex,
+                        width: '15px',
+                        height: '15px',
+                        boxShadow: isActivePreview ? '0 0 0 2px #991B1B' : undefined,
+                      }}
                     />
                     {color.name}
                   </button>
@@ -1022,10 +1148,10 @@ export default function DimonaMockupStudio({
             </div>
           </div>
 
-          {/* Grade de Tamanhos */}
+          {/* Grade de Tamanhos (carregada automaticamente do catálogo oficial Dimona) */}
           <div>
             <label className={styles.formLabel}>
-              Tamanhos ({selectedSizes.length} selecionado(s))
+              Tamanhos disponíveis no modelo ({selectedSizes.length} selecionado(s))
             </label>
             <div className={studioStyles.sizeChipsRow}>
               {modelSpec.sizes.map((size) => {
@@ -1046,8 +1172,8 @@ export default function DimonaMockupStudio({
             </div>
           </div>
 
-          {/* Botão Gerar Grade */}
-          <div className={styles.flexRowStart} style={{ marginTop: '4px' }}>
+          {/* Botões: Aplicar na Grade + Limpar / Nova Cor */}
+          <div className={styles.flexRowStart} style={{ marginTop: '4px', gap: '8px' }}>
             <button
               type="button"
               disabled={savingGrid || !artworkImageUrl}
@@ -1057,6 +1183,16 @@ export default function DimonaMockupStudio({
               {savingGrid
                 ? 'Gerando Mockups & Gravando Grade...'
                 : `Aplicar no Mix & Gerar Grade (${totalVariationsPreview} variações)`}
+            </button>
+
+            <button
+              type="button"
+              disabled={savingGrid}
+              onClick={handleResetForNewColor}
+              className={styles.btnSecondary}
+              title="Limpa o palco e avança para configurar uma nova cor de camiseta"
+            >
+              Limpar / Nova Cor
             </button>
           </div>
 
