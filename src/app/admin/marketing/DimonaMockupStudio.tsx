@@ -782,35 +782,46 @@ export default function DimonaMockupStudio({
         <span className={studioStyles.stepMeta}>{modelSpec.printAreaLabel}</span>
       </div>
 
-      <div className={studioStyles.studioLayout}>
-        {/* Palco Canvas com Retângulo Vermelho + Zoom Rodinha do Mouse */}
-        <div className={studioStyles.studioCanvasStage}>
+      <div
+        className={studioStyles.studioLayout}
+        style={{
+          gridTemplateColumns: `${Math.round(360 * zoomLevel)}px minmax(280px, 1fr)`,
+        }}
+      >
+        {/* Palco Canvas com Retângulo Vermelho + Card Ampliável (100% a 150%) */}
+        <div
+          className={studioStyles.studioCanvasStage}
+          style={{
+            width: '100%',
+            maxWidth: '100%',
+            overflowX: 'auto',
+          }}
+        >
           <div
             style={{
               width: '100%',
-              maxWidth: '340px',
-              maxHeight: '460px',
+              maxWidth: '100%',
               overflow: 'auto',
               borderRadius: '2px',
-              background: '#FFFFFF',
+              background: '#F7F7FA',
             }}
-            onWheel={(e) => {
-              e.preventDefault();
-              const delta = e.deltaY < 0 ? 0.15 : -0.15;
-              setZoomLevel((prev) => Math.max(1, Math.min(2.6, Number((prev + delta).toFixed(2)))));
-            }}
-            title="Use a rodinha do mouse para ampliar ou reduzir o mockup"
+            title="Clique na imagem e use as setas do teclado para ajuste fino"
           >
             <canvas
               ref={canvasRef}
               width={CANVAS_W}
               height={CANVAS_H}
+              tabIndex={0}
               className={studioStyles.studioCanvas}
               style={{
-                width: `${Math.round(zoomLevel * 100)}%`,
+                width: `${Math.round(340 * zoomLevel)}px`,
                 maxWidth: 'none',
+                height: 'auto',
+                outline: 'none',
+                margin: '0 auto',
               }}
               onPointerDown={(e) => {
+                e.currentTarget.focus();
                 draggingRef.current = true;
                 e.currentTarget.setPointerCapture(e.pointerId);
                 updatePointerPosition(e.clientX, e.clientY);
@@ -824,32 +835,96 @@ export default function DimonaMockupStudio({
                 draggingRef.current = false;
                 e.currentTarget.releasePointerCapture(e.pointerId);
               }}
+              onKeyDown={(e) => {
+                if (
+                  e.key !== 'ArrowLeft' &&
+                  e.key !== 'ArrowRight' &&
+                  e.key !== 'ArrowUp' &&
+                  e.key !== 'ArrowDown'
+                ) {
+                  return;
+                }
+                e.preventDefault();
+                const step = e.shiftKey ? 2 : 0.5;
+                setPlacement((prev) => {
+                  const cur = prev[activeSide];
+                  let nextX = cur.xPercent;
+                  let nextY = cur.yPercent;
+                  if (e.key === 'ArrowLeft') nextX = Math.max(0, Number((cur.xPercent - step).toFixed(2)));
+                  if (e.key === 'ArrowRight') nextX = Math.min(100, Number((cur.xPercent + step).toFixed(2)));
+                  if (e.key === 'ArrowUp') nextY = Math.max(0, Number((cur.yPercent - step).toFixed(2)));
+                  if (e.key === 'ArrowDown') nextY = Math.min(100, Number((cur.yPercent + step).toFixed(2)));
+                  return {
+                    ...prev,
+                    [activeSide]: {
+                      ...cur,
+                      enabled: true,
+                      xPercent: nextX,
+                      yPercent: nextY,
+                    },
+                  };
+                });
+              }}
             />
           </div>
 
           <div className={styles.flexRowBetween} style={{ width: '100%', gap: '6px' }}>
             <button
               type="button"
-              onClick={() => setShowRedGuide((v) => !v)}
+              onClick={() => {
+                setShowRedGuide((v) => !v);
+                canvasRef.current?.focus();
+              }}
               className={styles.btnSecondary}
               style={{ padding: '4px 9px', fontSize: '11px' }}
             >
               {showRedGuide ? 'Ocultar Tracejado' : 'Exibir Tracejado'}
             </button>
 
-            <button
-              type="button"
-              onClick={() => setZoomLevel(1)}
-              className={styles.btnSecondary}
-              style={{ padding: '4px 9px', fontSize: '11px' }}
-              title="Resetar zoom para 100%"
-            >
-              Zoom {Math.round(zoomLevel * 100)}%{zoomLevel > 1 ? ' · Reset' : ''}
-            </button>
+            <div className={styles.flexRowStart} style={{ gap: '4px' }}>
+              <button
+                type="button"
+                disabled={zoomLevel <= 1}
+                onClick={() => {
+                  setZoomLevel((prev) => Math.max(1, Number((prev - 0.1).toFixed(1))));
+                  canvasRef.current?.focus();
+                }}
+                className={styles.btnSecondary}
+                style={{ padding: '4px 9px', fontSize: '12px', fontWeight: 700 }}
+                title="Reduzir zoom em 10%"
+              >
+                −
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setZoomLevel(1);
+                  canvasRef.current?.focus();
+                }}
+                className={styles.btnSecondary}
+                style={{ padding: '4px 8px', fontSize: '11px', minWidth: '50px' }}
+                title="Voltar para 100%"
+              >
+                {Math.round(zoomLevel * 100)}%
+              </button>
+              <button
+                type="button"
+                disabled={zoomLevel >= 1.5}
+                onClick={() => {
+                  setZoomLevel((prev) => Math.min(1.5, Number((prev + 0.1).toFixed(1))));
+                  canvasRef.current?.focus();
+                }}
+                className={styles.btnSecondary}
+                style={{ padding: '4px 9px', fontSize: '12px', fontWeight: 700 }}
+                title="Ampliar zoom em 10% (até 150%)"
+              >
+                +
+              </button>
+            </div>
           </div>
 
           <span className={studioStyles.stepMeta}>
-            Arraste a arte · Rodinha do mouse amplia/reduz
+            Arraste ou clique e use as setas do teclado (← → ↑ ↓) · Zoom fixo 100% a 150%
           </span>
         </div>
 
