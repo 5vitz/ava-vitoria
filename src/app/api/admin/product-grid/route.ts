@@ -41,7 +41,42 @@ async function saveGridItems(items: ProductGridItem[]): Promise<void> {
 export async function GET() {
   try {
     const items = await readGridItems();
-    return NextResponse.json({ success: true, items });
+
+    // Lista artes geradas/salvas fisicamente em data/media-uploads/ (mais recentes primeiro)
+    const savedArts: Array<{
+      filename: string;
+      url: string;
+      sha256: string;
+      createdAt: string;
+    }> = [];
+
+    if (fs.existsSync(MEDIA_DIR)) {
+      const files = fs
+        .readdirSync(MEDIA_DIR)
+        .filter((f) => /^(art|art300dpi)_.*\.(png|jpg|jpeg|webp)$/i.test(f));
+
+      const withStats = files
+        .map((filename) => {
+          const full = path.join(MEDIA_DIR, filename);
+          const stat = fs.statSync(full);
+          return { filename, full, mtimeMs: stat.mtimeMs };
+        })
+        .sort((a, b) => b.mtimeMs - a.mtimeMs)
+        .slice(0, 20);
+
+      for (const f of withStats) {
+        const buf = fs.readFileSync(f.full);
+        const sha256 = crypto.createHash('sha256').update(buf).digest('hex');
+        savedArts.push({
+          filename: f.filename,
+          url: `/api/media/${f.filename}`,
+          sha256,
+          createdAt: new Date(f.mtimeMs).toISOString(),
+        });
+      }
+    }
+
+    return NextResponse.json({ success: true, items, savedArts });
   } catch (err: any) {
     return NextResponse.json(
       { success: false, error: err?.message || 'Erro ao carregar Grade de Produtos.' },

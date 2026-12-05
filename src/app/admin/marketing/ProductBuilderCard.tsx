@@ -163,15 +163,82 @@ export default function ProductBuilderCard({
   const [sendingJuridico, setSendingJuridico] = useState(false);
   const [step6Status, setStep6Status] = useState<string | null>(null);
 
-  // Passo 8 · Galeria / Grade persistida no PostgreSQL
+  // Passo 8 · Galeria / Grade persistida no PostgreSQL + Artes salvas no servidor
   const [gridItems, setGridItems] = useState<ProductGridItem[]>([]);
+  const [savedArts, setSavedArts] = useState<
+    Array<{ filename: string; url: string; sha256: string; createdAt: string }>
+  >([]);
+  const [draftHydrated, setDraftHydrated] = useState(false);
+
+  const DRAFT_STORAGE_KEY = 'ava_product_builder_draft_v1';
+
+  // Restaura automaticamente o rascunho ao voltar para o Depto 07
+  useEffect(() => {
+    try {
+      const raw = window.localStorage.getItem(DRAFT_STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed.artworkCode) setArtworkCode(parsed.artworkCode);
+        if (parsed.artworkTitle) setArtworkTitle(parsed.artworkTitle);
+        if (parsed.artType) setArtType(parsed.artType);
+        if (parsed.writingMatrix) setWritingMatrix(parsed.writingMatrix);
+        if (Array.isArray(parsed.disabledKeys)) setDisabledKeys(new Set(parsed.disabledKeys));
+        if (Array.isArray(parsed.customKeys)) setCustomKeys(parsed.customKeys);
+        if (parsed.generatedArtUrl) setGeneratedArtUrl(parsed.generatedArtUrl);
+        if (parsed.artSha256) setArtSha256(parsed.artSha256);
+        if (parsed.juridicoStatus) setJuridicoStatus(parsed.juridicoStatus);
+        if (parsed.promptSavedAt) setPromptSavedAt(parsed.promptSavedAt);
+      }
+    } catch {
+      // ignore
+    } finally {
+      setDraftHydrated(true);
+    }
+  }, []);
+
+  // Salva automaticamente o rascunho no navegador a cada alteração
+  useEffect(() => {
+    if (!draftHydrated) return;
+    try {
+      window.localStorage.setItem(
+        DRAFT_STORAGE_KEY,
+        JSON.stringify({
+          artworkCode,
+          artworkTitle,
+          artType,
+          writingMatrix,
+          disabledKeys: Array.from(disabledKeys),
+          customKeys,
+          generatedArtUrl,
+          artSha256,
+          juridicoStatus,
+          promptSavedAt,
+        })
+      );
+    } catch {
+      // ignore
+    }
+  }, [
+    draftHydrated,
+    artworkCode,
+    artworkTitle,
+    artType,
+    writingMatrix,
+    disabledKeys,
+    customKeys,
+    generatedArtUrl,
+    artSha256,
+    juridicoStatus,
+    promptSavedAt,
+  ]);
 
   const loadGridItems = useCallback(async () => {
     try {
       const res = await fetch('/api/admin/product-grid', { cache: 'no-store' });
       const data = await res.json();
-      if (data.success && Array.isArray(data.items)) {
-        setGridItems(data.items);
+      if (data.success) {
+        if (Array.isArray(data.items)) setGridItems(data.items);
+        if (Array.isArray(data.savedArts)) setSavedArts(data.savedArts);
       }
     } catch {
       // ignore
@@ -1128,15 +1195,40 @@ export default function ProductBuilderCard({
               <h3 className={studioStyles.stepTitle}>
                 6 - Geração da Arte (Padrão Dimona 300 DPI) &amp; SHA-256
               </h3>
-              <label className={styles.btnSecondary} style={{ cursor: 'pointer' }}>
-                Importar Arte PNG Pronta
-                <input
-                  type="file"
-                  accept="image/*"
-                  style={{ display: 'none' }}
-                  onChange={(e) => handleLocalFileUpload(e, true)}
-                />
-              </label>
+              <div className={styles.flexRowStart}>
+                {savedArts.length > 0 && (
+                  <select
+                    value=""
+                    onChange={(e) => {
+                      const picked = savedArts.find((a) => a.url === e.target.value);
+                      if (!picked) return;
+                      setGeneratedArtUrl(picked.url);
+                      setArtSha256(picked.sha256);
+                      setStep6Status(`Arte recuperada do servidor (${picked.filename}).`);
+                      onNotify?.(`Arte ${picked.filename} recuperada para o Palco e Studio!`);
+                    }}
+                    className={studioStyles.refLimitSelect}
+                    title="Recuperar uma arte já gerada e salva no servidor"
+                  >
+                    <option value="">Recuperar Arte Salva ({savedArts.length})</option>
+                    {savedArts.map((a) => (
+                      <option key={a.filename} value={a.url}>
+                        {a.filename} ({new Date(a.createdAt).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })})
+                      </option>
+                    ))}
+                  </select>
+                )}
+
+                <label className={styles.btnSecondary} style={{ cursor: 'pointer' }}>
+                  Importar Arte PNG Pronta
+                  <input
+                    type="file"
+                    accept="image/*"
+                    style={{ display: 'none' }}
+                    onChange={(e) => handleLocalFileUpload(e, true)}
+                  />
+                </label>
+              </div>
             </div>
 
             <div className={studioStyles.artStageRow}>
