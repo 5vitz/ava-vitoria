@@ -16,6 +16,7 @@ interface ProductGridGalleryProps {
    */
   mode?: 'technical' | 'atelier';
   title?: string;
+  headerActions?: React.ReactNode;
 }
 
 type CardViewMode = 'arte' | 'mockup' | 'vitrine' | 'lookbook';
@@ -49,6 +50,7 @@ export default function ProductGridGallery({
   onNotify,
   mode = 'technical',
   title,
+  headerActions,
 }: ProductGridGalleryProps) {
   const [filterModel, setFilterModel] = useState<string>('ALL');
   const [filterColor, setFilterColor] = useState<string>('ALL');
@@ -277,7 +279,9 @@ export default function ProductGridGallery({
             </>
           )}
 
-          {mode === 'technical' && colorGroups.length > 0 && (
+          {headerActions}
+
+          {mode === 'technical' && (
             <Link
               href="/admin/atelier"
               className={styles.btnPrimary}

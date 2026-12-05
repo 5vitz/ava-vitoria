@@ -177,6 +177,7 @@ export default function ProductBuilderCard({
     }>
   >([]);
   const [savingArtName, setSavingArtName] = useState(false);
+  const [showAllSavedGrid, setShowAllSavedGrid] = useState(false);
   const [draftHydrated, setDraftHydrated] = useState(false);
 
   const DRAFT_STORAGE_KEY = 'ava_product_builder_draft_v1';
@@ -584,6 +585,41 @@ export default function ProductBuilderCard({
     } finally {
       setSavingArtName(false);
     }
+  };
+
+  // Inicia uma nova arte limpando Palco, Studio Técnico e Prévia da Grade (preserva 100% do que já foi salvo no banco e no Depto 08)
+  const handleStartNewArtwork = () => {
+    const usedCodes = new Set(gridItems.map((it) => it.artworkCode.toUpperCase()));
+    usedCodes.add(artworkCode.toUpperCase());
+
+    const matchPrefix = artworkCode.match(/^([A-Z]+)(\d+)$/i);
+    const prefix = matchPrefix ? matchPrefix[1].toUpperCase() : 'OP';
+    let nextNum = matchPrefix ? Number(matchPrefix[2]) + 1 : 2;
+    let nextCode = `${prefix}${String(nextNum).padStart(2, '0')}`;
+    while (usedCodes.has(nextCode)) {
+      nextNum += 1;
+      nextCode = `${prefix}${String(nextNum).padStart(2, '0')}`;
+    }
+
+    setArtworkCode(nextCode);
+    setArtworkTitle(`Obra ${String(nextNum).padStart(2, '0')}`);
+    setGeneratedArtUrl('');
+    setArtSha256('');
+    setJuridicoStatus('PENDING');
+    setStep6Status(null);
+    setSelectedRef(null);
+    setReadingMatrix(null);
+    setShowAllSavedGrid(false);
+
+    try {
+      window.localStorage.removeItem(DRAFT_STORAGE_KEY);
+    } catch {
+      // ignore
+    }
+
+    onNotify?.(
+      `Bancada limpa para nova arte (${nextCode}). Todas as artes anteriores continuam salvas no banco e no Depto 08!`
+    );
   };
 
   // Passo 6: Gerar Arte via Magnific Mystic (Padrão Dimona)
@@ -1422,6 +1458,7 @@ export default function ProductBuilderCard({
 
           {/* PASSO 7 · STUDIO DE MOCKUPS NATIVO AVA (RETÂNGULO VERMELHO A3 DIMONA) */}
           <DimonaMockupStudio
+            key={`studio-${artworkCode}`}
             collectionName={collectionName}
             artworkId={`art-${artworkCode}`}
             artworkCode={artworkCode}
@@ -1437,11 +1474,41 @@ export default function ProductBuilderCard({
             }}
           />
 
-          {/* PASSO 8 · GALERIA / GRADE DE CARDS (SKU DIMONA + CÓD. AVA + LOOKBOOK + JSON) */}
+          {/* PASSO 8 · PRÉVIA TÉCNICA DA GRADE (ARTE ATUAL LIMPA AO INICIAR NOVA ARTE, SEM APAGAR O BANCO) */}
           <ProductGridGallery
-            items={gridItems}
+            items={
+              showAllSavedGrid
+                ? gridItems
+                : gridItems.filter(
+                    (it) => it.artworkCode.toUpperCase() === artworkCode.trim().toUpperCase()
+                  )
+            }
             onItemsChange={setGridItems}
             onNotify={onNotify}
+            headerActions={
+              <>
+                <button
+                  type="button"
+                  onClick={() => setShowAllSavedGrid((v) => !v)}
+                  className={styles.btnSecondary}
+                  style={{ padding: '4px 9px', fontSize: '11px' }}
+                  title="Alternar entre apenas a arte atual ou todas as artes já salvas na coleção"
+                >
+                  {showAllSavedGrid
+                    ? `Mostrar só ${artworkCode}`
+                    : `Ver todas salvas (${gridItems.length} SKUs)`}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleStartNewArtwork}
+                  className={styles.btnSecondary}
+                  style={{ padding: '4px 9px', fontSize: '11px' }}
+                  title="Limpa o Palco, o Studio Técnico e a Prévia para começar uma nova arte (tudo que foi salvo permanece intacto no banco e no Depto 08)"
+                >
+                  + Nova Arte (Limpar Bancada)
+                </button>
+              </>
+            }
           />
         </div>
       )}
