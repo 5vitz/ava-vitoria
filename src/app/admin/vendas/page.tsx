@@ -1,282 +1,519 @@
 'use client';
 
-import React, { useState, useEffect, useCallback } from 'react';
-import Link from 'next/link';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import AdminHeader from '../AdminHeader';
 import styles from '../admin-cockpit.module.css';
 import { WorkflowPersistentState } from '@/lib/workflowState';
+import type { SacTicketRecord } from '@/app/api/sac/eva/route';
+import type { SalesCampaignRecord } from '@/app/api/vendas/campanhas/route';
 
-interface SalesChannelItem {
-  id: string;
-  name: string;
-  category: string;
-  commission: string;
-  status: string;
+function formatBrl(val: number): string {
+  return (Number(val) || 0).toLocaleString('pt-BR', {
+    style: 'currency',
+    currency: 'BRL',
+  });
 }
 
-const CHANNELS_10: SalesChannelItem[] = [
-  { id: 'ch-01', name: '01. Vitrine Oficial AVA (E-commerce Próprio)', category: 'Canal Soberano D2C', commission: '0% (Gateway ~3,5%)', status: 'Ativo · Balenciaga 9:16' },
-  { id: 'ch-02', name: '02. Instagram Shopping & Vitrine Meta', category: 'Social Commerce', commission: '0% (Checkout Site)', status: 'Feed XML Homologado' },
-  { id: 'ch-03', name: '03. WhatsApp Concierge VIP (Venda Assistida)', category: 'Conversacional High-Ticket', commission: '0% (PIX Direto)', status: 'Ativo · Sócio Gustavo' },
-  { id: 'ch-04', name: '04. TikTok Shop Brasil', category: 'Social Video Commerce', commission: '6% + Taxa Fixa', status: 'Em Preparação' },
-  { id: 'ch-05', name: '05. Mercado Livre (Moda & Streetwear)', category: 'Marketplace Nacional', commission: '12% a 16%', status: 'Via Bling ERP' },
-  { id: 'ch-06', name: '06. Shopee Oficial Brasil', category: 'Marketplace Escoamento', commission: '14% a 20%', status: 'Estoque Físico' },
-  { id: 'ch-07', name: '07. Google Shopping (Merchant Center)', category: 'Busca Intenção Compradora', commission: 'CPC', status: 'Feed XML Ativo' },
-  { id: 'ch-08', name: '08. Pinterest Shopping (Lookbook 9:16)', category: 'Descoberta Visual', commission: '0% Orgânico', status: '9:16 Nativo' },
-  { id: 'ch-09', name: '09. Amazon Brasil (Vestuário)', category: 'Marketplace Global', commission: '12% a 15%', status: 'Fase LTDA' },
-  { id: 'ch-10', name: '10. B2B Corporativo (Uniformes Reserva INK)', category: 'Atacado Corporativo', commission: 'Margem 40%+', status: 'Pronto no Admin' },
-];
-
 export default function VendasPage() {
+  const [feedback, setFeedback] = useState<string | null>(null);
+
+  // Accordions no padrão exato dos Deptos 01, 02, 05, 07 e 08
+  const [openRelatorioNfe, setOpenRelatorioNfe] = useState(true);
+  const [openAnaliseSac, setOpenAnaliseSac] = useState(false);
+  const [openCampanhas, setOpenCampanhas] = useState(false);
+
+  // Fonte 1: Relatório Fiscal Real (Depto 02 · Financeiro / NF-es)
   const [wfState, setWfState] = useState<WorkflowPersistentState | null>(null);
   const [reports, setReports] = useState<any>(null);
-  const [nudgeAlert, setNudgeAlert] = useState<string | null>(null);
-  const [submitting, setSubmitting] = useState(false);
 
-  // Dados da Simulação de Compra de Cliente Real (Fase 3)
-  const [customerName, setCustomerName] = useState('Rafael Mendes (Cliente Vitrine AVA)');
-  const [customerEmail, setCustomerEmail] = useState('rafael.mendes@cliente.com.br');
-  const [selectedChannel, setSelectedChannel] = useState('01. Vitrine Oficial AVA (Checkout PIX ACID)');
-  const [orderQty, setOrderQty] = useState(1);
+  // Fonte 2: Motivos de Trocas & Devoluções (Depto 05 · SAC · Eva)
+  const [sacTickets, setSacTickets] = useState<SacTicketRecord[]>([]);
 
-  const fetchWorkflow = useCallback(async () => {
+  // Card 3: Gestão de Campanhas, Tráfego Pago & Cupons
+  const [campaigns, setCampaigns] = useState<SalesCampaignRecord[]>([]);
+  const [campName, setCampName] = useState('');
+  const [campChannel, setCampChannel] = useState('Meta Ads (Instagram/Facebook)');
+  const [campCoupon, setCampCoupon] = useState('');
+  const [campBudget, setCampBudget] = useState('');
+  const [campNotes, setCampNotes] = useState('');
+  const [savingCamp, setSavingCamp] = useState(false);
+
+  const showToast = (msg: string) => {
+    setFeedback(msg);
+    setTimeout(() => setFeedback(null), 6000);
+  };
+
+  const fetchAll = useCallback(async () => {
     try {
-      const res = await fetch('/api/admin/workflow', { cache: 'no-store' });
-      const data = await res.json();
-      if (data.success) {
-        setWfState(data.state);
-        setReports(data.reports);
+      const [wfRes, sacRes, cmpRes] = await Promise.all([
+        fetch('/api/admin/workflow', { cache: 'no-store' }),
+        fetch('/api/sac/eva', { cache: 'no-store' }),
+        fetch('/api/vendas/campanhas', { cache: 'no-store' }),
+      ]);
+      const [wfData, sacData, cmpData] = await Promise.all([
+        wfRes.json(),
+        sacRes.json(),
+        cmpRes.json(),
+      ]);
+      if (wfData.success) {
+        setWfState(wfData.state);
+        setReports(wfData.reports);
       }
-    } catch (err) {
-      console.error('Erro ao buscar workflow em Marketing de Vendas:', err);
+      if (sacData.success && Array.isArray(sacData.tickets)) {
+        setSacTickets(sacData.tickets);
+      }
+      if (cmpData.success && Array.isArray(cmpData.campaigns)) {
+        setCampaigns(cmpData.campaigns);
+      }
+    } catch {
+      // ignore
     }
   }, []);
 
   useEffect(() => {
-    fetchWorkflow();
-  }, [fetchWorkflow]);
+    fetchAll();
+  }, [fetchAll]);
 
-  const showToast = (msg: string) => {
-    setNudgeAlert(msg);
-    setTimeout(() => setNudgeAlert(null), 6500);
-  };
-
-  const handleSimulateCustomerPurchase = async (e: React.FormEvent) => {
+  const handleCreateCampaign = async (e: React.FormEvent) => {
     e.preventDefault();
-    setSubmitting(true);
+    if (!campName.trim()) return;
+    setSavingCamp(true);
     try {
-      const res = await fetch('/api/admin/workflow', {
+      const res = await fetch('/api/vendas/campanhas', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          action: 'CREATE_CUSTOMER_ORDER',
-          customerName,
-          customerEmail,
-          salesChannel: selectedChannel,
-          qty: orderQty,
+          action: 'CREATE_CAMPAIGN',
+          name: campName,
+          channel: campChannel,
+          couponCode: campCoupon,
+          budgetBrl: Number(campBudget) || 0,
+          notes: campNotes,
         }),
       });
       const data = await res.json();
       if (data.success) {
-        setWfState(data.state);
-        setReports(data.reports);
-        showToast(data.message);
+        setCampaigns(data.campaigns || []);
+        setCampName('');
+        setCampCoupon('');
+        setCampBudget('');
+        setCampNotes('');
+        showToast(data.message || 'Campanha registrada.');
       }
     } finally {
-      setSubmitting(false);
+      setSavingCamp(false);
     }
   };
 
-  const pilot = wfState?.pilotPiece;
-  const liveOrders = wfState?.liveOrders || [];
+  const handleUpdateCampaignStatus = async (
+    id: string,
+    status: SalesCampaignRecord['status']
+  ) => {
+    const res = await fetch('/api/vendas/campanhas', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'UPDATE_STATUS', id, status }),
+    });
+    const data = await res.json();
+    if (data.success) setCampaigns(data.campaigns || []);
+  };
+
+  const handleDeleteCampaign = async (id: string) => {
+    const res = await fetch('/api/vendas/campanhas', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'DELETE_CAMPAIGN', id }),
+    });
+    const data = await res.json();
+    if (data.success) setCampaigns(data.campaigns || []);
+  };
+
+  // Agrupamento de motivos de troca/devolução vindos da Eva (Depto 05 · SAC)
+  const reasonStats = useMemo(() => {
+    const counts = new Map<string, { total: number; devolucoes: number; trocas: number }>();
+    for (const t of sacTickets) {
+      const tag = t.marketingReasonTag || 'Outros';
+      const cur = counts.get(tag) || { total: 0, devolucoes: 0, trocas: 0 };
+      cur.total += 1;
+      if (t.classification === 'DEVOLUCAO') cur.devolucoes += 1;
+      else cur.trocas += 1;
+      counts.set(tag, cur);
+    }
+    return Array.from(counts.entries()).sort((a, b) => b[1].total - a[1].total);
+  }, [sacTickets]);
+
   const gustavoReport = reports?.gustavoReport;
+  const flavioReport = reports?.flavioReport;
+  const archivedClients = wfState?.archivedClientOrders || [];
+
+  const totalRevenueNfe = Number(flavioReport?.clientGrossRevenueBrl || 0);
+  const totalBudgetInvested = campaigns.reduce((sum, c) => sum + (Number(c.budgetBrl) || 0), 0);
+  const realRoas = totalBudgetInvested > 0 ? totalRevenueNfe / totalBudgetInvested : 0;
 
   return (
     <div className={styles.adminLayout}>
       <AdminHeader />
 
       <main className={styles.mainContainer}>
+        {/* Cabeçalho padronizado exatamente igual aos Deptos 01, 02, 05, 07 e 08 */}
         <div className={styles.deptModuleHeader}>
-          <div>
-            <h1 className={styles.moduleTitle}>Depto 06 · Marketing de Vendas (Relatório da Diretoria &amp; Fase 3)</h1>
-            <p className={styles.moduleSubtitle}>
-              Sócio Titular: <strong>Gustavo</strong> · Subsídio Informacional da Diretoria (Mais Vendido / Mais Encomendado / Menos Vendido), Ciclo PDCA de Investimento e 10 Canais
-            </p>
-          </div>
-          <span className={styles.partnerOwnerBadge}>
-            👤 Titular: Gustavo
-          </span>
+          <h1 className={styles.moduleTitle}>Depto 06 · Marketing de Vendas</h1>
+          <span className={styles.partnerOwnerBadge}>Titular: Gustavo</span>
         </div>
 
-        {nudgeAlert && (
+        {feedback && (
           <div className={`${styles.alertBanner} ${styles.alertBannerSuccess}`}>
-            {nudgeAlert}
+            {feedback}
           </div>
         )}
 
         {/* =================================================================== */}
-        {/* BLOCO 1: RELATÓRIO ESTRATÉGICO AUTOMÁTICO VINDO DA DIRETORIA        */}
+        {/* CARD 1 · RELATÓRIO DE VENDAS REAIS (FONTE: FINANCEIRO / NF-es)      */}
         {/* =================================================================== */}
-        <section className={`${styles.moduleCard} ${styles.moduleCardSpaced}`}>
-          <div className={styles.flexRowBetween}>
-            <div>
+        <section className={styles.moduleCard}>
+          <div
+            className={styles.accordionHeaderBar}
+            onClick={() => setOpenRelatorioNfe(!openRelatorioNfe)}
+          >
+            <div className={styles.accordionTitleGroup}>
               <h2 className={styles.cardHeadingNoBorder}>
-                📊 Relatório Estratégico de Marketing de Vendas (Alimentado pelo Arquivo Central da Diretoria)
+                Relatório de Vendas Reais — Fonte: Financeiro / NF-es
               </h2>
-              <p className={styles.textBodySmall}>
-                Zero métricas fictícias! Este painel lê diretamente os pedidos reais arquivados na <strong>Diretoria Executiva</strong> para informar ao Gustavo qual produto foi <strong>mais vendido</strong>, <strong>mais encomendado</strong> e <strong>menos vendido</strong>, direcionando onde alocar a verba de anúncios.
-              </p>
-            </div>
-            <Link href="/admin/diretoria" className={styles.btnSecondary}>
-              🗄️ Ver Arquivo na Diretoria ↗
-            </Link>
-          </div>
-
-          <div className={styles.autoGridSmall}>
-            <div className={`${styles.innerCardCompact} ${styles.innerCardSuccess}`}>
-              <div className={styles.kpiLabel}>🏆 Produto Mais Vendido</div>
-              <div className={styles.decisionTitle}>
-                {gustavoReport?.topSellingProduct ||
-                  '0 Vendas Arquivadas (Aguardando conclusão do Pedido da Peça Única)'}
-              </div>
             </div>
 
-            <div className={styles.innerCardCompact}>
-              <div className={styles.kpiLabel}>📦 Modelagem &amp; Canal Mais Encomendado</div>
-              <div className={styles.textPrimaryBold}>
-                {gustavoReport?.mostOrderedModel ||
-                  'Nenhuma encomenda de cliente arquivada ainda'}
-              </div>
-            </div>
-
-            <div className={styles.innerCardCompact}>
-              <div className={styles.kpiLabel}>📉 Produto Menos Vendido</div>
-              <div className={styles.textBodySmall}>
-                {gustavoReport?.leastSellingProduct ||
-                  'Sem dados comparativos de baixa saída'}
-              </div>
+            <div className={styles.accordionRightGroup} onClick={(e) => e.stopPropagation()}>
+              <button
+                type="button"
+                onClick={() => setOpenRelatorioNfe(!openRelatorioNfe)}
+                className={`${styles.accordionToggleBtn} ${
+                  openRelatorioNfe ? styles.accordionToggleBtnOpen : ''
+                }`}
+                aria-label={openRelatorioNfe ? 'Recolher' : 'Expandir'}
+              >
+                {openRelatorioNfe ? '▴' : '▾'}
+              </button>
             </div>
           </div>
 
-          <div className={`${styles.innerCardCompact} ${styles.innerCardSelected}`}>
-            <div className={styles.kpiLabel}>🎯 Direcionamento para Investimento de Tráfego (Ciclo PDCA):</div>
-            <div className={styles.textBodySmall}>
-              {gustavoReport?.strategicRecommendation}
-            </div>
-          </div>
-        </section>
+          {openRelatorioNfe && (
+            <div className={styles.accordionBody}>
+              <div className={styles.autoGridSmall}>
+                <div className={styles.innerCard}>
+                  <span className={styles.formLabel}>Faturamento Real (NF-es)</span>
+                  <div className={styles.decisionTitle}>{formatBrl(totalRevenueNfe)}</div>
+                  <div className={styles.textMutedSmall}>
+                    {archivedClients.length} pedido(s) faturado(s) e entregue(s)
+                  </div>
+                </div>
 
-        {/* =================================================================== */}
-        {/* BLOCO 2: FASE 3 (ETAPAS 6 & 7) — COMPRA DE CLIENTE REAL NO PONTO DE VENDA */}
-        {/* =================================================================== */}
-        <section className={`${styles.moduleCard} ${styles.moduleCardSpaced}`}>
-          <div className={styles.flexRowBetween}>
-            <div>
-              <h2 className={styles.cardHeadingNoBorder}>
-                🛒 FASE 3 (Etapas 6 &amp; 7): Registrar Compra de Cliente no Ponto de Venda (Fluxo Comercial Real)
-              </h2>
-              <p className={styles.textBodySmall}>
-                <em>&ldquo;Fluxo Real é aquele em que o Cliente é alguém conectado em algum ponto de venda nosso, comprando um produto, e não nossa equipe.&rdquo;</em> — Dispare abaixo a compra da Peça Única publicada na Vitrine para iniciar a emissão do <strong>&ldquo;Vale uma NF-e&rdquo;</strong> e a produção fabril.
-              </p>
-            </div>
-            <span className={`${styles.statusPill} ${styles.statusPillInfo}`}>
-              {liveOrders.length} Pedido(s) na Esteira Viva
-            </span>
-          </div>
+                <div className={styles.innerCard}>
+                  <span className={styles.formLabel}>Produto Mais Vendido</span>
+                  <div className={styles.decisionTitle}>
+                    {gustavoReport?.bestSeller || 'Aguardando NF-es'}
+                  </div>
+                  <div className={styles.textMutedSmall}>
+                    Cor/Modelo líder: {gustavoReport?.topColorModel || '—'}
+                  </div>
+                </div>
 
-          <form onSubmit={handleSimulateCustomerPurchase} className={styles.flexColStack}>
-            <div className={styles.autoGridSmall}>
-              <div>
-                <label className={styles.formLabel}>Peça da Vitrine Comprada pelo Cliente</label>
-                <div className={styles.innerCardCompact}>
-                  <strong className={styles.textPrimaryBold}>
-                    {pilot
-                      ? `${pilot.title} — R$ ${(pilot.approvedSalePrice || 169.75).toFixed(2)}`
-                      : 'Camiseta Peça Única — R$ 169,75'}
-                  </strong>
+                <div className={styles.innerCard}>
+                  <span className={styles.formLabel}>Produto Menos Vendido</span>
+                  <div className={styles.decisionTitle}>
+                    {gustavoReport?.leastSeller || 'Aguardando NF-es'}
+                  </div>
+                  <div className={styles.textMutedSmall}>
+                    ROAS Real (NF-e ÷ Verba): {realRoas > 0 ? `${realRoas.toFixed(2)}×` : '—'}
+                  </div>
                 </div>
               </div>
 
-              <div>
-                <label className={styles.formLabel}>Nome do Cliente Comprador *</label>
-                <input
-                  type="text"
-                  required
-                  value={customerName}
-                  onChange={(e) => setCustomerName(e.target.value)}
-                  className={styles.formInput}
-                />
-              </div>
+              {gustavoReport?.budgetDirective && (
+                <div className={styles.innerCard}>
+                  <span className={styles.formLabel}>Direcionamento de Verba (Base Fiscal)</span>
+                  <p className={styles.textBodySmall} style={{ margin: '4px 0 0' }}>
+                    {gustavoReport.budgetDirective}
+                  </p>
+                </div>
+              )}
 
-              <div>
-                <label className={styles.formLabel}>Ponto de Venda / Canal de Origem *</label>
-                <select
-                  value={selectedChannel}
-                  onChange={(e) => setSelectedChannel(e.target.value)}
-                  className={styles.formSelect}
-                >
-                  <option value="01. Vitrine Oficial AVA (Checkout PIX ACID)">01. Vitrine Oficial AVA (Checkout PIX ACID)</option>
-                  <option value="02. Instagram Shopping (Sacolinha Meta)">02. Instagram Shopping (Sacolinha Meta)</option>
-                  <option value="03. WhatsApp Concierge VIP">03. WhatsApp Concierge VIP</option>
-                  <option value="05. Mercado Livre">05. Mercado Livre</option>
-                </select>
-              </div>
-
-              <div>
-                <label className={styles.formLabel}>Quantidade</label>
-                <input
-                  type="number"
-                  min={1}
-                  max={20}
-                  value={orderQty}
-                  onChange={(e) => setOrderQty(Math.max(1, Number(e.target.value)))}
-                  className={styles.formInput}
-                />
-              </div>
-            </div>
-
-            <div className={styles.flexRowStart}>
-              <button
-                type="submit"
-                disabled={submitting}
-                className={styles.btnPrimary}
-              >
-                🛒 Confirmar Compra do Cliente no Checkout ACID (Gerar Pedido Vivo)
-              </button>
-
-              {liveOrders.length > 0 && (
-                <Link href="/admin/financeiro" className={styles.btnSuccess}>
-                  📄 Avançar para Etapa 8: Anexar &quot;Vale uma NF-e&quot; na Sala de Reuniões (Depto 02 · Flávio) ➔
-                </Link>
+              {archivedClients.length > 0 && (
+                <div className={styles.tableWrapper}>
+                  <table className={styles.dataTable}>
+                    <thead>
+                      <tr>
+                        <th>Pedido</th>
+                        <th>NF-e</th>
+                        <th>Produto / Modelo</th>
+                        <th>Cor · Tam</th>
+                        <th>Canal</th>
+                        <th>Valor NF-e</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {archivedClients.map((ord) => (
+                        <tr key={ord.id}>
+                          <td>{ord.orderCode || ord.id}</td>
+                          <td>{ord.nfeNumber || ord.nfeDocumentName || 'Emitida'}</td>
+                          <td>{ord.title}</td>
+                          <td>
+                            {ord.color} · {ord.size}
+                          </td>
+                          <td>{ord.salesChannel}</td>
+                          <td>{formatBrl(ord.grossRevenue)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
               )}
             </div>
-          </form>
+          )}
         </section>
 
-        {/* Painel dos 10 Canais de Vendas */}
+        {/* =================================================================== */}
+        {/* CARD 2 · ANÁLISE DE TROCAS & DEVOLUÇÕES (FONTE: SAC · EVA)          */}
+        {/* =================================================================== */}
         <section className={styles.moduleCard}>
-          <div className={styles.flexRowBetween}>
-            <h2 className={styles.cardHeadingNoBorder}>
-              Arquitetura dos 10 Canais de Vendas Nacionais
-            </h2>
-            <span className={`${styles.statusPill} ${styles.statusPillSuccess}`}>
-              ● Alimentados pela Vitrine Canônica
-            </span>
+          <div
+            className={styles.accordionHeaderBar}
+            onClick={() => setOpenAnaliseSac(!openAnaliseSac)}
+          >
+            <div className={styles.accordionTitleGroup}>
+              <h2 className={styles.cardHeadingNoBorder}>
+                Análise de Trocas &amp; Devoluções — Fonte: SAC (Eva) ({sacTickets.length})
+              </h2>
+            </div>
+
+            <div className={styles.accordionRightGroup} onClick={(e) => e.stopPropagation()}>
+              <button
+                type="button"
+                onClick={() => setOpenAnaliseSac(!openAnaliseSac)}
+                className={`${styles.accordionToggleBtn} ${
+                  openAnaliseSac ? styles.accordionToggleBtnOpen : ''
+                }`}
+                aria-label={openAnaliseSac ? 'Recolher' : 'Expandir'}
+              >
+                {openAnaliseSac ? '▴' : '▾'}
+              </button>
+            </div>
           </div>
 
-          <div className={styles.autoGridSmall}>
-            {CHANNELS_10.map((ch) => (
-              <div key={ch.id} className={styles.innerCardCompact}>
-                <div className={styles.decisionTitle}>{ch.name}</div>
+          {openAnaliseSac && (
+            <div className={styles.accordionBody}>
+              {reasonStats.length === 0 ? (
                 <div className={styles.textMutedSmall}>
-                  {ch.category} · Comissão: <strong>{ch.commission}</strong>
+                  Nenhuma troca ou devolução registrada pela Eva até o momento. Os motivos coletados no Depto 05 (SAC) aparecerão automaticamente aqui.
                 </div>
-                <div className={`${styles.textPrimaryBold} ${styles.textSuccess}`}>
-                  {ch.status}
-                </div>
-              </div>
-            ))}
+              ) : (
+                <>
+                  <div className={styles.autoGridSmall}>
+                    {reasonStats.map(([reason, st]) => (
+                      <div key={reason} className={styles.innerCard}>
+                        <span className={styles.formLabel}>Motivo: {reason}</span>
+                        <div className={styles.decisionTitle}>{st.total} ocorrência(s)</div>
+                        <div className={styles.textMutedSmall}>
+                          {st.devolucoes} devolução(ões) · {st.trocas} troca(s)
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+
+                  <div className={styles.tableWrapper}>
+                    <table className={styles.dataTable}>
+                      <thead>
+                        <tr>
+                          <th>Protocolo</th>
+                          <th>Pedido</th>
+                          <th>Tipo</th>
+                          <th>Motivo (Por que devolveu/trocou?)</th>
+                          <th>Resumo</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {sacTickets.map((t) => (
+                          <tr key={t.id}>
+                            <td>{t.id}</td>
+                            <td>{t.orderNumber}</td>
+                            <td>
+                              {t.classification === 'DEVOLUCAO'
+                                ? 'Devolução (Estorno)'
+                                : t.classification === 'TROCA_DEFEITO'
+                                ? 'Troca (Defeito)'
+                                : 'Troca (Tamanho/Cor)'}
+                            </td>
+                            <td>
+                              <strong>{t.marketingReasonTag}</strong>
+                            </td>
+                            <td>{t.reasonSummary}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </>
+              )}
+            </div>
+          )}
+        </section>
+
+        {/* =================================================================== */}
+        {/* CARD 3 · GESTÃO DE CAMPANHAS, TRÁFEGO PAGO & CUPONS                 */}
+        {/* =================================================================== */}
+        <section className={styles.moduleCard}>
+          <div
+            className={styles.accordionHeaderBar}
+            onClick={() => setOpenCampanhas(!openCampanhas)}
+          >
+            <div className={styles.accordionTitleGroup}>
+              <h2 className={styles.cardHeadingNoBorder}>
+                Gestão de Campanhas, Tráfego Pago &amp; Cupons ({campaigns.length})
+              </h2>
+            </div>
+
+            <div className={styles.accordionRightGroup} onClick={(e) => e.stopPropagation()}>
+              <button
+                type="button"
+                onClick={() => setOpenCampanhas(!openCampanhas)}
+                className={`${styles.accordionToggleBtn} ${
+                  openCampanhas ? styles.accordionToggleBtnOpen : ''
+                }`}
+                aria-label={openCampanhas ? 'Recolher' : 'Expandir'}
+              >
+                {openCampanhas ? '▴' : '▾'}
+              </button>
+            </div>
           </div>
+
+          {openCampanhas && (
+            <div className={styles.accordionBody}>
+              <form onSubmit={handleCreateCampaign} className={`${styles.innerCard} ${styles.flexColStack}`}>
+                <div className={styles.autoGridSmall}>
+                  <div>
+                    <label className={styles.formLabel}>Nome da Campanha</label>
+                    <input
+                      type="text"
+                      required
+                      value={campName}
+                      onChange={(e) => setCampName(e.target.value)}
+                      placeholder="Ex: Lançamento Coleção Nova Era"
+                      className={styles.formInput}
+                    />
+                  </div>
+                  <div>
+                    <label className={styles.formLabel}>Canal de Mídia</label>
+                    <select
+                      value={campChannel}
+                      onChange={(e) => setCampChannel(e.target.value)}
+                      className={styles.formSelect}
+                    >
+                      <option value="Meta Ads (Instagram/Facebook)">Meta Ads (Instagram/Facebook)</option>
+                      <option value="Google Ads / Shopping">Google Ads / Shopping</option>
+                      <option value="TikTok Ads">TikTok Ads</option>
+                      <option value="Influenciadores / Cupom">Influenciadores / Cupom</option>
+                      <option value="WhatsApp / Base Própria">WhatsApp / Base Própria</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className={styles.formLabel}>Cupom (Opcional)</label>
+                    <input
+                      type="text"
+                      value={campCoupon}
+                      onChange={(e) => setCampCoupon(e.target.value.toUpperCase())}
+                      placeholder="Ex: EUTENHOCUPOM"
+                      className={styles.formInput}
+                    />
+                  </div>
+                  <div>
+                    <label className={styles.formLabel}>Verba Investida (R$)</label>
+                    <input
+                      type="number"
+                      step="0.01"
+                      min="0"
+                      value={campBudget}
+                      onChange={(e) => setCampBudget(e.target.value)}
+                      placeholder="0,00"
+                      className={styles.formInput}
+                    />
+                  </div>
+                </div>
+                <div className={styles.flexRowStart} style={{ gap: '8px' }}>
+                  <input
+                    type="text"
+                    value={campNotes}
+                    onChange={(e) => setCampNotes(e.target.value)}
+                    placeholder="Observação / Público-alvo / Criativo (opcional)"
+                    className={styles.formInput}
+                    style={{ flex: 1 }}
+                  />
+                  <button type="submit" disabled={savingCamp} className={styles.btnPrimary}>
+                    {savingCamp ? 'Salvando...' : 'Salvar Campanha'}
+                  </button>
+                </div>
+              </form>
+
+              {campaigns.length === 0 ? (
+                <div className={styles.textMutedSmall}>
+                  Nenhuma campanha registrada ainda.
+                </div>
+              ) : (
+                <div className={styles.tableWrapper}>
+                  <table className={styles.dataTable}>
+                    <thead>
+                      <tr>
+                        <th>Campanha</th>
+                        <th>Canal</th>
+                        <th>Cupom</th>
+                        <th>Verba</th>
+                        <th>Status</th>
+                        <th>Ações</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {campaigns.map((c) => (
+                        <tr key={c.id}>
+                          <td>
+                            <strong>{c.name}</strong>
+                            {c.notes && <div className={styles.textMutedSmall}>{c.notes}</div>}
+                          </td>
+                          <td>{c.channel}</td>
+                          <td>{c.couponCode || '—'}</td>
+                          <td>{formatBrl(c.budgetBrl)}</td>
+                          <td>
+                            <span className={styles.statusPill}>{c.status}</span>
+                          </td>
+                          <td>
+                            <div className={styles.flexRowStart} style={{ gap: '4px' }}>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  handleUpdateCampaignStatus(
+                                    c.id,
+                                    c.status === 'ATIVA' ? 'PAUSADA' : 'ATIVA'
+                                  )
+                                }
+                                className={styles.btnSecondary}
+                                style={{ padding: '2px 8px', fontSize: '11px' }}
+                              >
+                                {c.status === 'ATIVA' ? 'Pausar' : 'Ativar'}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteCampaign(c.id)}
+                                className={styles.btnSecondary}
+                                style={{ padding: '2px 8px', fontSize: '11px' }}
+                              >
+                                Excluir
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          )}
         </section>
       </main>
     </div>

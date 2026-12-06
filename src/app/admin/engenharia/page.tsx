@@ -104,6 +104,44 @@ export default function ArquiteturaPage() {
             </div>
           </div>
         </div>
+
+        {/* Arquitetura dos 10 Canais de Vendas Nacionais (movida do Depto 06 para o Depto 03) */}
+        <div className={`${styles.moduleCard} ${styles.moduleCardTopSpaced}`}>
+          <h2 className={styles.cardHeading}>Arquitetura dos 10 Canais de Vendas Nacionais</h2>
+          <div className={styles.tableWrapper}>
+            <table className={styles.dataTable}>
+              <thead>
+                <tr>
+                  <th>Canal de Venda</th>
+                  <th>Categoria</th>
+                  <th>Comissão / Taxa</th>
+                  <th>Status de Integração</th>
+                </tr>
+              </thead>
+              <tbody>
+                {[
+                  { name: '01. Vitrine Oficial AVA (E-commerce Próprio)', category: 'Canal Soberano D2C', commission: '0% (Gateway ~3,5%)', status: 'Ativo · Balenciaga 9:16' },
+                  { name: '02. Instagram Shopping & Vitrine Meta', category: 'Social Commerce', commission: '0% (Checkout Site)', status: 'Feed XML Homologado' },
+                  { name: '03. WhatsApp Venda Assistida', category: 'Conversacional', commission: '0% (PIX Direto)', status: 'Ativo · Sócio Gustavo' },
+                  { name: '04. TikTok Shop Brasil', category: 'Social Video Commerce', commission: '6% + Taxa Fixa', status: 'Em Preparação' },
+                  { name: '05. Mercado Livre (Moda & Streetwear)', category: 'Marketplace Nacional', commission: '12% a 16%', status: 'Via Bling ERP' },
+                  { name: '06. Shopee Oficial Brasil', category: 'Marketplace Escoamento', commission: '14% a 20%', status: 'Estoque Físico' },
+                  { name: '07. Google Shopping (Merchant Center)', category: 'Busca Intenção Compradora', commission: 'CPC', status: 'Feed XML Ativo' },
+                  { name: '08. Pinterest Shopping (Lookbook 9:16)', category: 'Descoberta Visual', commission: '0% Orgânico', status: '9:16 Nativo' },
+                  { name: '09. Amazon Brasil (Vestuário)', category: 'Marketplace Global', commission: '12% a 15%', status: 'Fase LTDA' },
+                  { name: '10. B2B Corporativo', category: 'Atacado Corporativo', commission: 'Margem 40%+', status: 'Pronto no Admin' },
+                ].map((ch) => (
+                  <tr key={ch.name}>
+                    <td><strong>{ch.name}</strong></td>
+                    <td>{ch.category}</td>
+                    <td>{ch.commission}</td>
+                    <td><span className={styles.statusPill}>{ch.status}</span></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
       </main>
     </div>
   );

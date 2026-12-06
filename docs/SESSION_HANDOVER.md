@@ -33,11 +33,17 @@ Este documento é a nossa âncora de persistência para as sessões de planejame
             1. **`Atendimento ao Cliente` (Eva da AVA — Atendente IA + Base de Conhecimento):** Botão `Conectar Eva / Desconectar` sob demanda (0 consumo ocioso), saudação automática por horário (*"Bom dia / Boa tarde / Boa noite, eu sou a Eva do Atendimento, em que posso ajudá-lo?"*), anexo de foto, Base de Conhecimento editável persistida no PostgreSQL (`ava_sac_knowledge_base_v1`) e **Agente Discriminador** (Gemini) que tria automaticamente em: `Informação (Eva Resolve)` · `Troca por Defeito (Foto obrigatória ➔ Fornecedor Dimona)` · `Troca por Insatisfação (Tamanho/Cor ➔ SAC Gustavo)` · `Devolução (Art. 49 CDC ➔ Estorno Financeiro Depto 02 + Motivo para Depto 06 Marketing de Vendas)`.
             2. **`Fila de Ocorrências — Trocas & Devoluções`:** Lista persistida no PostgreSQL (`ava_sac_tickets_v1`), filtros por destino, foto anexada, tag de motivo para o `Depto 06`, botão `Copiar Protocolo p/ Fornecedor (Dimona)` (`atendimento@camisadimona.com.br`), aprovação de Vale-Troca e encaminhamento de Estorno ao Financeiro (`Depto 02`).
             3. **`Acompanhamento de Entregas — Pós-Coleta`:** Mantém intacta a esteira pós-coleta (`5_COLETADO_SAC` ➔ `ENTREGUE_AO_CLIENTE`) e a consulta rápida GraphQL Intelipost/J&T.
+    *   **Faxina & Nova Arquitetura do `Depto 06 · Marketing de Vendas` ([`vendas/page.tsx`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/admin/vendas/page.tsx) & [`/api/vendas/campanhas`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/api/vendas/campanhas/route.ts)) + Migração dos 10 Canais para o `Depto 03` ([`engenharia/page.tsx`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/admin/engenharia/page.tsx)) ✅:**
+        *   Cabeçalho padronizado (`Depto 06 · Marketing de Vendas` + `Titular: Gustavo`) com 3 Cards horizontais retráteis:
+            1. **`Relatório de Vendas Reais — Fonte: Financeiro / NF-es`:** Faturamento real em NF-e, Mais Vendido, Cor/Modelo líder, Menos Vendido, ROAS Real (`NF-e ÷ Verba`) e tabela de pedidos faturados.
+            2. **`Análise de Trocas & Devoluções — Fonte: SAC (Eva)`:** Consome automaticamente `/api/sac/eva`, agrupa os motivos (*"Por que devolveu/trocou?"*) e exibe a lista completa de ocorrências.
+            3. **`Gestão de Campanhas, Tráfego Pago & Cupons`:** CRUD persistido no PostgreSQL (`ava_vendas_campanhas_v1`) para campanhas, canais, cupons e verba investida.
+        *   **Tabela `Arquitetura dos 10 Canais de Vendas Nacionais`** movida do Depto 06 para o final do **`Depto 03 · Arquitetura & TI`** (para refinar junto na faxina do Depto 03).
     *   **Validação Técnica:** `npx tsc --noEmit` validado com **0 erros TypeScript (`Exit code 0`)**.
     *   **🎯 PRÓXIMAS TAREFAS (06/12/2026):**
-        1. **Depto 07 (`/admin/marketing`):** Avaliar trazer o **Copiloto de Otimização / Refinamento de Prompt** (que existia no antigo Atelier) para o Passo 5 do Depto 07.
-        2. **Depto 08 (`/admin/atelier`):** Planejar junto com o Genera como conectar a **Apresentação Artística** (`Mockup Vitrine` com modelo + `Lookbook 9:16`) com o **Grid Manager da Vitrine** e a **Biblioteca Geral de Mídias**.
-        3. **Continuar Faxina Desktop** nos departamentos restantes (`03 · Arquitetura & TI`, `04 · Produção` com Laudo Real Dimona + envio `POST /api/v2/order`, `06 · Marketing de Vendas` conectado aos motivos de devolução/troca da Eva, ajustes no `01 · Jurídico`, Chat/Sala de Reuniões) ➔ depois **Operação Mobile** e validação E2E final.
+        1. **Faxina Desktop dos últimos 2 departamentos:** **`Depto 03 · Arquitetura & TI`** (incluindo refino da tabela de 10 Canais) e **`Depto 04 · Produção & Fornecedores`** (Laudo Real Dimona + envio `POST /api/v2/order`).
+        2. **Refinos pontuais:** Avaliar trazer o **Copiloto de Otimização / Refinamento de Prompt** para o Passo 5 do `Depto 07`, conectar a Apresentação Artística (`Mockup Vitrine` + `Lookbook 9:16`) no `Depto 08` e revisar diagramação no `Depto 01 · Jurídico`.
+        3. **Chat / Sala de Reuniões ➔ Operação Mobile ➔ Validação E2E final.**
 
 ---
 
