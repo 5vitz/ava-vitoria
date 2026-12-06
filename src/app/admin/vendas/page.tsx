@@ -168,7 +168,93 @@ export default function VendasPage() {
         )}
 
         {/* =================================================================== */}
-        {/* CARD 1 · RELATÓRIO DE VENDAS REAIS (FONTE: FINANCEIRO / NF-es)      */}
+        {/* CARD 1 · ANÁLISE DE TROCAS & DEVOLUÇÕES (FONTE: SAC · EVA)          */}
+        {/* =================================================================== */}
+        <section className={styles.moduleCard}>
+          <div
+            className={styles.accordionHeaderBar}
+            onClick={() => setOpenAnaliseSac(!openAnaliseSac)}
+          >
+            <div className={styles.accordionTitleGroup}>
+              <h2 className={styles.cardHeadingNoBorder}>
+                Análise de Trocas &amp; Devoluções — Fonte: SAC (Eva) ({sacTickets.length})
+              </h2>
+            </div>
+
+            <div className={styles.accordionRightGroup} onClick={(e) => e.stopPropagation()}>
+              <button
+                type="button"
+                onClick={() => setOpenAnaliseSac(!openAnaliseSac)}
+                className={`${styles.accordionToggleBtn} ${
+                  openAnaliseSac ? styles.accordionToggleBtnOpen : ''
+                }`}
+                aria-label={openAnaliseSac ? 'Recolher' : 'Expandir'}
+              >
+                {openAnaliseSac ? '▴' : '▾'}
+              </button>
+            </div>
+          </div>
+
+          {openAnaliseSac && (
+            <div className={styles.accordionBody}>
+              {reasonStats.length === 0 ? (
+                <div className={styles.textMutedSmall}>
+                  Nenhuma troca ou devolução registrada pela Eva até o momento. Os motivos coletados no Depto 05 (SAC) aparecerão automaticamente aqui.
+                </div>
+              ) : (
+                <>
+                  <div className={styles.autoGridSmall}>
+                    {reasonStats.map(([reason, st]) => (
+                      <div key={reason} className={styles.innerCard}>
+                        <span className={styles.formLabel}>Motivo: {reason}</span>
+                        <div className={styles.decisionTitle}>{st.total} ocorrência(s)</div>
+                        <div className={styles.textMutedSmall}>
+                          {st.devolucoes} devolução(ões) · {st.trocas} troca(s)
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+
+                  <div className={styles.tableWrapper}>
+                    <table className={styles.dataTable}>
+                      <thead>
+                        <tr>
+                          <th>Protocolo</th>
+                          <th>Pedido</th>
+                          <th>Tipo</th>
+                          <th>Motivo (Por que devolveu/trocou?)</th>
+                          <th>Resumo</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {sacTickets.map((t) => (
+                          <tr key={t.id}>
+                            <td>{t.id}</td>
+                            <td>{t.orderNumber}</td>
+                            <td>
+                              {t.classification === 'DEVOLUCAO'
+                                ? 'Devolução (Estorno)'
+                                : t.classification === 'TROCA_DEFEITO'
+                                ? 'Troca (Defeito)'
+                                : 'Troca (Tamanho/Cor)'}
+                            </td>
+                            <td>
+                              <strong>{t.marketingReasonTag}</strong>
+                            </td>
+                            <td>{t.reasonSummary}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </>
+              )}
+            </div>
+          )}
+        </section>
+
+        {/* =================================================================== */}
+        {/* CARD 2 · RELATÓRIO DE VENDAS REAIS (FONTE: FINANCEIRO / NF-es)      */}
         {/* =================================================================== */}
         <section className={styles.moduleCard}>
           <div
@@ -265,92 +351,6 @@ export default function VendasPage() {
                     </tbody>
                   </table>
                 </div>
-              )}
-            </div>
-          )}
-        </section>
-
-        {/* =================================================================== */}
-        {/* CARD 2 · ANÁLISE DE TROCAS & DEVOLUÇÕES (FONTE: SAC · EVA)          */}
-        {/* =================================================================== */}
-        <section className={styles.moduleCard}>
-          <div
-            className={styles.accordionHeaderBar}
-            onClick={() => setOpenAnaliseSac(!openAnaliseSac)}
-          >
-            <div className={styles.accordionTitleGroup}>
-              <h2 className={styles.cardHeadingNoBorder}>
-                Análise de Trocas &amp; Devoluções — Fonte: SAC (Eva) ({sacTickets.length})
-              </h2>
-            </div>
-
-            <div className={styles.accordionRightGroup} onClick={(e) => e.stopPropagation()}>
-              <button
-                type="button"
-                onClick={() => setOpenAnaliseSac(!openAnaliseSac)}
-                className={`${styles.accordionToggleBtn} ${
-                  openAnaliseSac ? styles.accordionToggleBtnOpen : ''
-                }`}
-                aria-label={openAnaliseSac ? 'Recolher' : 'Expandir'}
-              >
-                {openAnaliseSac ? '▴' : '▾'}
-              </button>
-            </div>
-          </div>
-
-          {openAnaliseSac && (
-            <div className={styles.accordionBody}>
-              {reasonStats.length === 0 ? (
-                <div className={styles.textMutedSmall}>
-                  Nenhuma troca ou devolução registrada pela Eva até o momento. Os motivos coletados no Depto 05 (SAC) aparecerão automaticamente aqui.
-                </div>
-              ) : (
-                <>
-                  <div className={styles.autoGridSmall}>
-                    {reasonStats.map(([reason, st]) => (
-                      <div key={reason} className={styles.innerCard}>
-                        <span className={styles.formLabel}>Motivo: {reason}</span>
-                        <div className={styles.decisionTitle}>{st.total} ocorrência(s)</div>
-                        <div className={styles.textMutedSmall}>
-                          {st.devolucoes} devolução(ões) · {st.trocas} troca(s)
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-
-                  <div className={styles.tableWrapper}>
-                    <table className={styles.dataTable}>
-                      <thead>
-                        <tr>
-                          <th>Protocolo</th>
-                          <th>Pedido</th>
-                          <th>Tipo</th>
-                          <th>Motivo (Por que devolveu/trocou?)</th>
-                          <th>Resumo</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {sacTickets.map((t) => (
-                          <tr key={t.id}>
-                            <td>{t.id}</td>
-                            <td>{t.orderNumber}</td>
-                            <td>
-                              {t.classification === 'DEVOLUCAO'
-                                ? 'Devolução (Estorno)'
-                                : t.classification === 'TROCA_DEFEITO'
-                                ? 'Troca (Defeito)'
-                                : 'Troca (Tamanho/Cor)'}
-                            </td>
-                            <td>
-                              <strong>{t.marketingReasonTag}</strong>
-                            </td>
-                            <td>{t.reasonSummary}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                </>
               )}
             </div>
           )}

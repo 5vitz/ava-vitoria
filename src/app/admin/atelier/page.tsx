@@ -4,6 +4,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
 import AdminHeader from '../AdminHeader';
 import styles from '../admin-cockpit.module.css';
+import InstagramPublisherCard from './InstagramPublisherCard';
 
 interface CollectionItem {
   id: string;
@@ -351,6 +352,11 @@ export default function AtelierPage() {
             </div>
           )}
         </section>
+
+        {/* =================================================================== */}
+        {/* CARD 3 · INSTAGRAM — PREVIEW 3×3 & AGENTE PUBLICADOR (META API)     */}
+        {/* =================================================================== */}
+        <InstagramPublisherCard onNotify={triggerFeedback} />
       </main>
     </div>
   );
