@@ -1,40 +1,94 @@
 'use client';
 
 import React, { useState, useEffect, useCallback } from 'react';
-import Link from 'next/link';
 import AdminHeader from '../AdminHeader';
 import styles from '../admin-cockpit.module.css';
 import { WorkflowPersistentState } from '@/lib/workflowState';
+import type {
+  SacClassification,
+  SacRoutingTarget,
+  SacTicketRecord,
+} from '@/app/api/sac/eva/route';
 
-interface TicketItem {
-  id: string;
-  client: string;
-  order: string;
-  type: 'CDC49_TAMANHO' | 'DEFEITO_FABRICA';
-  reason: string;
-  assignedPartner: string;
-  slaHoursLeft: number;
-  status: 'PENDENTE_APROVACAO' | 'APROVADO' | 'TRANSBORDADO';
+interface EvaChatMessage {
+  role: 'user' | 'assistant';
+  content: string;
+  classification?: SacClassification;
+  routingTarget?: SacRoutingTarget;
+  marketingReasonTag?: string;
+  photoPreview?: string | null;
 }
 
-export default function AtendimentoAdminPage() {
-  const [activeTab, setActiveTab] = useState<'logistics' | 'tickets'>('logistics');
-  // Fila de trocas começa 100% ZERADA (sem chamados fictícios)
-  const [tickets, setTickets] = useState<TicketItem[]>([]);
-  const [wfState, setWfState] = useState<WorkflowPersistentState | null>(null);
-  const [actionFeedback, setActionFeedback] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
+function getTimeGreeting(): string {
+  const hour = new Date().getHours();
+  if (hour < 12) return 'Bom dia';
+  if (hour < 18) return 'Boa tarde';
+  return 'Boa noite';
+}
 
-  // Consulta avulsa da API GraphQL Intelipost (para consulta histórica opcional)
+const CLASSIFICATION_LABEL: Record<SacClassification, string> = {
+  INFO: 'Informação · Eva Resolve',
+  TROCA_DEFEITO: 'Troca (Defeito) ➔ Fornecedor',
+  TROCA_INSATISFACAO: 'Troca (Tamanho/Cor) ➔ SAC Gustavo',
+  DEVOLUCAO: 'Devolução ➔ Financeiro (Estorno)',
+};
+
+const STATUS_LABEL: Record<SacTicketRecord['status'], string> = {
+  ABERTO: 'Aberto',
+  ENVIADO_FORNECEDOR: 'Enviado ao Fornecedor',
+  VALE_TROCA_EMITIDO: 'Vale-Troca / Reenvio Aprovado',
+  ENCAMINHADO_FINANCEIRO: 'Estorno Encaminhado ao Financeiro',
+  RESOLVIDO: 'Resolvido',
+};
+
+export default function AtendimentoAdminPage() {
+  const [feedback, setFeedback] = useState<string | null>(null);
+
+  // Accordions no padrão exato dos Deptos 01, 02, 07 e 08
+  const [openAtendimento, setOpenAtendimento] = useState(true);
+  const [openKnowledgeBase, setOpenKnowledgeBase] = useState(false);
+  const [openTickets, setOpenTickets] = useState(false);
+  const [openEntregas, setOpenEntregas] = useState(false);
+
+  // Card 1 · Atendimento ao Cliente (Eva + Base de Conhecimento)
+  const [evaConnected, setEvaConnected] = useState(false);
+  const [knowledgeBase, setKnowledgeBase] = useState('');
+  const [savingKb, setSavingKb] = useState(false);
+  const [chatMessages, setChatMessages] = useState<EvaChatMessage[]>([]);
+  const [chatInput, setChatInput] = useState('');
+  const [chatClientName, setChatClientName] = useState('');
+  const [chatOrderNumber, setChatOrderNumber] = useState('');
+  const [attachedPhoto, setAttachedPhoto] = useState<string | null>(null);
+  const [sendingChat, setSendingChat] = useState(false);
+
+  // Card 2 · Fila de Ocorrências (Trocas & Devoluções)
+  const [tickets, setTickets] = useState<SacTicketRecord[]>([]);
+  const [ticketFilter, setTicketFilter] = useState<'ALL' | SacClassification>('ALL');
+
+  // Card 3 · Acompanhamento de Entregas (Pós-Coleta)
+  const [wfState, setWfState] = useState<WorkflowPersistentState | null>(null);
+  const [loadingWorkflow, setLoadingWorkflow] = useState(false);
   const [orderInput, setOrderInput] = useState('755460927');
   const [trackingLoading, setTrackingLoading] = useState(false);
   const [trackingData, setTrackingData] = useState<any>(null);
-  const [showHistoricalApi, setShowHistoricalApi] = useState(false);
 
-  const triggerFeedback = (msg: string) => {
-    setActionFeedback(msg);
-    setTimeout(() => setActionFeedback(null), 6500);
+  const showToast = (msg: string) => {
+    setFeedback(msg);
+    setTimeout(() => setFeedback(null), 6500);
   };
+
+  const fetchEvaData = useCallback(async () => {
+    try {
+      const res = await fetch('/api/sac/eva', { cache: 'no-store' });
+      const data = await res.json();
+      if (data.success) {
+        if (typeof data.knowledgeBase === 'string') setKnowledgeBase(data.knowledgeBase);
+        if (Array.isArray(data.tickets)) setTickets(data.tickets);
+      }
+    } catch {
+      // ignore
+    }
+  }, []);
 
   const fetchWorkflow = useCallback(async () => {
     try {
@@ -43,20 +97,170 @@ export default function AtendimentoAdminPage() {
       if (data.success && data.state) {
         setWfState(data.state);
       }
-    } catch (err) {
-      console.error('Erro ao buscar workflow no SAC:', err);
+    } catch {
+      // ignore
     }
   }, []);
 
   useEffect(() => {
+    fetchEvaData();
     fetchWorkflow();
-  }, [fetchWorkflow]);
+  }, [fetchEvaData, fetchWorkflow]);
+
+  const handleToggleEvaConnection = () => {
+    if (evaConnected) {
+      setEvaConnected(false);
+      return;
+    }
+    setEvaConnected(true);
+    if (chatMessages.length === 0) {
+      setChatMessages([
+        {
+          role: 'assistant',
+          content: `${getTimeGreeting()}, eu sou a Eva do Atendimento, em que posso ajudá-lo?`,
+        },
+      ]);
+    }
+  };
+
+  const handleSaveKnowledgeBase = async () => {
+    setSavingKb(true);
+    try {
+      const res = await fetch('/api/sac/eva', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'SAVE_KNOWLEDGE_BASE',
+          text: knowledgeBase,
+        }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        showToast(data.message || 'Base de Conhecimento da Eva salva.');
+      } else {
+        showToast(data.error || 'Erro ao salvar Base de Conhecimento.');
+      }
+    } catch {
+      showToast('Erro de conexão ao salvar Base de Conhecimento.');
+    } finally {
+      setSavingKb(false);
+    }
+  };
+
+  const handlePhotoAttach = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      setAttachedPhoto(String(reader.result || ''));
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleSendToEva = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!evaConnected || (!chatInput.trim() && !attachedPhoto)) return;
+
+    const userText = chatInput.trim() || 'Segue a foto do produto para análise.';
+    const currentPhoto = attachedPhoto;
+    const nextHistory: EvaChatMessage[] = [
+      ...chatMessages,
+      { role: 'user', content: userText, photoPreview: currentPhoto },
+    ];
+    setChatMessages(nextHistory);
+    setChatInput('');
+    setAttachedPhoto(null);
+    setSendingChat(true);
+
+    try {
+      const res = await fetch('/api/sac/eva', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'CHAT_EVA',
+          messages: nextHistory.map((m) => ({ role: m.role, content: m.content })),
+          orderNumber: chatOrderNumber,
+          clientName: chatClientName || 'Cliente',
+          photoDataUrl: currentPhoto,
+        }),
+      });
+      const data = await res.json();
+      if (!data.success) {
+        throw new Error(data.error || 'Erro ao consultar Eva.');
+      }
+
+      setChatMessages((prev) => [
+        ...prev,
+        {
+          role: 'assistant',
+          content: data.reply,
+          classification: data.classification,
+          routingTarget: data.routingTarget,
+          marketingReasonTag: data.marketingReasonTag,
+        },
+      ]);
+
+      if (Array.isArray(data.tickets)) {
+        setTickets(data.tickets);
+      }
+      if (data.createdTicket) {
+        showToast(
+          `Ocorrência ${data.createdTicket.id} aberta automaticamente pela Eva (${CLASSIFICATION_LABEL[data.createdTicket.classification as SacClassification]}).`
+        );
+      }
+    } catch (err: any) {
+      showToast(err?.message || 'Erro de conexão com a Eva.');
+    } finally {
+      setSendingChat(false);
+    }
+  };
+
+  const handleUpdateTicketStatus = async (
+    id: string,
+    status: SacTicketRecord['status'],
+    customToast?: string
+  ) => {
+    try {
+      const res = await fetch('/api/sac/eva', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'UPDATE_TICKET_STATUS', id, status }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        setTickets(data.tickets || []);
+        showToast(customToast || data.message || 'Status atualizado.');
+      }
+    } catch {
+      showToast('Erro ao atualizar status da ocorrência.');
+    }
+  };
+
+  const handleDeleteTicket = async (id: string) => {
+    try {
+      const res = await fetch('/api/sac/eva', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'DELETE_TICKET', id }),
+      });
+      const data = await res.json();
+      if (data.success) setTickets(data.tickets || []);
+    } catch {
+      showToast('Erro ao remover ocorrência.');
+    }
+  };
+
+  const handleCopyDimonaProtocol = (t: SacTicketRecord) => {
+    const text = `Para: atendimento@camisadimona.com.br\nAssunto: Garantia / Defeito de Fábrica — Pedido ${t.orderNumber} (${t.id})\n\nOlá equipe Dimona,\nSolicitamos análise de garantia para o pedido ${t.orderNumber} (Cliente: ${t.clientName}).\nRelato do problema: ${t.reasonSummary}\nCategoria: ${t.marketingReasonTag}\nFoto do defeito anexada no protocolo ${t.id}.\n\nAguardamos retorno com código de logística reversa ou reposição direta.\nAtenciosamente,\nSAC — AVA Sem Limites`;
+    navigator.clipboard.writeText(text);
+    showToast(`Protocolo para Dimona (${t.orderNumber}) copiado para a área de transferência.`);
+  };
 
   const handleAdvanceSacAndArchive = async (
     orderId: string,
     sacStatus: 'EM_TRANSITO_FILIAL' | 'ENTREGUE_AO_CLIENTE'
   ) => {
-    setLoading(true);
+    setLoadingWorkflow(true);
     try {
       const res = await fetch('/api/admin/workflow', {
         method: 'POST',
@@ -70,10 +274,10 @@ export default function AtendimentoAdminPage() {
       const data = await res.json();
       if (data.success) {
         setWfState(data.state);
-        triggerFeedback(data.message);
+        showToast(data.message);
       }
     } finally {
-      setLoading(false);
+      setLoadingWorkflow(false);
     }
   };
 
@@ -87,169 +291,484 @@ export default function AtendimentoAdminPage() {
       const data = await res.json();
       if (data.success) {
         setTrackingData(data);
-        setShowHistoricalApi(true);
       }
     } finally {
       setTrackingLoading(false);
     }
   };
 
+  const filteredTickets =
+    ticketFilter === 'ALL'
+      ? tickets
+      : tickets.filter((t) => t.classification === ticketFilter);
+
   const liveOrders = wfState?.liveOrders || [];
   const sacOrders = liveOrders.filter((o) => o.productionStep === '5_COLETADO_SAC');
-  const archivedClients = wfState?.archivedClientOrders || [];
 
   return (
     <div className={styles.adminLayout}>
       <AdminHeader />
 
       <main className={styles.mainContainer}>
+        {/* Cabeçalho padronizado exatamente igual aos Deptos 01, 02, 07 e 08 */}
         <div className={styles.deptModuleHeader}>
-          <div>
-            <h1 className={styles.moduleTitle}>Depto 05 · SAC, Torre Logística Pós-Coleta &amp; Arquivamento na Diretoria</h1>
-            <p className={styles.moduleSubtitle}>
-              Sócio Titular: <strong>Gustavo</strong> · Alçada Pós-Coleta (COLETADO ➔ Entregue ao Cliente), Arquivamento na Diretoria (Gera os 2 Relatórios) e Cláusula BPO (5 atendimentos)
-            </p>
-          </div>
-          <span className={styles.partnerOwnerBadge}>
-            👤 Titular: Gustavo
-          </span>
+          <h1 className={styles.moduleTitle}>Depto 05 · SAC</h1>
+          <span className={styles.partnerOwnerBadge}>Titular: Gustavo</span>
         </div>
 
-        {actionFeedback && (
+        {feedback && (
           <div className={`${styles.alertBanner} ${styles.alertBannerSuccess}`}>
-            {actionFeedback}
+            {feedback}
           </div>
         )}
 
-        {/* Seletor de Abas do SAC */}
-        <div className={styles.tabStripContainer}>
-          <button
-            type="button"
-            onClick={() => setActiveTab('logistics')}
-            className={`${styles.tabBtn} ${activeTab === 'logistics' ? styles.tabBtnActive : ''}`}
-          >
-            🚚 Torre Logística Pós-Coleta (Fase 4 · Etapa 10) ({sacOrders.length} em Entrega)
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setActiveTab('tickets')}
-            className={`${styles.tabBtn} ${activeTab === 'tickets' ? styles.tabBtnActive : ''}`}
-          >
-            🛡️ Fila de Trocas ({tickets.length} Abertos) &amp; Cláusula Anti-Sobrecarga BPO
-          </button>
-        </div>
-
         {/* =================================================================== */}
-        {/* ABA 1: TORRE LOGÍSTICA PÓS-COLETA & ARQUIVAMENTO NA DIRETORIA       */}
+        {/* CARD 1 · ATENDIMENTO AO CLIENTE (EVA — ATENDENTE IA + BASE)         */}
         {/* =================================================================== */}
-        {activeTab === 'logistics' && (
-          <div className={styles.flexColStack}>
-            <div className={styles.moduleCard}>
-              <div className={styles.flexRowBetween}>
+        <section className={styles.moduleCard}>
+          <div
+            className={styles.accordionHeaderBar}
+            onClick={() => setOpenAtendimento(!openAtendimento)}
+          >
+            <div className={styles.accordionTitleGroup}>
+              <h2 className={styles.cardHeadingNoBorder}>Atendimento ao Cliente</h2>
+            </div>
+
+            <div className={styles.accordionRightGroup} onClick={(e) => e.stopPropagation()}>
+              <button
+                type="button"
+                onClick={handleToggleEvaConnection}
+                className={evaConnected ? styles.btnPrimary : styles.btnSecondary}
+                style={{ padding: '4px 10px', fontSize: '11px' }}
+              >
+                {evaConnected ? 'Desconectar Eva' : 'Conectar Eva (Atendente IA)'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setOpenAtendimento(!openAtendimento)}
+                className={`${styles.accordionToggleBtn} ${
+                  openAtendimento ? styles.accordionToggleBtnOpen : ''
+                }`}
+                aria-label={openAtendimento ? 'Recolher' : 'Expandir'}
+              >
+                {openAtendimento ? '▴' : '▾'}
+              </button>
+            </div>
+          </div>
+
+          {openAtendimento && (
+            <div className={styles.accordionBody}>
+              {/* Dados opcionais de contexto do atendimento */}
+              <div className={styles.autoGridSmall}>
                 <div>
-                  <h2 className={styles.cardHeadingNoBorder}>
-                    🚚 FASE 4 (Etapa 10): Pedidos de Clientes Pós-Coleta (Alçada do SAC até Entrega &amp; Arquivamento)
-                  </h2>
-                  <p className={styles.textBodySmall}>
-                    <strong>Fronteira Operacional:</strong> Assim que a Produção (Armando · Depto 04) marca o pedido como <strong>COLETADO</strong> na doca, ele entra nesta Torre Logística do <strong>SAC (Gustavo · Depto 05)</strong>. Ao confirmar a entrega ao cliente, o pedido é <strong>arquivado na Diretoria Executiva (Pasta: 👤 Clientes)</strong> e gera os <strong>2 Relatórios Executivos (Flávio &amp; Gustavo)</strong>!
-                  </p>
+                  <label className={styles.formLabel}>Nome do Cliente (Opcional)</label>
+                  <input
+                    type="text"
+                    value={chatClientName}
+                    onChange={(e) => setChatClientName(e.target.value)}
+                    placeholder="Ex: Maria Clara"
+                    className={styles.formInput}
+                  />
                 </div>
-                <Link href="/admin/diretoria" className={styles.btnSecondary}>
-                  🗄️ Ver Arquivo &amp; 2 Relatórios na Diretoria ({archivedClients.length}) ↗
-                </Link>
+                <div>
+                  <label className={styles.formLabel}>Nº do Pedido (Opcional)</label>
+                  <input
+                    type="text"
+                    value={chatOrderNumber}
+                    onChange={(e) => setChatOrderNumber(e.target.value)}
+                    placeholder="Ex: AVA-1042"
+                    className={styles.formInput}
+                  />
+                </div>
               </div>
 
-              {sacOrders.length === 0 ? (
-                <div className={`${styles.innerCard} ${styles.flexRowBetween}`}>
-                  <div>
-                    <div className={styles.decisionTitle}>
-                      ✓ Torre Logística Limpa (0 Entregas de Clientes Pendentes no SAC)
-                    </div>
-                    <p className={styles.textBodySmall}>
-                      {archivedClients.length > 0 ? (
-                        <>
-                          🎉 <strong>{archivedClients.length} pedido(s) de cliente já foi(ram) entregue(s) e arquivado(s) na Diretoria Executiva!</strong> Os 2 Relatórios (Financeiro do Flávio e Marketing de Vendas do Gustavo) já estão atualizados lá na Diretoria.
-                        </>
-                      ) : (
-                        <>
-                          Aguardando o <strong>Depto 04 · Produção (Armando)</strong> concluir a fabricação da Peça Única até a Doca e transbordar o status <strong>COLETADO</strong> para esta Torre.
-                        </>
-                      )}
-                    </p>
+              {/* Janela de Conversa com a Eva */}
+              <div
+                className={styles.innerCard}
+                style={{
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '10px',
+                  minHeight: '200px',
+                  maxHeight: '360px',
+                  overflowY: 'auto',
+                }}
+              >
+                {!evaConnected && chatMessages.length === 0 ? (
+                  <div className={styles.textMutedSmall}>
+                    Eva desconectada (zero consumo ocioso). Clique em &ldquo;Conectar Eva (Atendente IA)&rdquo; para iniciar o atendimento e testar a triagem automática (Dúvidas, Troca por Defeito, Troca por Insatisfação e Devolução).
                   </div>
-                  {archivedClients.length > 0 ? (
-                    <Link href="/admin/diretoria" className={styles.btnSuccess}>
-                      🏛️ Abrir Diretoria &amp; Ver os 2 Relatórios Gerados ➔
-                    </Link>
-                  ) : (
-                    <Link href="/admin/producao" className={styles.btnPrimary}>
-                      🏭 Ir à Produção (Depto 04) ➔
-                    </Link>
-                  )}
+                ) : (
+                  chatMessages.map((msg, idx) => (
+                    <div
+                      key={idx}
+                      style={{
+                        alignSelf: msg.role === 'user' ? 'flex-end' : 'flex-start',
+                        maxWidth: '82%',
+                        padding: '8px 12px',
+                        borderRadius: '3px',
+                        background:
+                          msg.role === 'user' ? 'rgba(220, 38, 38, 0.10)' : '#FFFFFF',
+                        border:
+                          msg.role === 'user'
+                            ? '1px solid rgba(220, 38, 38, 0.35)'
+                            : '1px solid rgba(0, 0, 0, 0.14)',
+                        fontSize: '12.5px',
+                        lineHeight: 1.5,
+                      }}
+                    >
+                      <div style={{ fontWeight: 600, fontSize: '11px', marginBottom: '3px' }}>
+                        {msg.role === 'user' ? chatClientName || 'Cliente' : 'Eva · Atendimento AVA'}
+                      </div>
+                      <div style={{ whiteSpace: 'pre-wrap' }}>{msg.content}</div>
+                      {msg.photoPreview && (
+                        <img
+                          src={msg.photoPreview}
+                          alt="Foto anexada"
+                          style={{
+                            marginTop: '6px',
+                            maxWidth: '140px',
+                            maxHeight: '140px',
+                            borderRadius: '2px',
+                            border: '1px solid rgba(0,0,0,0.18)',
+                          }}
+                        />
+                      )}
+                      {msg.classification && (
+                        <div
+                          className={styles.flexRowStart}
+                          style={{ marginTop: '6px', gap: '6px', flexWrap: 'wrap' }}
+                        >
+                          <span className={styles.statusPill}>
+                            {CLASSIFICATION_LABEL[msg.classification]}
+                          </span>
+                          {msg.marketingReasonTag && (
+                            <span className={styles.statusPill}>
+                              Motivo (Mkt Vendas): {msg.marketingReasonTag}
+                            </span>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  ))
+                )}
+              </div>
+
+              {/* Composer da Eva */}
+              <form onSubmit={handleSendToEva} className={styles.flexRowStart} style={{ gap: '8px' }}>
+                <input
+                  type="text"
+                  disabled={!evaConnected || sendingChat}
+                  value={chatInput}
+                  onChange={(e) => setChatInput(e.target.value)}
+                  placeholder={
+                    evaConnected
+                      ? 'Digite a mensagem do cliente para a Eva...'
+                      : 'Conecte a Eva acima para enviar mensagens'
+                  }
+                  className={styles.formInput}
+                  style={{ flex: 1 }}
+                />
+                <label
+                  className={styles.btnSecondary}
+                  style={{ cursor: evaConnected ? 'pointer' : 'not-allowed', opacity: evaConnected ? 1 : 0.5 }}
+                  title="Anexar foto do produto/defeito"
+                >
+                  {attachedPhoto ? 'Foto ✓' : 'Anexar Foto'}
+                  <input
+                    type="file"
+                    accept="image/*"
+                    disabled={!evaConnected}
+                    style={{ display: 'none' }}
+                    onChange={handlePhotoAttach}
+                  />
+                </label>
+                <button
+                  type="submit"
+                  disabled={!evaConnected || sendingChat}
+                  className={styles.btnPrimary}
+                >
+                  {sendingChat ? 'Analisando...' : 'Enviar'}
+                </button>
+              </form>
+
+              {/* Sub-bloco retrátil interno: Base de Conhecimento da Eva */}
+              <div className={styles.subAccordionBox}>
+                <div
+                  className={styles.subAccordionHeader}
+                  onClick={() => setOpenKnowledgeBase(!openKnowledgeBase)}
+                >
+                  <span>Base de Conhecimento da Eva (Tamanhos, Cores, Trocas &amp; Devoluções)</span>
+                  <span>{openKnowledgeBase ? '▴' : '▾'}</span>
+                </div>
+                {openKnowledgeBase && (
+                  <div className={styles.subAccordionContent}>
+                    <textarea
+                      rows={10}
+                      value={knowledgeBase}
+                      onChange={(e) => setKnowledgeBase(e.target.value)}
+                      className={styles.formTextarea}
+                    />
+                    <div style={{ marginTop: '8px' }}>
+                      <button
+                        type="button"
+                        disabled={savingKb}
+                        onClick={handleSaveKnowledgeBase}
+                        className={styles.btnPrimary}
+                      >
+                        {savingKb ? 'Salvando...' : 'Salvar Base de Conhecimento'}
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+        </section>
+
+        {/* =================================================================== */}
+        {/* CARD 2 · FILA DE OCORRÊNCIAS — TROCAS & DEVOLUÇÕES                  */}
+        {/* =================================================================== */}
+        <section className={styles.moduleCard}>
+          <div
+            className={styles.accordionHeaderBar}
+            onClick={() => setOpenTickets(!openTickets)}
+          >
+            <div className={styles.accordionTitleGroup}>
+              <h2 className={styles.cardHeadingNoBorder}>
+                Fila de Ocorrências — Trocas &amp; Devoluções ({tickets.length})
+              </h2>
+            </div>
+
+            <div className={styles.accordionRightGroup} onClick={(e) => e.stopPropagation()}>
+              <button
+                type="button"
+                onClick={() => setOpenTickets(!openTickets)}
+                className={`${styles.accordionToggleBtn} ${
+                  openTickets ? styles.accordionToggleBtnOpen : ''
+                }`}
+                aria-label={openTickets ? 'Recolher' : 'Expandir'}
+              >
+                {openTickets ? '▴' : '▾'}
+              </button>
+            </div>
+          </div>
+
+          {openTickets && (
+            <div className={styles.accordionBody}>
+              <div className={styles.flexRowStart} style={{ flexWrap: 'wrap', gap: '6px' }}>
+                {(
+                  [
+                    ['ALL', `Todas (${tickets.length})`],
+                    ['TROCA_DEFEITO', 'Defeito ➔ Fornecedor'],
+                    ['TROCA_INSATISFACAO', 'Insatisfação ➔ SAC Gustavo'],
+                    ['DEVOLUCAO', 'Devolução ➔ Financeiro'],
+                  ] as const
+                ).map(([key, label]) => (
+                  <button
+                    key={key}
+                    type="button"
+                    onClick={() => setTicketFilter(key)}
+                    className={ticketFilter === key ? styles.btnPrimary : styles.btnSecondary}
+                    style={{ padding: '4px 10px', fontSize: '11px' }}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+
+              {filteredTickets.length === 0 ? (
+                <div className={styles.textMutedSmall}>
+                  Nenhuma ocorrência registrada nesta categoria. As ocorrências abertas pela Eva aparecem automaticamente aqui.
+                </div>
+              ) : (
+                <div className={styles.flexColStack}>
+                  {filteredTickets.map((t) => (
+                    <div key={t.id} className={styles.innerCard}>
+                      <div className={styles.flexRowBetween}>
+                        <div className={styles.flexRowStart} style={{ gap: '8px', flexWrap: 'wrap' }}>
+                          <strong>{t.id}</strong>
+                          <span>Pedido: {t.orderNumber}</span>
+                          <span>Cliente: {t.clientName}</span>
+                          <span className={styles.statusPill}>
+                            {CLASSIFICATION_LABEL[t.classification]}
+                          </span>
+                          <span className={styles.statusPill}>
+                            Motivo (Depto 06): {t.marketingReasonTag}
+                          </span>
+                        </div>
+                        <span className={styles.statusPill}>{STATUS_LABEL[t.status]}</span>
+                      </div>
+
+                      <p className={styles.textBodySmall} style={{ margin: '8px 0' }}>
+                        {t.reasonSummary}
+                      </p>
+
+                      {t.photoDataUrl && (
+                        <div style={{ marginBottom: '8px' }}>
+                          <img
+                            src={t.photoDataUrl}
+                            alt={`Evidência ${t.id}`}
+                            style={{
+                              maxWidth: '160px',
+                              maxHeight: '160px',
+                              borderRadius: '2px',
+                              border: '1px solid rgba(0,0,0,0.18)',
+                            }}
+                          />
+                        </div>
+                      )}
+
+                      <div className={styles.flexRowStart} style={{ gap: '6px', flexWrap: 'wrap' }}>
+                        {t.classification === 'TROCA_DEFEITO' && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => handleCopyDimonaProtocol(t)}
+                              className={styles.btnSecondary}
+                            >
+                              Copiar Protocolo p/ Fornecedor (Dimona)
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                handleUpdateTicketStatus(
+                                  t.id,
+                                  'ENVIADO_FORNECEDOR',
+                                  `Protocolo ${t.id} marcado como enviado à Dimona.`
+                                )
+                              }
+                              className={styles.btnPrimary}
+                            >
+                              Marcar Enviado ao Fornecedor
+                            </button>
+                          </>
+                        )}
+
+                        {t.classification === 'TROCA_INSATISFACAO' && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handleUpdateTicketStatus(
+                                t.id,
+                                'VALE_TROCA_EMITIDO',
+                                `Vale-Troca / Reenvio aprovado pelo SAC para ${t.id}.`
+                              )
+                            }
+                            className={styles.btnPrimary}
+                          >
+                            Aprovar Vale-Troca / Reenvio
+                          </button>
+                        )}
+
+                        {t.classification === 'DEVOLUCAO' && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handleUpdateTicketStatus(
+                                t.id,
+                                'ENCAMINHADO_FINANCEIRO',
+                                `Devolução ${t.id} confirmada — Ordem de Estorno encaminhada ao Financeiro (Depto 02 · Flávio).`
+                              )
+                            }
+                            className={styles.btnPrimary}
+                          >
+                            Confirmar Retorno &amp; Encaminhar Estorno ao Financeiro (Depto 02)
+                          </button>
+                        )}
+
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handleUpdateTicketStatus(t.id, 'RESOLVIDO', `Ocorrência ${t.id} encerrada.`)
+                          }
+                          className={styles.btnSecondary}
+                        >
+                          Encerrar
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteTicket(t.id)}
+                          className={styles.btnSecondary}
+                        >
+                          Excluir
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+        </section>
+
+        {/* =================================================================== */}
+        {/* CARD 3 · ACOMPANHAMENTO DE ENTREGAS (PÓS-COLETA)                    */}
+        {/* =================================================================== */}
+        <section className={styles.moduleCard}>
+          <div
+            className={styles.accordionHeaderBar}
+            onClick={() => setOpenEntregas(!openEntregas)}
+          >
+            <div className={styles.accordionTitleGroup}>
+              <h2 className={styles.cardHeadingNoBorder}>
+                Acompanhamento de Entregas — Pós-Coleta ({sacOrders.length})
+              </h2>
+            </div>
+
+            <div className={styles.accordionRightGroup} onClick={(e) => e.stopPropagation()}>
+              <button
+                type="button"
+                onClick={() => setOpenEntregas(!openEntregas)}
+                className={`${styles.accordionToggleBtn} ${
+                  openEntregas ? styles.accordionToggleBtnOpen : ''
+                }`}
+                aria-label={openEntregas ? 'Recolher' : 'Expandir'}
+              >
+                {openEntregas ? '▴' : '▾'}
+              </button>
+            </div>
+          </div>
+
+          {openEntregas && (
+            <div className={styles.accordionBody}>
+              {sacOrders.length === 0 ? (
+                <div className={styles.textMutedSmall}>
+                  Nenhum pedido em trânsito pós-coleta no momento.
                 </div>
               ) : (
                 <div className={styles.flexColStack}>
                   {sacOrders.map((ord) => (
-                    <div
-                      key={ord.id}
-                      className={`${styles.innerCard} ${styles.innerCardSelected} ${styles.flexColStack}`}
-                    >
+                    <div key={ord.id} className={styles.innerCard}>
                       <div className={styles.flexRowBetween}>
                         <div>
-                          <span className={`${styles.statusPill} ${styles.statusPillInfo}`}>
-                            🚚 EM TRÂNSITO PÓS-COLETA ({ord.carrierName})
-                          </span>{' '}
-                          <strong className={styles.decisionTitle}>
-                            Pedido {ord.orderCode} — {ord.productTitle}
+                          <strong>
+                            {ord.id} — {ord.customerName}
                           </strong>
+                          <div className={styles.textMutedSmall}>
+                            {ord.productTitle} · Rastreio: {ord.trackingCode || 'Em emissão'}
+                          </div>
                         </div>
-                        <span className={styles.textPrimaryBold}>
-                          Rastreio: {ord.trackingCode} · Status: {ord.sacTrackingStatus}
-                        </span>
-                      </div>
-
-                      <div className={styles.textBodySmall}>
-                        Cliente: <strong>{ord.customerName} ({ord.customerEmail})</strong> · Canal: <strong>{ord.salesChannel}</strong> · Valor: <strong>R$ {ord.salePrice.toFixed(2)}</strong> · Documento Fiscal: <strong>{ord.nfeDocumentName}</strong>
-                      </div>
-
-                      <div className={styles.flexRowBetween}>
-                        <div className={styles.flexRowStart}>
-                          {ord.nfeDocumentUrl && (
-                            <a
-                              href={ord.nfeDocumentUrl}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className={styles.btnSecondary}
-                            >
-                              📄 Ver &quot;Vale_uma_NFe_AVA.pdf&quot; ↗
-                            </a>
-                          )}
-                        </div>
-
-                        <div className={styles.flexRowStart}>
-                          {ord.sacTrackingStatus !== 'EM_TRANSITO_FILIAL' && (
-                            <button
-                              type="button"
-                              onClick={() =>
-                                handleAdvanceSacAndArchive(ord.id, 'EM_TRANSITO_FILIAL')
-                              }
-                              disabled={loading}
-                              className={styles.btnSecondary}
-                            >
-                              🚚 1. Atualizar Trânsito Rodoviário &amp; Avisar Cliente
-                            </button>
-                          )}
-
+                        <div className={styles.flexRowStart} style={{ gap: '6px' }}>
                           <button
                             type="button"
+                            disabled={loadingWorkflow}
+                            onClick={() =>
+                              handleAdvanceSacAndArchive(ord.id, 'EM_TRANSITO_FILIAL')
+                            }
+                            className={styles.btnSecondary}
+                          >
+                            Em Trânsito
+                          </button>
+                          <button
+                            type="button"
+                            disabled={loadingWorkflow}
                             onClick={() =>
                               handleAdvanceSacAndArchive(ord.id, 'ENTREGUE_AO_CLIENTE')
                             }
-                            disabled={loading}
-                            className={styles.btnSuccess}
+                            className={styles.btnPrimary}
                           >
-                            📦 2. Confirmar Entrega Final &amp; Arquivar na Diretoria (Gerar Relatórios Flávio &amp; Gustavo) ➔
+                            Confirmar Entrega Final
                           </button>
                         </div>
                       </div>
@@ -257,100 +776,42 @@ export default function AtendimentoAdminPage() {
                   ))}
                 </div>
               )}
-            </div>
 
-            {/* Consulta Opcional da API GraphQL Intelipost / J&T Express (Lote Arquivado #755-460-927) */}
-            <div className={styles.moduleCard}>
-              <div className={styles.flexRowBetween}>
-                <div>
-                  <h2 className={styles.cardHeadingNoBorder}>
-                    🔎 Inspetor Técnico da API GraphQL Intelipost / J&amp;T Express (Consulta Sob Demanda)
-                  </h2>
-                  <p className={styles.textBodySmall}>
-                    O pedido de amostras Dimona <strong>#755-460-927</strong> já foi arquivado na pasta <strong>🧪 Amostras</strong> da Diretoria. Caso queira consultar a resposta ao vivo da API GraphQL da transportadora para qualquer número de pedido, utilize o inspetor abaixo:
-                  </p>
-                </div>
-
-                <div className={styles.flexRowStart}>
+              {/* Consulta rápida de rastreio (Intelipost / J&T) */}
+              <div className={styles.innerCard}>
+                <label className={styles.formLabel}>
+                  Consulta Rápida de Rastreio (Intelipost / J&amp;T Express)
+                </label>
+                <div className={styles.flexRowStart} style={{ gap: '8px' }}>
                   <input
                     type="text"
                     value={orderInput}
                     onChange={(e) => setOrderInput(e.target.value)}
-                    placeholder="Nº Pedido Intelipost..."
+                    placeholder="Nº do pedido"
                     className={styles.formInput}
+                    style={{ maxWidth: '240px' }}
                   />
                   <button
                     type="button"
-                    onClick={fetchLogisticsTracking}
                     disabled={trackingLoading}
+                    onClick={fetchLogisticsTracking}
                     className={styles.btnSecondary}
                   >
-                    {trackingLoading ? 'Consultando...' : '🔄 Consultar GraphQL J&T'}
+                    {trackingLoading ? 'Consultando...' : 'Consultar Rastreio'}
                   </button>
                 </div>
-              </div>
-
-              {showHistoricalApi && trackingData && (
-                <div className={`${styles.innerCard} ${styles.flexColStack}`}>
-                  <div className={styles.flexRowBetween}>
-                    <span className={styles.decisionTitle}>
-                      Pedido #{trackingData.orderNumber} · {trackingData.summary?.carrierName} · Status: {trackingData.summary?.microStateName}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => setShowHistoricalApi(false)}
-                      className={styles.btnSecondary}
-                    >
-                      ✕ Ocultar Consulta
-                    </button>
-                  </div>
-                  <div className={styles.textBodySmall}>
-                    Produção: {trackingData.slaDiagnostics?.productionPhase?.durationFormatted} | Coleta Doca: {trackingData.slaDiagnostics?.dockPickupPhase?.durationFormatted} | Trânsito: {trackingData.slaDiagnostics?.carrierTransitPhase?.durationFormatted}
-                  </div>
-                </div>
-              )}
-            </div>
-          </div>
-        )}
-
-        {/* =================================================================== */}
-        {/* ABA 2: FILA DE TROCAS ZERADA & CLÁUSULA ANTI-SOBRECARGA BPO         */}
-        {/* =================================================================== */}
-        {activeTab === 'tickets' && (
-          <div className={styles.moduleGrid2Cols}>
-            <div className={styles.moduleCard}>
-              <h2 className={styles.cardHeading}>Fila Operacional de Trocas &amp; Devoluções (0 Chamados Fictícios)</h2>
-              {tickets.length === 0 ? (
-                <div className={styles.innerCard}>
-                  <div className={styles.decisionTitle}>
-                    ✓ Fila de Chamados 100% Limpa (0 Ocorrências Abertas)
-                  </div>
-                  <p className={styles.textBodySmall}>
-                    Todos os chamados fictícios foram removidos. Apenas solicitações reais abertas por clientes no portal <code>/atendimento</code> aparecerão nesta fila.
-                  </p>
-                </div>
-              ) : null}
-            </div>
-
-            <div className={styles.moduleCard} data-boardroom-anchor="right-card">
-              <h2 className={styles.cardHeading}>Cláusula Anti-Sobrecarga &amp; Gatilho de Terceirização BPO (5 Atendimentos)</h2>
-              <div className={styles.flexColStack}>
-                <p className={styles.textBodySmall}>
-                  95% a 98% dos atendimentos são resolvidos 24/7 pelos Agentes de IA (<strong>Concierge IA</strong> e <strong>Discriminador de Ocorrências</strong>). O sócio titular (<strong>Gustavo</strong>) atua como Diretor da Pasta.
-                </p>
-
-                <div className={styles.innerCard}>
-                  <div className={styles.decisionTitle}>
-                    🎯 Gatilho Objetivo (Marca de 5 Atendimentos Humanos Recorrentes):
-                  </div>
-                  <p className={styles.textBodySmall}>
-                    Ao atingir <strong>5 atendimentos humanos recorrentes</strong> por ciclo operacional (~75 a 150 chamados/mês), a fila humana é terceirizada para um <strong>Secretariado Virtual Compartilhado / Call Center BPO</strong> (custo de mercado: <strong>R$ 600 a R$ 850/mês</strong>), operando no Painel com <strong>🔑 Senha Convidado Nível 1</strong> (sem acesso à Sala de Reuniões).
-                  </p>
-                </div>
+                {trackingData && (
+                  <pre
+                    className={styles.jsonInspectorDrawer}
+                    style={{ marginTop: '8px', maxHeight: '220px', overflow: 'auto' }}
+                  >
+                    {JSON.stringify(trackingData, null, 2)}
+                  </pre>
+                )}
               </div>
             </div>
-          </div>
-        )}
+          )}
+        </section>
       </main>
     </div>
   );
