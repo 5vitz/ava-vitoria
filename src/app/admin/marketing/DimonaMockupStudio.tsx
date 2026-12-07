@@ -420,23 +420,34 @@ export default function DimonaMockupStudio({
     }
   };
 
-  // Carrega moldes fotográficos reais limpos da camiseta AVA com fundo recortado transparente
+  // Carrega os Moldes Mestres oficiais AVA (PNG 100% transparente, malha de algodão + gola canelada)
   useEffect(() => {
+    const drawTransparentMaster = (img: HTMLImageElement): HTMLCanvasElement | null => {
+      const c = document.createElement('canvas');
+      c.width = CANVAS_W;
+      c.height = CANVAS_H;
+      const ctx = c.getContext('2d');
+      if (!ctx) return null;
+      ctx.clearRect(0, 0, CANVAS_W, CANVAS_H);
+      ctx.drawImage(img, 0, 0, CANVAS_W, CANVAS_H);
+      return c;
+    };
+
     const frontImg = new Image();
     frontImg.crossOrigin = 'anonymous';
     frontImg.onload = () => {
-      baseFrontCanvasRef.current = buildCutoutGarmentCanvas(frontImg);
+      baseFrontCanvasRef.current = drawTransparentMaster(frontImg);
       setBaseLoadedTick((t) => t + 1);
     };
-    frontImg.src = '/imagens/mockups/tshirt_front_white.jpg';
+    frontImg.src = '/imagens/mockups/tshirt_master_front.png';
 
     const backImg = new Image();
     backImg.crossOrigin = 'anonymous';
     backImg.onload = () => {
-      baseBackCanvasRef.current = buildCutoutGarmentCanvas(backImg);
+      baseBackCanvasRef.current = drawTransparentMaster(backImg);
       setBaseLoadedTick((t) => t + 1);
     };
-    backImg.src = '/imagens/mockups/tshirt_back_white.jpg';
+    backImg.src = '/imagens/mockups/tshirt_master_back.png';
   }, []);
 
   // Atualiza cores e tamanhos ao trocar o modelo
@@ -468,7 +479,7 @@ export default function DimonaMockupStudio({
           : null;
 
       if (cutoutBase) {
-        // Palco SEMPRE claro e limpo (#F7F7FA) — somente a silhueta da camiseta recebe a cor da malha
+        // Palco SEMPRE claro e limpo (#F7F7FA) — somente a silhueta transparente recebe o tingimento Dimona
         targetCtx.save();
         targetCtx.clearRect(0, 0, CANVAS_W, CANVAS_H);
         targetCtx.fillStyle = '#F7F7FA';
@@ -479,25 +490,22 @@ export default function DimonaMockupStudio({
         off.height = CANVAS_H;
         const offCtx = off.getContext('2d');
         if (offCtx) {
-          // 1. Mascara a cor exatamente dentro do canal alpha da camiseta recortada
+          // Camada 1: Cor exata da tabela hexadecimal Dimona dentro do alpha da camiseta
           offCtx.drawImage(cutoutBase, 0, 0);
           offCtx.globalCompositeOperation = 'source-in';
           offCtx.fillStyle = colorHex;
           offCtx.fillRect(0, 0, CANVAS_W, CANVAS_H);
 
-          // 2. Aplica a textura/sombreamento original da malha sobre a cor
+          // Camada 2: Trama de algodão, costuras e gola canelada via multiply
           offCtx.globalCompositeOperation = 'multiply';
           offCtx.drawImage(cutoutBase, 0, 0);
 
-          // 3. Em cores escuras (ex.: Preto), aplica sutil luz de estúdio para destacar gola e ombros
+          // Camada 3: Realce de relevo e gola canelada para cores escuras (Preto, Marinho, Chumbo)
           if (isHexDark(colorHex)) {
-            offCtx.globalCompositeOperation = 'source-atop';
-            const sheen = offCtx.createLinearGradient(0, 40, 0, CANVAS_H - 40);
-            sheen.addColorStop(0, 'rgba(255, 255, 255, 0.14)');
-            sheen.addColorStop(0.5, 'rgba(255, 255, 255, 0.04)');
-            sheen.addColorStop(1, 'rgba(0, 0, 0, 0.08)');
-            offCtx.fillStyle = sheen;
-            offCtx.fillRect(0, 0, CANVAS_W, CANVAS_H);
+            offCtx.globalCompositeOperation = 'screen';
+            offCtx.globalAlpha = 0.14;
+            offCtx.drawImage(cutoutBase, 0, 0);
+            offCtx.globalAlpha = 1;
           }
 
           offCtx.globalCompositeOperation = 'source-over';
