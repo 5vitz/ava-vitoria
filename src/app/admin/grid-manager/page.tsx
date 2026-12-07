@@ -87,7 +87,10 @@ export default async function GridManagerPage({ searchParams }: PageProps) {
     collection_id: p.collection_id,
     images: p.images.map((img) => ({
       id: img.id,
-      image_url: img.image_url,
+      image_url:
+        img.image_url.startsWith("/uploads/") && !img.image_url.startsWith("/uploads/boardroom-docs/")
+          ? `/api/media/${encodeURIComponent(img.image_url.slice("/uploads/".length))}`
+          : img.image_url,
       display_order: img.display_order,
     })),
     variants: p.variants.map((v) => ({

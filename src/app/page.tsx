@@ -73,7 +73,12 @@ export default async function Home() {
     price: Number(product.price),
     card_type: product.card_type,
     images: product.images.map((img: any) => ({
-      image_url: img.image_url,
+      image_url:
+        typeof img.image_url === "string" &&
+        img.image_url.startsWith("/uploads/") &&
+        !img.image_url.startsWith("/uploads/boardroom-docs/")
+          ? `/api/media/${encodeURIComponent(img.image_url.slice("/uploads/".length))}`
+          : img.image_url,
     })),
   }));
 

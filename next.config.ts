@@ -9,6 +9,12 @@ const nextConfig: NextConfig = {
   experimental: {
     serverActions: {
       bodySizeLimit: "50mb",
+      allowedOrigins: [
+        "avasemlimites.com.br",
+        "www.avasemlimites.com.br",
+        "localhost:3000",
+        "127.0.0.1:3000",
+      ],
     },
   },
 };

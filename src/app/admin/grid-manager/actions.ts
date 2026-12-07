@@ -245,9 +245,20 @@ export async function getMediaAssets(collectionId?: string) {
   await requireAuth();
 
   const where = collectionId && collectionId !== "Todos" ? { collection_id: collectionId } : {};
-  return await prisma.mediaAsset.findMany({
+  const assets = await prisma.mediaAsset.findMany({
     where,
     orderBy: { created_at: "desc" },
+  });
+
+  return assets.map((asset) => {
+    if (asset.file_url.startsWith("/uploads/") && !asset.file_url.startsWith("/uploads/boardroom-docs/")) {
+      const filename = asset.file_url.slice("/uploads/".length);
+      return {
+        ...asset,
+        file_url: `/api/media/${encodeURIComponent(filename)}`,
+      };
+    }
+    return asset;
   });
 }
 
@@ -337,9 +348,11 @@ export async function deleteMediaAsset(assetId: string) {
   });
 
   if (asset) {
-    // Tentar remover o arquivo físico
+    // Tentar remover o arquivo físico (data/media-uploads ou legado public/uploads)
     try {
-      const filePath = path.join(process.cwd(), "public", asset.file_url);
+      const filePath = asset.file_url.startsWith("/api/media/")
+        ? path.join(process.cwd(), "data", "media-uploads", path.basename(decodeURIComponent(asset.file_url.slice("/api/media/".length))))
+        : path.join(process.cwd(), "public", asset.file_url);
       await fs.unlink(filePath);
     } catch (err) {
       console.warn("Erro ao apagar arquivo físico, prosseguindo com exclusão no banco:", err);
@@ -357,6 +370,11 @@ export async function deleteMediaAsset(assetId: string) {
 export async function associateMediaToProduct(productId: string, mediaUrl: string) {
   await requireAuth();
 
+  const normalizedUrl =
+    mediaUrl.startsWith("/uploads/") && !mediaUrl.startsWith("/uploads/boardroom-docs/")
+      ? `/api/media/${encodeURIComponent(mediaUrl.slice("/uploads/".length))}`
+      : mediaUrl;
+
   // Achar o display_order máximo das imagens atuais deste produto
   const lastImage = await prisma.productImage.findFirst({
     where: { product_id: productId },
@@ -368,7 +386,7 @@ export async function associateMediaToProduct(productId: string, mediaUrl: strin
   const productImage = await prisma.productImage.create({
     data: {
       product_id: productId,
-      image_url: mediaUrl,
+      image_url: normalizedUrl,
       display_order: nextOrder,
     },
   });
@@ -400,7 +418,7 @@ export async function uploadMediaAction(collectionId: string, formData: FormData
     throw new Error("Nenhum arquivo enviado.");
   }
 
-  const uploadDir = path.join(process.cwd(), "public", "uploads");
+  const uploadDir = path.join(process.cwd(), "data", "media-uploads");
   await fs.mkdir(uploadDir, { recursive: true });
 
   const savedAssets = [];
@@ -422,7 +440,7 @@ export async function uploadMediaAction(collectionId: string, formData: FormData
     const buffer = Buffer.from(await file.arrayBuffer());
     await fs.writeFile(filePath, buffer);
 
-    const fileUrl = `/uploads/${uniqueFilename}`;
+    const fileUrl = `/api/media/${encodeURIComponent(uniqueFilename)}`;
 
     // Registrar na tabela do banco
     const asset = await prisma.mediaAsset.create({

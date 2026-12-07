@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { useRouter, usePathname } from "next/navigation";
-import { uploadMediaAction, deleteMediaAsset, getMediaAssets, associateMediaToProduct } from "../grid-manager/actions";
+import { uploadMediaAction, deleteMediaAsset, getMediaAssets } from "../grid-manager/actions";
 import styles from "./media-library.module.css";
 
 interface MediaAsset {
@@ -162,13 +162,30 @@ export default function MediaLibraryClient({
     if (!selectingForProduct) return;
     setUploading(true);
     try {
-      const result = await associateMediaToProduct(selectingForProduct, mediaUrl);
-      if (result.success) {
-        const activeColId = filterCollectionId !== "Todos" ? filterCollectionId : (collectionsList.length > 0 ? collectionsList[0].id : "");
-        router.push(`/admin/grid-manager?collection=${activeColId}&focusProduct=${selectingForProduct}&newMediaAdded=true`);
+      const res = await fetch("/api/admin/media/associate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          productId: selectingForProduct,
+          mediaUrl,
+        }),
+      });
+      const result = await res.json();
+      if (!res.ok || !result.success) {
+        triggerFeedback("error", result.error || "Erro ao vincular mídia ao produto.");
+        return;
       }
+
+      const activeColId =
+        result.collectionId ||
+        (filterCollectionId !== "Todos"
+          ? filterCollectionId
+          : collectionsList.length > 0
+            ? collectionsList[0].id
+            : "");
+      window.location.href = `/admin/grid-manager?collection=${activeColId}&focusProduct=${selectingForProduct}&newMediaAdded=true`;
     } catch (err: any) {
-      triggerFeedback("error", "Erro ao vincular mídia: " + err.message);
+      triggerFeedback("error", "Erro ao vincular mídia: " + (err?.message || "falha de rede"));
     } finally {
       setUploading(false);
     }
