@@ -244,9 +244,10 @@ export default function GridManagerClient({
           return p;
         });
         setProducts(updatedProducts);
-
-        // Direcionar imediatamente para a página de estoque focando este produto
-        router.push(`/admin/stock?collection=${currentCollection.id}&focusProduct=${selectedProduct.id}`);
+        const updatedSelf = updatedProducts.find((p) => p.id === selectedProduct.id);
+        if (updatedSelf) setSelectedProduct(updatedSelf);
+        triggerFeedback("success", "Alterações do card salvas com sucesso!");
+        router.refresh();
       }
     } catch (err: any) {
       triggerFeedback("error", "Erro ao salvar: " + err.message);

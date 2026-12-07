@@ -693,7 +693,46 @@ export default function ProductBuilderCard({
     }
   };
 
-  // Passo 6c: Enviar SHA-256 + JSON de Escrita para o Depto 01 · Jurídico (OpenTimestamps Bitcoin)
+  // Excluir arte da lista Recuperar Arte Salva
+  const handleDeleteSavedArt = async () => {
+    const currentInList = savedArts.find((a) => a.url === generatedArtUrl);
+    if (!currentInList) {
+      onNotify?.('Selecione primeiro uma arte na lista "Recuperar Arte Salva" para excluir.');
+      return;
+    }
+    const friendly = currentInList.label
+      ? `${currentInList.label} (${currentInList.artworkCode || 'ART'})`
+      : currentInList.filename;
+    if (!confirm(`Deseja excluir permanentemente "${friendly}" da lista de imagens recuperadas?`)) {
+      return;
+    }
+
+    try {
+      const res = await fetch('/api/admin/product-grid', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'DELETE_SAVED_ART',
+          filename: currentInList.filename,
+        }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        if (Array.isArray(data.savedArts)) setSavedArts(data.savedArts);
+        setGeneratedArtUrl('');
+        setArtSha256('');
+        setJuridicoStatus('PENDING');
+        setStep6Status('Arte excluída da lista.');
+        onNotify?.(`Arte "${friendly}" excluída com sucesso.`);
+      } else {
+        onNotify?.(data.error || 'Erro ao excluir arte salva.');
+      }
+    } catch {
+      onNotify?.('Erro de conexão ao excluir arte salva.');
+    }
+  };
+
+  // Passo 6c: Enviar SHA-256 + Imagem Correspondente + JSON de Escrita para o Depto 01 · Jurídico (OpenTimestamps Bitcoin)
   const handleSendToJuridico = async () => {
     if (!artSha256) {
       onNotify?.('Gere ou carregue uma arte primeiro para calcular o SHA-256.');
@@ -718,7 +757,8 @@ export default function ProductBuilderCard({
         2
       );
 
-      const docFileName = `AVA_${artworkCode}_${artworkTitle.replace(/[^a-zA-Z0-9_-]+/g, '_')}_SHA256.json`;
+      const safeTitle = artworkTitle.replace(/[^a-zA-Z0-9_-]+/g, '_');
+      const docFileName = `AVA_${artworkCode}_${safeTitle}_SHA256.json`;
       const docLabel = `${artworkTitle} (${artworkCode}) — ${collectionName}`;
 
       const res = await fetch('/api/juridico/blockchain', {
@@ -728,6 +768,8 @@ export default function ProductBuilderCard({
           label: docLabel,
           fileName: docFileName,
           textContent: dossierPayload,
+          imageUrl: generatedArtUrl,
+          imageSha256: artSha256,
           sourceType: 'ATELIER_PILOT',
         }),
       });
@@ -742,14 +784,16 @@ export default function ProductBuilderCard({
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            senderName: 'Tripoint',
-            senderDept: 'Depto 07 · Marketing de Produto',
-            recipient: 'Flávio — Depto 01 · Jurídico',
-            folder: 'ARTES',
-            subject: `Arte ${artworkTitle} (${artworkCode}) · SHA-256`,
-            content: `Arte "${artworkTitle}" (${artworkCode}) enviada ao Depto 01 · Jurídico para registro Blockchain Bitcoin. SHA-256: ${artSha256}`,
+            pautaId: 'juridico-artes-blockchain',
+            authorUsername: 'tripoint',
+            authorName: 'Tripoint — Depto 07 · Marketing de Produto',
+            recipients: ['Flávio · 01 Jurídico'],
+            copySender: true,
+            subject: `[📁 ARTES] ${artworkTitle} (${artworkCode}) · SHA-256`,
+            content: `Par probatório (SHA-256 + Imagem Correspondente) da arte "${artworkTitle}" (${artworkCode}) ancorado no Depto 01 · Jurídico (Blockchain Bitcoin). SHA-256: ${artSha256}`,
             attachmentUrl: generatedArtUrl,
-            attachmentName: `${artworkCode}_${artworkTitle.replace(/[^a-zA-Z0-9_-]+/g, '_')}.png`,
+            attachmentName: `${artworkCode}_${safeTitle}.png`,
+            attachmentMime: 'image/png',
           }),
         });
       } catch {
@@ -768,8 +812,8 @@ export default function ProductBuilderCard({
       });
 
       setJuridicoStatus('REGISTERED_OTS');
-      setStep6Status('Ancorado no Depto 01 · Jurídico (Blockchain Bitcoin) e arquivado em Arquivados > Artes.');
-      onNotify?.('Arte + SHA-256 registrados no Jurídico e salvos em Arquivados > Artes!');
+      setStep6Status('Par SHA-256 + Imagem Correspondente ancorado no Depto 01 · Jurídico e salvo em Arquivados > Artes.');
+      onNotify?.('Par SHA-256 + Imagem registrado no Jurídico e salvo em Arquivados > Artes!');
       loadGridItems();
     } catch (err: any) {
       onNotify?.(err?.message || 'Erro ao enviar para o Jurídico.');
@@ -1309,43 +1353,59 @@ export default function ProductBuilderCard({
               </h3>
               <div className={styles.flexRowStart}>
                 {savedArts.length > 0 && (
-                  <select
-                    value=""
-                    onChange={(e) => {
-                      const picked = savedArts.find((a) => a.url === e.target.value);
-                      if (!picked) return;
-                      setGeneratedArtUrl(picked.url);
-                      setArtSha256(picked.sha256);
-                      if (picked.label) setArtworkTitle(picked.label);
-                      if (picked.artworkCode) setArtworkCode(picked.artworkCode);
-                      const friendly = picked.label
-                        ? `${picked.label} (${picked.artworkCode || 'ART'})`
-                        : picked.filename;
-                      setStep6Status(`Arte recuperada: ${friendly}.`);
-                      onNotify?.(`Arte "${friendly}" recuperada para o Palco e Studio!`);
-                    }}
-                    className={studioStyles.refLimitSelect}
-                    title="Recuperar uma arte já gerada e salva no servidor"
-                  >
-                    <option value="">Recuperar Arte Salva ({savedArts.length})</option>
-                    {savedArts.map((a) => {
-                      const dt = new Date(a.createdAt).toLocaleString('pt-BR', {
-                        day: '2-digit',
-                        month: '2-digit',
-                        hour: '2-digit',
-                        minute: '2-digit',
-                      });
-                      const dpiTag = a.is300Dpi ? '300 DPI' : 'Original';
-                      const displayName = a.label
-                        ? `${a.label} (${a.artworkCode || 'ART'}) · ${dpiTag} — ${dt}`
-                        : `Sem nome (${a.artworkCode || 'ART'}) · ${dpiTag} — ${dt}`;
-                      return (
-                        <option key={a.filename} value={a.url}>
-                          {displayName}
-                        </option>
-                      );
-                    })}
-                  </select>
+                  <>
+                    <select
+                      value={savedArts.some((a) => a.url === generatedArtUrl) ? generatedArtUrl : ''}
+                      onChange={(e) => {
+                        const picked = savedArts.find((a) => a.url === e.target.value);
+                        if (!picked) return;
+                        setGeneratedArtUrl(picked.url);
+                        setArtSha256(picked.sha256);
+                        if (picked.label) setArtworkTitle(picked.label);
+                        if (picked.artworkCode) setArtworkCode(picked.artworkCode);
+                        const friendly = picked.label
+                          ? `${picked.label} (${picked.artworkCode || 'ART'})`
+                          : picked.filename;
+                        setStep6Status(`Arte recuperada: ${friendly}.`);
+                        onNotify?.(`Arte "${friendly}" recuperada para o Palco e Studio!`);
+                      }}
+                      className={studioStyles.refLimitSelect}
+                      title="Recuperar uma arte já gerada e salva no servidor (máx. 10; excedentes vão para Arquivados)"
+                    >
+                      <option value="">Recuperar Arte Salva ({savedArts.length}/10)</option>
+                      {savedArts.map((a) => {
+                        const dt = new Date(a.createdAt).toLocaleString('pt-BR', {
+                          day: '2-digit',
+                          month: '2-digit',
+                          hour: '2-digit',
+                          minute: '2-digit',
+                        });
+                        const dpiTag = a.is300Dpi ? '300 DPI' : 'Original';
+                        const displayName = a.label
+                          ? `${a.label} (${a.artworkCode || 'ART'}) · ${dpiTag} — ${dt}`
+                          : `Sem nome (${a.artworkCode || 'ART'}) · ${dpiTag} — ${dt}`;
+                        return (
+                          <option key={a.filename} value={a.url}>
+                            {displayName}
+                          </option>
+                        );
+                      })}
+                    </select>
+                    <button
+                      type="button"
+                      disabled={!savedArts.some((a) => a.url === generatedArtUrl)}
+                      onClick={handleDeleteSavedArt}
+                      className={styles.btnSecondary}
+                      style={{
+                        color: '#991B1B',
+                        borderColor: 'rgba(220, 38, 38, 0.45)',
+                        padding: '6px 10px',
+                      }}
+                      title="Excluir a arte selecionada da lista Recuperar Arte Salva"
+                    >
+                      Excluir
+                    </button>
+                  </>
                 )}
 
                 <label className={styles.btnSecondary} style={{ cursor: 'pointer' }}>

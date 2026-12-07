@@ -185,6 +185,13 @@ export default function DimonaMockupStudio({
     [artVariantMode]
   );
 
+  const processedArtCacheRef = useRef<Map<string, HTMLCanvasElement>>(new Map());
+
+  // Limpa o cache de recorte sempre que a arte ou as opções de variação mudarem
+  useEffect(() => {
+    processedArtCacheRef.current.clear();
+  }, [artworkImageUrl, removeLightBg, invertDarkBgArt, specialArtTick]);
+
   const getProcessedArtSource = useCallback(
     (profile: 'LIGHT_BG' | 'DARK_BG' | 'SPECIAL'): HTMLImageElement | HTMLCanvasElement | null => {
       const baseImg =
@@ -193,13 +200,15 @@ export default function DimonaMockupStudio({
           : loadedImgRef.current;
       if (!baseImg || baseImg.naturalWidth === 0) return null;
 
-      // Se não há processamento de pixels necessário, retorna a imagem direta
+      const cacheKey = `${profile}_${removeLightBg ? 1 : 0}_${invertDarkBgArt ? 1 : 0}_${specialArtTick}`;
+      const cached = processedArtCacheRef.current.get(cacheKey);
+      if (cached) return cached;
+
       const shouldInvert = profile === 'DARK_BG' && invertDarkBgArt;
       const shouldKnockout = removeLightBg && profile !== 'SPECIAL';
-      if (!shouldInvert && !shouldKnockout) return baseImg;
 
       try {
-        const w = Math.min(baseImg.naturalWidth, 1400);
+        const w = Math.min(baseImg.naturalWidth, 1600);
         const h = Math.round((baseImg.naturalHeight / baseImg.naturalWidth) * w);
         const c = document.createElement('canvas');
         c.width = w;
@@ -227,31 +236,71 @@ export default function DimonaMockupStudio({
         const avgA = corners.reduce((s, v) => s + v[3], 0) / 4;
         const hasLightSolidBg = avgA > 200 && avgR > 215 && avgG > 208 && avgB > 195;
 
-        for (let i = 0; i < d.length; i += 4) {
-          const a = d[i + 3];
-          if (a === 0) continue;
-          const r = d[i];
-          const g = d[i + 1];
-          const b = d[i + 2];
+        let minX = w;
+        let minY = h;
+        let maxX = 0;
+        let maxY = 0;
 
-          if (shouldKnockout && hasLightSolidBg) {
-            const dist = Math.abs(r - avgR) + Math.abs(g - avgG) + Math.abs(b - avgB);
-            if (dist < 42) {
-              d[i + 3] = 0;
-              continue;
-            } else if (dist < 75) {
-              d[i + 3] = Math.round(((dist - 42) / 33) * a);
+        for (let y = 0; y < h; y++) {
+          for (let x = 0; x < w; x++) {
+            const i = (y * w + x) * 4;
+            let a = d[i + 3];
+            if (a === 0) continue;
+            const r = d[i];
+            const g = d[i + 1];
+            const b = d[i + 2];
+
+            if (shouldKnockout && hasLightSolidBg) {
+              const dist = Math.abs(r - avgR) + Math.abs(g - avgG) + Math.abs(b - avgB);
+              if (dist < 42) {
+                d[i + 3] = 0;
+                continue;
+              } else if (dist < 75) {
+                a = Math.round(((dist - 42) / 33) * a);
+                d[i + 3] = a;
+              }
             }
-          }
 
-          if (shouldInvert) {
-            d[i] = 255 - r;
-            d[i + 1] = 255 - g;
-            d[i + 2] = 255 - b;
+            if (shouldInvert) {
+              d[i] = 255 - r;
+              d[i + 1] = 255 - g;
+              d[i + 2] = 255 - b;
+            }
+
+            // Rastreia a caixa real dos pixels visíveis do sujeito (Auto-Trim)
+            if (a > 16) {
+              if (x < minX) minX = x;
+              if (x > maxX) maxX = x;
+              if (y < minY) minY = y;
+              if (y > maxY) maxY = y;
+            }
           }
         }
 
         cCtx.putImageData(imgData, 0, 0);
+
+        // Auto-Trim: recorta automaticamente todas as margens transparentes inúteis ao redor do desenho
+        // Assim o próprio desenho encosta rente na linha vermelha tracejada sem travar antes!
+        const cropW = maxX - minX + 1;
+        const cropH = maxY - minY + 1;
+        if (cropW >= 16 && cropH >= 16 && (minX > 2 || minY > 2 || maxX < w - 3 || maxY < h - 3)) {
+          const pad = 2;
+          const sx = Math.max(0, minX - pad);
+          const sy = Math.max(0, minY - pad);
+          const sw = Math.min(w - sx, cropW + pad * 2);
+          const sh = Math.min(h - sy, cropH + pad * 2);
+          const trimmed = document.createElement('canvas');
+          trimmed.width = sw;
+          trimmed.height = sh;
+          const tCtx = trimmed.getContext('2d');
+          if (tCtx) {
+            tCtx.drawImage(c, sx, sy, sw, sh, 0, 0, sw, sh);
+            processedArtCacheRef.current.set(cacheKey, trimmed);
+            return trimmed;
+          }
+        }
+
+        processedArtCacheRef.current.set(cacheKey, c);
         return c;
       } catch {
         return baseImg;
@@ -267,13 +316,35 @@ export default function DimonaMockupStudio({
 
   const [savingGrid, setSavingGrid] = useState(false);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
+  const [canvasCursor, setCanvasCursor] = useState<string>('default');
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const loadedImgRef = useRef<HTMLImageElement | null>(null);
   const baseFrontCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const baseBackCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const [baseLoadedTick, setBaseLoadedTick] = useState(0);
-  const draggingRef = useRef(false);
+  const interactionRef = useRef<{
+    mode: 'none' | 'move' | 'resize';
+    corner?: 'nw' | 'ne' | 'sw' | 'se';
+    startCanvasX: number;
+    startCanvasY: number;
+    startXPercent: number;
+    startYPercent: number;
+    startScalePercent: number;
+    artCenterX: number;
+    artCenterY: number;
+    startDist: number;
+  }>({
+    mode: 'none',
+    startCanvasX: 0,
+    startCanvasY: 0,
+    startXPercent: 50,
+    startYPercent: 34,
+    startScalePercent: 84,
+    artCenterX: 300,
+    artCenterY: 300,
+    startDist: 100,
+  });
 
   // Recorta o fundo branco externo da foto da camiseta via BFS flood-fill das bordas (preserva 100% do interior da malha)
   const buildCutoutGarmentCanvas = (img: HTMLImageElement): HTMLCanvasElement | null => {
@@ -442,9 +513,10 @@ export default function DimonaMockupStudio({
       const box = getPrintBox();
       const sideCfg = placement[side];
 
-      // Arte aplicada dentro da área útil (usando a Variação Adaptativa correspondente à cor da malha)
+      // Arte aplicada dentro da área útil (já com Auto-Trim das margens transparentes)
       const profile = resolveProfileForColor(colorHex);
       const artSource = getProcessedArtSource(profile);
+      let drawnArtRect: { x: number; y: number; w: number; h: number } | null = null;
       if (artSource && sideCfg.enabled) {
         const srcW = artSource instanceof HTMLImageElement ? artSource.naturalWidth : artSource.width;
         const srcH = artSource instanceof HTMLImageElement ? artSource.naturalHeight : artSource.height;
@@ -460,6 +532,7 @@ export default function DimonaMockupStudio({
         const cy = box.y + (box.h * sideCfg.yPercent) / 100;
         const drawX = Math.max(box.x, Math.min(box.x + box.w - finalW, cx - finalW / 2));
         const drawY = Math.max(box.y, Math.min(box.y + box.h - targetH, cy - targetH / 2));
+        drawnArtRect = { x: drawX, y: drawY, w: finalW, h: targetH };
 
         targetCtx.save();
         targetCtx.beginPath();
@@ -469,7 +542,7 @@ export default function DimonaMockupStudio({
         targetCtx.restore();
       }
 
-      // Retângulo Vermelho Tracejado (Guia Dimona A3)
+      // Retângulo Vermelho Tracejado (Guia Dimona A3) + Alças de Redimensionamento nos 4 cantos da Arte
       if (renderRedGuide) {
         targetCtx.save();
         targetCtx.strokeStyle = '#DC2626';
@@ -484,6 +557,31 @@ export default function DimonaMockupStudio({
           box.x + 6,
           box.y - 6
         );
+
+        // Caixa justa no contorno real do desenho (Auto-Trim) + 4 alças clicáveis para redimensionar
+        if (drawnArtRect) {
+          targetCtx.strokeStyle = 'rgba(220, 38, 38, 0.55)';
+          targetCtx.lineWidth = 1;
+          targetCtx.setLineDash([4, 3]);
+          targetCtx.strokeRect(drawnArtRect.x, drawnArtRect.y, drawnArtRect.w, drawnArtRect.h);
+          targetCtx.setLineDash([]);
+
+          const handleSize = 10;
+          const half = handleSize / 2;
+          const corners = [
+            { x: drawnArtRect.x, y: drawnArtRect.y },
+            { x: drawnArtRect.x + drawnArtRect.w, y: drawnArtRect.y },
+            { x: drawnArtRect.x, y: drawnArtRect.y + drawnArtRect.h },
+            { x: drawnArtRect.x + drawnArtRect.w, y: drawnArtRect.y + drawnArtRect.h },
+          ];
+          for (const pt of corners) {
+            targetCtx.fillStyle = '#FFFFFF';
+            targetCtx.strokeStyle = '#DC2626';
+            targetCtx.lineWidth = 2;
+            targetCtx.fillRect(pt.x - half, pt.y - half, handleSize, handleSize);
+            targetCtx.strokeRect(pt.x - half, pt.y - half, handleSize, handleSize);
+          }
+        }
         targetCtx.restore();
       }
     },
@@ -503,6 +601,7 @@ export default function DimonaMockupStudio({
     img.crossOrigin = 'anonymous';
     img.onload = () => {
       loadedImgRef.current = img;
+      processedArtCacheRef.current.clear();
       const ctx = canvasRef.current?.getContext('2d');
       if (ctx) drawScene(ctx, previewColor.hex, activeSide, showRedGuide);
     };
@@ -517,28 +616,207 @@ export default function DimonaMockupStudio({
     }
   }, [previewColor.hex, activeSide, placement, showRedGuide, drawScene]);
 
-  const updatePointerPosition = (clientX: number, clientY: number) => {
+  const getCanvasCoords = (clientX: number, clientY: number) => {
     const canvas = canvasRef.current;
-    if (!canvas) return;
+    if (!canvas) return null;
     const rect = canvas.getBoundingClientRect();
-    const scaleX = CANVAS_W / rect.width;
-    const scaleY = CANVAS_H / rect.height;
-    const x = (clientX - rect.left) * scaleX;
-    const y = (clientY - rect.top) * scaleY;
+    return {
+      x: (clientX - rect.left) * (CANVAS_W / rect.width),
+      y: (clientY - rect.top) * (CANVAS_H / rect.height),
+    };
+  };
+
+  const getCurrentArtRect = () => {
     const box = getPrintBox();
+    const sideCfg = placement[activeSide];
+    const profile = resolveProfileForColor(previewColor.hex);
+    const artSource = getProcessedArtSource(profile);
+    if (!artSource || !sideCfg.enabled) return null;
 
-    const relX = Math.max(0, Math.min(100, ((x - box.x) / box.w) * 100));
-    const relY = Math.max(0, Math.min(100, ((y - box.y) / box.h) * 100));
+    const srcW = artSource instanceof HTMLImageElement ? artSource.naturalWidth : artSource.width;
+    const srcH = artSource instanceof HTMLImageElement ? artSource.naturalHeight : artSource.height;
+    const targetW = (box.w * sideCfg.scalePercent) / 100;
+    const aspect = srcW > 0 ? srcH / srcW : 1.25;
+    let targetH = targetW * aspect;
+    let finalW = targetW;
+    if (targetH > box.h) {
+      targetH = box.h;
+      finalW = targetH / aspect;
+    }
+    const cx = box.x + (box.w * sideCfg.xPercent) / 100;
+    const cy = box.y + (box.h * sideCfg.yPercent) / 100;
+    const drawX = Math.max(box.x, Math.min(box.x + box.w - finalW, cx - finalW / 2));
+    const drawY = Math.max(box.y, Math.min(box.y + box.h - targetH, cy - targetH / 2));
+    return { x: drawX, y: drawY, w: finalW, h: targetH, cx: drawX + finalW / 2, cy: drawY + targetH / 2 };
+  };
 
-    setPlacement((prev) => ({
-      ...prev,
-      [activeSide]: {
-        ...prev[activeSide],
-        enabled: true,
-        xPercent: Math.round(relX),
-        yPercent: Math.round(relY),
-      },
-    }));
+  const detectHitTarget = (
+    canvasX: number,
+    canvasY: number
+  ): { target: 'none' | 'move' | 'resize'; corner?: 'nw' | 'ne' | 'sw' | 'se' } => {
+    const artRect = getCurrentArtRect();
+    if (!artRect) return { target: 'none' };
+
+    const hitRadius = 15;
+    const corners: Array<{ key: 'nw' | 'ne' | 'sw' | 'se'; x: number; y: number }> = [
+      { key: 'nw', x: artRect.x, y: artRect.y },
+      { key: 'ne', x: artRect.x + artRect.w, y: artRect.y },
+      { key: 'sw', x: artRect.x, y: artRect.y + artRect.h },
+      { key: 'se', x: artRect.x + artRect.w, y: artRect.y + artRect.h },
+    ];
+
+    for (const c of corners) {
+      if (Math.abs(canvasX - c.x) <= hitRadius && Math.abs(canvasY - c.y) <= hitRadius) {
+        return { target: 'resize', corner: c.key };
+      }
+    }
+
+    if (
+      canvasX >= artRect.x &&
+      canvasX <= artRect.x + artRect.w &&
+      canvasY >= artRect.y &&
+      canvasY <= artRect.y + artRect.h
+    ) {
+      return { target: 'move' };
+    }
+
+    return { target: 'none' };
+  };
+
+  const handleCanvasPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    e.currentTarget.focus();
+    const pt = getCanvasCoords(e.clientX, e.clientY);
+    if (!pt) return;
+
+    const artRect = getCurrentArtRect();
+    const cur = placement[activeSide];
+    const hit = detectHitTarget(pt.x, pt.y);
+
+    if (hit.target === 'resize' && artRect) {
+      const startDist = Math.max(12, Math.hypot(pt.x - artRect.cx, pt.y - artRect.cy));
+      interactionRef.current = {
+        mode: 'resize',
+        corner: hit.corner,
+        startCanvasX: pt.x,
+        startCanvasY: pt.y,
+        startXPercent: cur.xPercent,
+        startYPercent: cur.yPercent,
+        startScalePercent: cur.scalePercent,
+        artCenterX: artRect.cx,
+        artCenterY: artRect.cy,
+        startDist,
+      };
+      setCanvasCursor(hit.corner === 'nw' || hit.corner === 'se' ? 'nwse-resize' : 'nesw-resize');
+      e.currentTarget.setPointerCapture(e.pointerId);
+      return;
+    }
+
+    // Arrastar a arte (se clicou dentro dela, usa delta suave; se clicou fora mas dentro da área vermelha, centraliza ali)
+    const box = getPrintBox();
+    if (hit.target === 'move' && artRect) {
+      interactionRef.current = {
+        mode: 'move',
+        startCanvasX: pt.x,
+        startCanvasY: pt.y,
+        startXPercent: cur.xPercent,
+        startYPercent: cur.yPercent,
+        startScalePercent: cur.scalePercent,
+        artCenterX: artRect.cx,
+        artCenterY: artRect.cy,
+        startDist: 100,
+      };
+      setCanvasCursor('grabbing');
+      e.currentTarget.setPointerCapture(e.pointerId);
+      return;
+    }
+
+    if (pt.x >= box.x && pt.x <= box.x + box.w && pt.y >= box.y && pt.y <= box.y + box.h) {
+      const relX = Math.max(0, Math.min(100, ((pt.x - box.x) / box.w) * 100));
+      const relY = Math.max(0, Math.min(100, ((pt.y - box.y) / box.h) * 100));
+      setPlacement((prev) => ({
+        ...prev,
+        [activeSide]: {
+          ...prev[activeSide],
+          enabled: true,
+          xPercent: Math.round(relX),
+          yPercent: Math.round(relY),
+        },
+      }));
+      interactionRef.current = {
+        mode: 'move',
+        startCanvasX: pt.x,
+        startCanvasY: pt.y,
+        startXPercent: Math.round(relX),
+        startYPercent: Math.round(relY),
+        startScalePercent: cur.scalePercent,
+        artCenterX: pt.x,
+        artCenterY: pt.y,
+        startDist: 100,
+      };
+      setCanvasCursor('grabbing');
+      e.currentTarget.setPointerCapture(e.pointerId);
+    }
+  };
+
+  const handleCanvasPointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const pt = getCanvasCoords(e.clientX, e.clientY);
+    if (!pt) return;
+
+    const inter = interactionRef.current;
+    if (inter.mode === 'resize') {
+      const curDist = Math.max(8, Math.hypot(pt.x - inter.artCenterX, pt.y - inter.artCenterY));
+      const ratio = curDist / inter.startDist;
+      const nextScale = Math.max(12, Math.min(100, Math.round(inter.startScalePercent * ratio)));
+      setPlacement((prev) => ({
+        ...prev,
+        [activeSide]: {
+          ...prev[activeSide],
+          enabled: true,
+          scalePercent: nextScale,
+        },
+      }));
+      return;
+    }
+
+    if (inter.mode === 'move') {
+      const box = getPrintBox();
+      const dxPct = ((pt.x - inter.startCanvasX) / box.w) * 100;
+      const dyPct = ((pt.y - inter.startCanvasY) / box.h) * 100;
+      const nextX = Math.max(0, Math.min(100, Number((inter.startXPercent + dxPct).toFixed(1))));
+      const nextY = Math.max(0, Math.min(100, Number((inter.startYPercent + dyPct).toFixed(1))));
+      setPlacement((prev) => ({
+        ...prev,
+        [activeSide]: {
+          ...prev[activeSide],
+          enabled: true,
+          xPercent: nextX,
+          yPercent: nextY,
+        },
+      }));
+      return;
+    }
+
+    // Hover cursor feedback
+    const hit = detectHitTarget(pt.x, pt.y);
+    if (hit.target === 'resize') {
+      setCanvasCursor(hit.corner === 'nw' || hit.corner === 'se' ? 'nwse-resize' : 'nesw-resize');
+    } else if (hit.target === 'move') {
+      setCanvasCursor('grab');
+    } else {
+      setCanvasCursor('default');
+    }
+  };
+
+  const handleCanvasPointerUp = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (interactionRef.current.mode !== 'none') {
+      interactionRef.current.mode = 'none';
+      try {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      } catch {
+        // Silencioso
+      }
+      setCanvasCursor('grab');
+    }
   };
 
   // Padrão Studio Dimona / Reserva INK: clicar na bolinha troca a cor da camiseta na hora e foca nessa cor
@@ -819,22 +1097,12 @@ export default function DimonaMockupStudio({
                 height: 'auto',
                 outline: 'none',
                 margin: '0 auto',
+                cursor: canvasCursor,
               }}
-              onPointerDown={(e) => {
-                e.currentTarget.focus();
-                draggingRef.current = true;
-                e.currentTarget.setPointerCapture(e.pointerId);
-                updatePointerPosition(e.clientX, e.clientY);
-              }}
-              onPointerMove={(e) => {
-                if (draggingRef.current) {
-                  updatePointerPosition(e.clientX, e.clientY);
-                }
-              }}
-              onPointerUp={(e) => {
-                draggingRef.current = false;
-                e.currentTarget.releasePointerCapture(e.pointerId);
-              }}
+              onPointerDown={handleCanvasPointerDown}
+              onPointerMove={handleCanvasPointerMove}
+              onPointerUp={handleCanvasPointerUp}
+              onPointerCancel={handleCanvasPointerUp}
               onKeyDown={(e) => {
                 if (
                   e.key !== 'ArrowLeft' &&
@@ -924,7 +1192,7 @@ export default function DimonaMockupStudio({
           </div>
 
           <span className={studioStyles.stepMeta}>
-            Arraste ou clique e use as setas do teclado (← → ↑ ↓) · Zoom fixo 100% a 150%
+            Arraste a arte para mover · Puxe os 4 cantos para redimensionar · Setas (← → ↑ ↓) · Auto-Trim ativo
           </span>
         </div>
 

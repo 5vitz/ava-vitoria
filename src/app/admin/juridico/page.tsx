@@ -20,6 +20,8 @@ interface BlockchainArchiveEntry {
   otsSizeBytes: number;
   stampedAt: string;
   verifyUrl: string;
+  imageUrl?: string;
+  imageSha256?: string;
 }
 
 interface LexMessage {
@@ -598,8 +600,33 @@ export default function JuridicoPage() {
                               })}
                             </td>
                             <td style={{ fontSize: '11.5px' }}>
-                              <strong>{rec.label}</strong>
-                              <div style={{ fontSize: '10.5px', color: '#6E6E73' }}>{rec.fileName}</div>
+                              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                                {rec.imageUrl && (
+                                  <a
+                                    href={rec.imageUrl}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    title="Abrir imagem correspondente em nova aba"
+                                  >
+                                    <img
+                                      src={rec.imageUrl}
+                                      alt={rec.label}
+                                      style={{
+                                        width: '36px',
+                                        height: '36px',
+                                        objectFit: 'cover',
+                                        borderRadius: '2px',
+                                        border: '1px solid rgba(0,0,0,0.18)',
+                                        background: '#FFF',
+                                      }}
+                                    />
+                                  </a>
+                                )}
+                                <div>
+                                  <strong>{rec.label}</strong>
+                                  <div style={{ fontSize: '10.5px', color: '#6E6E73' }}>{rec.fileName}</div>
+                                </div>
+                              </div>
                             </td>
                             <td style={{ fontSize: '10.5px' }}>
                               <div>
@@ -614,6 +641,19 @@ export default function JuridicoPage() {
                             </td>
                             <td style={{ whiteSpace: 'nowrap' }}>
                               <div style={{ display: 'flex', gap: '6px' }}>
+                                {rec.imageUrl && (
+                                  <a
+                                    href={rec.imageUrl}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    download
+                                    className={styles.executiveHeaderBtn}
+                                    style={{ textDecoration: 'none' }}
+                                    title="Baixar / visualizar a imagem correspondente à prova SHA-256"
+                                  >
+                                    🖼️ Imagem
+                                  </a>
+                                )}
                                 <a
                                   href={`/api/juridico/blockchain?downloadId=${encodeURIComponent(rec.id)}&type=original`}
                                   download={rec.fileName}

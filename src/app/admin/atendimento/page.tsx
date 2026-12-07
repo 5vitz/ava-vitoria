@@ -50,11 +50,16 @@ export default function AtendimentoAdminPage() {
   const [openTickets, setOpenTickets] = useState(false);
   const [openEntregas, setOpenEntregas] = useState(false);
 
-  // Card 1 · Atendimento ao Cliente (Eva + Base de Conhecimento)
-  const [evaConnected, setEvaConnected] = useState(false);
+  // Card 1 · Atendimento ao Cliente (Eva + Base de Conhecimento) — Ativa e pronta p/ atendimento (só consome API ao enviar mensagem)
+  const [evaConnected, setEvaConnected] = useState(true);
   const [knowledgeBase, setKnowledgeBase] = useState('');
   const [savingKb, setSavingKb] = useState(false);
-  const [chatMessages, setChatMessages] = useState<EvaChatMessage[]>([]);
+  const [chatMessages, setChatMessages] = useState<EvaChatMessage[]>(() => [
+    {
+      role: 'assistant',
+      content: `${getTimeGreeting()}, eu sou a Eva do Atendimento, em que posso ajudá-lo?`,
+    },
+  ]);
   const [chatInput, setChatInput] = useState('');
   const [chatClientName, setChatClientName] = useState('');
   const [chatOrderNumber, setChatOrderNumber] = useState('');

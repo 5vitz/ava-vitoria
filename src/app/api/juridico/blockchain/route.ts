@@ -18,6 +18,8 @@ export interface BlockchainArchiveEntry {
   originalSizeBytes: number;
   originalStoredPath?: string;
   originalBase64?: string;
+  imageUrl?: string;
+  imageSha256?: string;
   sourceType: 'ATELIER_PILOT' | 'UPLOAD_ARQUIVO' | 'TEXTO_JSON';
   sha256: string;
   blockchainTxId: string;
@@ -116,6 +118,8 @@ export async function POST(req: Request) {
     let originalBuffer: Buffer | null = null;
     let sourceType: BlockchainArchiveEntry['sourceType'] = 'TEXTO_JSON';
     let sha256Hex = '';
+    let imageUrl: string | undefined;
+    let imageSha256: string | undefined;
 
     if (contentType.includes('multipart/form-data')) {
       const form = await req.formData();
@@ -139,6 +143,12 @@ export async function POST(req: Request) {
       const body = await req.json();
       const rawText = String(body.textContent || '').trim();
       const precomputedSha = String(body.sha256 || '').trim();
+      if (typeof body.imageUrl === 'string' && body.imageUrl.trim()) {
+        imageUrl = body.imageUrl.trim();
+      }
+      if (typeof body.imageSha256 === 'string' && /^[a-f0-9]{64}$/i.test(body.imageSha256.trim())) {
+        imageSha256 = body.imageSha256.trim().toLowerCase();
+      }
       label = String(body.label || 'Documento AVA Sem Limites').trim();
       const safeBase = label.replace(/[^a-zA-Z0-9_-]+/g, '_').slice(0, 60) || 'documento';
       const isJsonLike = rawText.startsWith('{') || rawText.startsWith('[');
@@ -194,6 +204,8 @@ export async function POST(req: Request) {
       originalSizeBytes,
       originalStoredPath,
       originalBase64,
+      imageUrl,
+      imageSha256,
       sourceType,
       sha256: ots.sha256,
       blockchainTxId: ots.blockchainTxId,

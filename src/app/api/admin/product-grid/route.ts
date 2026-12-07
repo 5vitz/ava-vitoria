@@ -11,10 +11,13 @@ const PRODUCT_GRID_KEY = 'ava_collection_product_grid_v1';
 const SAVED_ARTS_META_KEY = 'ava_saved_arts_meta_v1';
 const MEDIA_DIR = path.join(process.cwd(), 'data', 'media-uploads');
 
+const MAX_ACTIVE_SAVED_ARTS = 10;
+
 interface SavedArtMeta {
   label?: string;
   artworkCode?: string;
   updatedAt?: string;
+  archived?: boolean;
 }
 
 function ensureMediaDir() {
@@ -37,6 +40,14 @@ async function readSavedArtsMeta(): Promise<Record<string, SavedArtMeta>> {
   }
 }
 
+async function writeSavedArtsMeta(next: Record<string, SavedArtMeta>): Promise<void> {
+  await prisma.siteSettings.upsert({
+    where: { config_key: SAVED_ARTS_META_KEY },
+    update: { config_value: next as any },
+    create: { config_key: SAVED_ARTS_META_KEY, config_value: next as any },
+  });
+}
+
 async function saveSavedArtMetaEntry(filename: string, meta: SavedArtMeta): Promise<Record<string, SavedArtMeta>> {
   const current = await readSavedArtsMeta();
   const next = {
@@ -47,12 +58,74 @@ async function saveSavedArtMetaEntry(filename: string, meta: SavedArtMeta): Prom
       updatedAt: new Date().toISOString(),
     },
   };
-  await prisma.siteSettings.upsert({
-    where: { config_key: SAVED_ARTS_META_KEY },
-    update: { config_value: next as any },
-    create: { config_key: SAVED_ARTS_META_KEY, config_value: next as any },
-  });
+  await writeSavedArtsMeta(next);
   return next;
+}
+
+function listRawActiveArtFiles(metaMap: Record<string, SavedArtMeta>) {
+  if (!fs.existsSync(MEDIA_DIR)) return [];
+  const files = fs
+    .readdirSync(MEDIA_DIR)
+    .filter((f) => /^(art|art300dpi)_.*\.(png|jpg|jpeg|webp)$/i.test(f))
+    .filter((f) => !metaMap[f]?.archived);
+
+  return files
+    .map((filename) => {
+      const full = path.join(MEDIA_DIR, filename);
+      const stat = fs.statSync(full);
+      return { filename, full, mtimeMs: stat.mtimeMs, size: stat.size };
+    })
+    .sort((a, b) => b.mtimeMs - a.mtimeMs);
+}
+
+// Quando a lista ultrapassar 10 artes ativas, envia automaticamente as mais antigas para Arquivados > Artes
+async function rotateOverflowSavedArtsToArchive(
+  metaMap: Record<string, SavedArtMeta>
+): Promise<Record<string, SavedArtMeta>> {
+  const activeFiles = listRawActiveArtFiles(metaMap);
+  if (activeFiles.length <= MAX_ACTIVE_SAVED_ARTS) return metaMap;
+
+  const overflow = activeFiles.slice(MAX_ACTIVE_SAVED_ARTS);
+  const nextMeta = { ...metaMap };
+
+  for (const f of overflow) {
+    const meta = nextMeta[f.filename] || {};
+    const codeMatch = f.filename.match(/^art(?:300dpi)?_([a-z0-9]+)_/i);
+    const code = (meta.artworkCode || (codeMatch ? codeMatch[1] : 'ART')).toUpperCase();
+    const label = (meta.label || `Arte ${code}`).trim();
+    const ext = path.extname(f.filename) || '.png';
+    const niceFileName = `${code}_${label.replace(/[^a-zA-Z0-9_-]+/g, '_')}${ext}`;
+
+    nextMeta[f.filename] = {
+      ...meta,
+      archived: true,
+      updatedAt: new Date().toISOString(),
+    };
+
+    try {
+      await prisma.boardChatMessage.create({
+        data: {
+          pauta_id: 'rotacao-artes-depto07',
+          author_username: 'tripoint',
+          author_name: 'Tripoint — Depto 07 · Marketing de Produto',
+          subject: `[📁 ARTES] ${label} (${code}) — Arquivada automaticamente (limite 10)`,
+          content: `Arte "${label}" (${code}) movida automaticamente da lista "Recuperar Arte Salva" para o cofre Arquivados > Artes ao atingir o limite de ${MAX_ACTIVE_SAVED_ARTS} itens ativos.`,
+          recipients: ['TODOS'],
+          copy_sender: true,
+          attachment_name: niceFileName,
+          attachment_url: `/api/media/${encodeURIComponent(f.filename)}`,
+          attachment_size: f.size,
+          attachment_mime: ext === '.jpg' ? 'image/jpeg' : ext === '.webp' ? 'image/webp' : 'image/png',
+          is_system_porteiro: false,
+        },
+      });
+    } catch {
+      // Não interrompe a rotação se falhar log no banco
+    }
+  }
+
+  await writeSavedArtsMeta(nextMeta);
+  return nextMeta;
 }
 
 function listSavedArtsFromDisk(metaMap: Record<string, SavedArtMeta>) {
@@ -66,37 +139,24 @@ function listSavedArtsFromDisk(metaMap: Record<string, SavedArtMeta>) {
     is300Dpi: boolean;
   }> = [];
 
-  if (fs.existsSync(MEDIA_DIR)) {
-    const files = fs
-      .readdirSync(MEDIA_DIR)
-      .filter((f) => /^(art|art300dpi)_.*\.(png|jpg|jpeg|webp)$/i.test(f));
+  const withStats = listRawActiveArtFiles(metaMap).slice(0, MAX_ACTIVE_SAVED_ARTS);
 
-    const withStats = files
-      .map((filename) => {
-        const full = path.join(MEDIA_DIR, filename);
-        const stat = fs.statSync(full);
-        return { filename, full, mtimeMs: stat.mtimeMs };
-      })
-      .sort((a, b) => b.mtimeMs - a.mtimeMs)
-      .slice(0, 30);
-
-    for (const f of withStats) {
-      const buf = fs.readFileSync(f.full);
-      const sha256 = crypto.createHash('sha256').update(buf).digest('hex');
-      const meta = metaMap[f.filename];
-      const is300Dpi = f.filename.startsWith('art300dpi_');
-      const codeMatch = f.filename.match(/^art(?:300dpi)?_([a-z0-9]+)_/i);
-      const fallbackCode = codeMatch ? codeMatch[1].toUpperCase() : 'ART';
-      savedArts.push({
-        filename: f.filename,
-        url: `/api/media/${f.filename}`,
-        sha256,
-        createdAt: new Date(f.mtimeMs).toISOString(),
-        label: (meta?.label || '').trim(),
-        artworkCode: (meta?.artworkCode || fallbackCode).trim().toUpperCase(),
-        is300Dpi,
-      });
-    }
+  for (const f of withStats) {
+    const buf = fs.readFileSync(f.full);
+    const sha256 = crypto.createHash('sha256').update(buf).digest('hex');
+    const meta = metaMap[f.filename];
+    const is300Dpi = f.filename.startsWith('art300dpi_');
+    const codeMatch = f.filename.match(/^art(?:300dpi)?_([a-z0-9]+)_/i);
+    const fallbackCode = codeMatch ? codeMatch[1].toUpperCase() : 'ART';
+    savedArts.push({
+      filename: f.filename,
+      url: `/api/media/${f.filename}`,
+      sha256,
+      createdAt: new Date(f.mtimeMs).toISOString(),
+      label: (meta?.label || '').trim(),
+      artworkCode: (meta?.artworkCode || fallbackCode).trim().toUpperCase(),
+      is300Dpi,
+    });
   }
   return savedArts;
 }
@@ -126,7 +186,8 @@ async function saveGridItems(items: ProductGridItem[]): Promise<void> {
 export async function GET() {
   try {
     const items = await readGridItems();
-    const metaMap = await readSavedArtsMeta();
+    const rawMetaMap = await readSavedArtsMeta();
+    const metaMap = await rotateOverflowSavedArtsToArchive(rawMetaMap);
     const savedArts = listSavedArtsFromDisk(metaMap);
 
     return NextResponse.json({ success: true, items, savedArts });
@@ -184,8 +245,12 @@ export async function POST(req: NextRequest) {
       const filename = `${prefix || 'ava'}_${Date.now()}_${shortHash}.${ext}`;
       fs.writeFileSync(path.join(MEDIA_DIR, filename), buffer);
 
+      let metaMap = await readSavedArtsMeta();
       if (label || artworkCode) {
-        await saveSavedArtMetaEntry(filename, { label, artworkCode });
+        metaMap = await saveSavedArtMetaEntry(filename, { label, artworkCode });
+      }
+      if (/^(art|art300dpi)_/i.test(filename)) {
+        await rotateOverflowSavedArtsToArchive(metaMap);
       }
 
       return NextResponse.json({
@@ -214,6 +279,31 @@ export async function POST(req: NextRequest) {
         success: true,
         savedArts,
         message: `Arte salva como "${label}${artworkCode ? ` (${artworkCode})` : ''}".`,
+      });
+    }
+
+    // 1C. Excluir uma Arte Salva da lista Recuperar Arte Salva (disco + metadados)
+    if (action === 'DELETE_SAVED_ART') {
+      const rawFilename = String(body?.filename || '').trim();
+      const safeName = path.basename(rawFilename);
+      if (!safeName || safeName.includes('..') || !/^(art|art300dpi)_/i.test(safeName)) {
+        return NextResponse.json(
+          { success: false, error: 'Arquivo de arte inválido para exclusão.' },
+          { status: 400 }
+        );
+      }
+      const fullPath = path.join(MEDIA_DIR, safeName);
+      if (fs.existsSync(fullPath)) {
+        fs.unlinkSync(fullPath);
+      }
+      const currentMeta = await readSavedArtsMeta();
+      delete currentMeta[safeName];
+      await writeSavedArtsMeta(currentMeta);
+      const savedArts = listSavedArtsFromDisk(currentMeta);
+      return NextResponse.json({
+        success: true,
+        savedArts,
+        message: 'Arte excluída da lista de imagens recuperadas.',
       });
     }
 

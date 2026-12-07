@@ -455,6 +455,31 @@ export default function BoardroomPopup({
     getLocalMediaStreams,
   });
 
+  // Detecta automaticamente quando outro sócio compartilha a tela para exibir em TELA CHEIA para todos
+  const [remoteScreenMinimized, setRemoteScreenMinimized] = useState<boolean>(false);
+  const remoteScreenVideoRef = useRef<HTMLVideoElement | null>(null);
+  const remoteScreenPeer = !screenShareActive
+    ? remotePeers.find(
+        (rp) =>
+          rp.screenOn &&
+          rp.stream &&
+          rp.stream.getVideoTracks().some((t) => t.readyState === 'live')
+      ) || null
+    : null;
+
+  useEffect(() => {
+    setRemoteScreenMinimized(false);
+  }, [remoteScreenPeer?.peerId]);
+
+  useEffect(() => {
+    if (remoteScreenPeer?.stream && !remoteScreenMinimized && remoteScreenVideoRef.current) {
+      if (remoteScreenVideoRef.current.srcObject !== remoteScreenPeer.stream) {
+        remoteScreenVideoRef.current.srcObject = remoteScreenPeer.stream;
+      }
+      remoteScreenVideoRef.current.play().catch(() => {});
+    }
+  }, [remoteScreenPeer, remoteScreenMinimized]);
+
   // Departamentos que pertencem ao sócio logado (DE: Remetente — Depto Origem)
   const myOwnedDepts = DEPARTMENTS_ROUTING.filter((d) => d.owner === normalizedUser);
   const defaultSenderLabel =
@@ -1122,6 +1147,65 @@ export default function BoardroomPopup({
         </div>
       )}
 
+      {/* MODO CINEMA 100% TELA CHEIA AUTOMÁTICO PARA TODOS QUE RECEBEM TELA COMPARTILHADA DE OUTRO SÓCIO */}
+      {!screenShareActive && remoteScreenPeer && !remoteScreenMinimized && (
+        <div className={styles.screenShareFullOverlay}>
+          <div className={styles.screenShareFullHeader}>
+            <div className={styles.screenShareFullHeaderLeft}>
+              <span>
+                🖥️ <strong>{remoteScreenPeer.displayName.toUpperCase()} COMPARTILHANDO A TELA</strong> · Pauta:{' '}
+                {subject || 'Em Debate'}
+              </span>
+              <span className={styles.screenShareMicPill}>
+                <span
+                  className={styles.camAudioDot}
+                  style={{
+                    background: !micActive ? '#DC2626' : micLevel > 8 ? '#10B981' : '#6EE7B7',
+                    boxShadow: micActive && micLevel > 8 ? '0 0 8px #10B981' : 'none',
+                  }}
+                />
+                <span>
+                  {!micActive ? 'MIC MUDO' : micLevel > 8 ? `VOZ (${micLevel}%)` : 'MIC ON'}
+                </span>
+              </span>
+            </div>
+
+            <div className={styles.screenShareFullHeaderRight}>
+              <button
+                type="button"
+                className={`${adminStyles.executiveHeaderBtn} ${
+                  micActive ? adminStyles.executiveHeaderBtnActive : ''
+                }`}
+                style={{ padding: '5px 12px', fontSize: '11px' }}
+                onClick={toggleRealMic}
+              >
+                🎙️ {micActive ? 'Mic ON' : 'Mic Mudo'}
+              </button>
+              <button
+                type="button"
+                className={styles.screenShareBackBtn}
+                onClick={() => setRemoteScreenMinimized(true)}
+                title="Voltar para a grade de 4 vídeos e chat (mantendo a apresentação ativa)"
+              >
+                ⬇ Minimizar p/ 4 Vídeos
+              </button>
+            </div>
+          </div>
+
+          <div className={styles.screenShareFullStage}>
+            <video
+              ref={remoteScreenVideoRef}
+              autoPlay
+              playsInline
+              muted
+              disablePictureInPicture
+              controlsList="nodownload nofullscreen noremoteplayback"
+              className={styles.screenShareFullVideo}
+            />
+          </div>
+        </div>
+      )}
+
       {/* CORPO DA SALA */}
       <div
         className={`${styles.boardroomBodyWrapper} ${isPautaLocked ? styles.bodyLocked : ''}`}
@@ -1290,6 +1374,26 @@ export default function BoardroomPopup({
                             ? 'VOZ AO VIVO'
                             : 'CONECTADO'}
                         </span>
+                        {remotePeer.screenOn && (
+                          <button
+                            type="button"
+                            onClick={() => setRemoteScreenMinimized(false)}
+                            style={{
+                              marginLeft: '6px',
+                              padding: '1px 6px',
+                              fontSize: '10px',
+                              fontWeight: 700,
+                              background: '#DC2626',
+                              color: '#FFF',
+                              border: 'none',
+                              borderRadius: '2px',
+                              cursor: 'pointer',
+                            }}
+                            title="Expandir tela compartilhada em tela cheia"
+                          >
+                            ⛶ Tela Cheia
+                          </button>
+                        )}
                       </div>
                     )}
                   </div>
