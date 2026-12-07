@@ -3,6 +3,15 @@ import { getServerSession } from "next-auth/next";
 import { authOptions } from "@/app/api/auth/[...nextauth]/route";
 import { prisma } from "@/lib/db";
 
+function normalizeAttachmentUrl(url: string | null): string | null {
+  if (!url) return url;
+  if (url.startsWith("/uploads/boardroom-docs/")) {
+    const filename = url.slice("/uploads/boardroom-docs/".length);
+    return `/api/admin/boardroom/files/${encodeURIComponent(filename)}`;
+  }
+  return url;
+}
+
 export async function GET(req: Request) {
   try {
     const { searchParams } = new URL(req.url);
@@ -20,22 +29,27 @@ export async function GET(req: Request) {
         take: 60,
       });
 
-      const filtered = allDocs.filter((m) => {
-        const recs = Array.isArray(m.recipients) ? m.recipients : [];
-        if (deptCode === "DIRETORIA" || deptCode === "ARQUIVADOS") {
-          // Cópia automática invisível de backup na Caixa Postal - Arquivados
-          return true;
-        }
-        return recs.some((r) => {
-          const s = String(r || "");
-          return (
-            s === "TODOS" ||
-            s.includes(`Depto ${deptCode}`) ||
-            s.includes(`${deptCode} ·`) ||
-            s.startsWith(`${deptCode} `)
-          );
-        });
-      });
+      const filtered = allDocs
+        .filter((m) => {
+          const recs = Array.isArray(m.recipients) ? m.recipients : [];
+          if (deptCode === "DIRETORIA" || deptCode === "ARQUIVADOS") {
+            // Cópia automática invisível de backup na Caixa Postal - Arquivados
+            return true;
+          }
+          return recs.some((r) => {
+            const s = String(r || "");
+            return (
+              s === "TODOS" ||
+              s.includes(`Depto ${deptCode}`) ||
+              s.includes(`${deptCode} ·`) ||
+              s.startsWith(`${deptCode} `)
+            );
+          });
+        })
+        .map((m) => ({
+          ...m,
+          attachment_url: normalizeAttachmentUrl(m.attachment_url),
+        }));
 
       return NextResponse.json({ messages: filtered });
     }
@@ -52,7 +66,12 @@ export async function GET(req: Request) {
       orderBy: { created_at: "asc" },
     });
 
-    return NextResponse.json({ messages });
+    return NextResponse.json({
+      messages: messages.map((m) => ({
+        ...m,
+        attachment_url: normalizeAttachmentUrl(m.attachment_url),
+      })),
+    });
   } catch (error) {
     console.error("Erro ao listar mensagens da Sala de Reuniões:", error);
     return NextResponse.json(

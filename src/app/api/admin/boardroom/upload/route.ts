@@ -20,13 +20,13 @@ export async function POST(req: Request) {
     const safeOriginalName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_");
     const uniqueFilename = `${Date.now()}_${safeOriginalName}`;
 
-    const uploadDir = path.join(process.cwd(), "public", "uploads", "boardroom-docs");
+    const uploadDir = path.join(process.cwd(), "data", "boardroom-docs");
     await mkdir(uploadDir, { recursive: true });
 
     const filePath = path.join(uploadDir, uniqueFilename);
     await writeFile(filePath, buffer);
 
-    const publicUrl = `/uploads/boardroom-docs/${uniqueFilename}`;
+    const publicUrl = `/api/admin/boardroom/files/${encodeURIComponent(uniqueFilename)}`;
 
     return NextResponse.json({
       attachmentName: file.name,
