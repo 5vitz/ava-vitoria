@@ -107,7 +107,7 @@ export default function JuridicoPage() {
   const [lexConnected, setLexConnected] = useState(false);
   const [lexConnecting, setLexConnecting] = useState(false);
   const [lexStatusNote, setLexStatusNote] = useState<string | null>(null);
-  const [lexModelName, setLexModelName] = useState<string>('gemini-3-flash-preview');
+  const [lexModelName, setLexModelName] = useState<string>('gemini-3.5-flash-lite');
   const [lexQuestion, setLexQuestion] = useState('');
   const [lexAttachmentName, setLexAttachmentName] = useState('');
   const [lexAttachmentText, setLexAttachmentText] = useState('');

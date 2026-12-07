@@ -189,7 +189,7 @@ Regras:
 - Finalize com 5 hashtags estratégicas em português.
 Responda APENAS com o texto da legenda pronto para colar.`;
 
-  for (const model of ['gemini-3-flash-preview', 'gemini-2.5-flash']) {
+  for (const model of ['gemini-3.5-flash-lite', 'gemini-3.5-flash', 'gemini-3-flash-preview']) {
     try {
       const res = await fetch(
         `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(

@@ -27,7 +27,7 @@ Diretrizes de Resposta:
 - Quando o usuário enviar texto de contrato ou cláusula, faça uma auditoria apontando riscos e sugerindo redação alternativa.
 - Sempre conclua com uma recomendação prática imediata para o Flávio / Diretoria.`;
 
-const GEMINI_MODELS = ['gemini-3-flash-preview', 'gemini-2.5-flash'];
+const GEMINI_MODELS = ['gemini-3.5-flash-lite', 'gemini-3.5-flash', 'gemini-3-flash-preview'];
 
 export async function GET() {
   const apiKey = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || '';

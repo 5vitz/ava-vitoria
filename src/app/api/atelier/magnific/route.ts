@@ -101,7 +101,7 @@ async function downloadImageToTempOrBuffer(imageUrl: string): Promise<{ buffer: 
   return { buffer, localTempPath: tempFilePath };
 }
 
-const GEMINI_VISION_MODELS = ['gemini-3-flash-preview', 'gemini-2.5-flash'];
+const GEMINI_VISION_MODELS = ['gemini-3.5-flash-lite', 'gemini-3.5-flash', 'gemini-3-flash-preview'];
 
 function detectImageMimeType(buffer: Buffer): string {
   if (buffer.length >= 4 && buffer[0] === 0x89 && buffer[1] === 0x50 && buffer[2] === 0x4e && buffer[3] === 0x47) {

@@ -154,7 +154,7 @@ RESPONDA APENAS EM JSON VÁLIDO (sem markdown, sem crases):
     parts: [{ text: m.content }],
   }));
 
-  const models = ['gemini-3-flash-preview', 'gemini-2.5-flash'];
+  const models = ['gemini-3.5-flash-lite', 'gemini-3.5-flash', 'gemini-3-flash-preview'];
   let lastError = 'Falha ao consultar Gemini.';
 
   for (const model of models) {
