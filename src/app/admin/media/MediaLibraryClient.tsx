@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { useRouter, usePathname } from "next/navigation";
-import { uploadMediaAction, deleteMediaAsset, getMediaAssets } from "../grid-manager/actions";
+import { uploadMediaAction, getMediaAssets } from "../grid-manager/actions";
 import styles from "./media-library.module.css";
 
 interface MediaAsset {
@@ -144,16 +144,22 @@ export default function MediaLibraryClient({
 
   // Excluir mídia permanentemente
   const handleDeleteAsset = async (assetId: string) => {
-    if (!confirm("Deseja mesmo excluir permanentemente este arquivo da biblioteca física e lógica?")) return;
+    if (!confirm("Deseja mesmo excluir permanentemente este arquivo da biblioteca?")) return;
 
     try {
-      const result = await deleteMediaAsset(assetId);
-      if (result.success) {
-        setMediaList(mediaList.filter((item) => item.id !== assetId));
-        triggerFeedback("success", "Arquivo excluído com sucesso.");
+      const res = await fetch(`/api/admin/media?id=${encodeURIComponent(assetId)}`, {
+        method: "DELETE",
+      });
+      const result = await res.json();
+      if (res.ok && result.success) {
+        setMediaList((prev) => prev.filter((item) => item.id !== assetId));
+        if (zoomedAsset?.id === assetId) setZoomedAsset(null);
+        triggerFeedback("success", "Arquivo excluído da biblioteca.");
+      } else {
+        triggerFeedback("error", result.error || "Erro ao excluir arquivo.");
       }
     } catch (err: any) {
-      triggerFeedback("error", "Erro ao excluir arquivo: " + err.message);
+      triggerFeedback("error", "Erro ao excluir arquivo: " + (err?.message || "falha de rede"));
     }
   };
 
@@ -406,19 +412,6 @@ export default function MediaLibraryClient({
                         <line x1="8" y1="11" x2="14" y2="11" />
                       </svg>
                     </button>
-                    {!selectingForProduct && (
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          handleDeleteAsset(asset.id);
-                        }}
-                        className={styles.deleteBtn}
-                        title="Excluir arquivo definitivamente"
-                      >
-                        ×
-                      </button>
-                    )}
                   </div>
                   <div className={styles.mediaDetails}>
                     <span className={styles.filename} title={asset.filename}>
@@ -428,15 +421,28 @@ export default function MediaLibraryClient({
                       <span className={styles.collectionBadge}>
                         {col ? col.name : "Sem Coleção"}
                       </span>
-                      {selectingForProduct && (
+                      <div className={styles.mediaFooterActions}>
+                        {selectingForProduct && (
+                          <button
+                            type="button"
+                            onClick={() => handleSelectMedia(asset.file_url)}
+                            className={styles.selectAssetBtn}
+                          >
+                            Vincular
+                          </button>
+                        )}
                         <button
                           type="button"
-                          onClick={() => handleSelectMedia(asset.file_url)}
-                          className={styles.selectAssetBtn}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleDeleteAsset(asset.id);
+                          }}
+                          className={styles.deleteBtn}
+                          title="Excluir arquivo definitivamente da biblioteca"
                         >
-                          Vincular
+                          Excluir
                         </button>
-                      )}
+                      </div>
                     </div>
                   </div>
                 </div>
