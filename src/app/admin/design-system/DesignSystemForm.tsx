@@ -429,9 +429,37 @@ export default function DesignSystemForm({
             {/* Controle dedicado com preview no :hover + Prévia ao Vivo com o nome real da Vitrine Ativa */}
             <div className={styles.innerCard} style={{ marginBottom: "14px" }}>
               <div className={styles.autoGridSmall} style={{ alignItems: "start" }}>
-                <div ref={fontDropdownRef} style={{ position: "relative" }}>
+                <div
+                  ref={fontDropdownRef}
+                  style={{ position: "relative" }}
+                  onKeyDown={(e) => {
+                    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+                      e.preventDefault();
+                      const currentFont = hoveredCollectionFont || fonts.collection_title_family;
+                      const curIdx = Math.max(0, allFontsList.indexOf(currentFont));
+                      const delta = e.key === "ArrowDown" ? 1 : -1;
+                      const nextIdx = (curIdx + delta + allFontsList.length) % allFontsList.length;
+                      const nextFont = allFontsList[nextIdx];
+                      ensureGoogleFontLoaded(nextFont);
+                      setFonts((prev) => ({ ...prev, collection_title_family: nextFont }));
+                      setHoveredCollectionFont(null);
+                      const el = fontDropdownRef.current?.querySelector(
+                        `[data-font-option="${nextFont.replace(/"/g, "")}"]`
+                      );
+                      if (el && "scrollIntoView" in el) {
+                        (el as HTMLElement).scrollIntoView({ block: "nearest" });
+                      }
+                    } else if (e.key === "Enter" || e.key === "Escape") {
+                      if (collectionFontMenuOpen) {
+                        e.preventDefault();
+                        setCollectionFontMenuOpen(false);
+                        setHoveredCollectionFont(null);
+                      }
+                    }
+                  }}
+                >
                   <label className={styles.formLabel}>
-                    Fonte do Título das Coleções (Passe o mouse para testar)
+                    Fonte do Título das Coleções (Mouse ou Setas ↑ ↓)
                   </label>
                   <button
                     type="button"
@@ -478,6 +506,7 @@ export default function DesignSystemForm({
                         return (
                           <button
                             key={`col-${font}`}
+                            data-font-option={font.replace(/"/g, "")}
                             type="button"
                             onMouseEnter={() => {
                               ensureGoogleFontLoaded(font);

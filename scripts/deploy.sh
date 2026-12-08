@@ -90,6 +90,9 @@ connect_ssh << 'EOF'
 
   cd /root/ava-vitoria || { echo "❌ ERRO: Pasta /root/ava-vitoria não encontrada na VPS!"; exit 1; }
   
+  # Guarda commit anterior para detectar se dependências ou schema mudaram
+  PREV_HEAD=$(git rev-parse HEAD 2>/dev/null || echo "")
+
   # Força a atualização do repositório
   git reset --hard
   git pull || { echo "❌ ERRO: Falha ao rodar git pull no VPS!"; exit 1; }
@@ -112,13 +115,21 @@ ENV
   [ -s "$HOME/.profile" ] && \. "$HOME/.profile"
   [ -s "$HOME/.bashrc" ] && \. "$HOME/.bashrc"
   
-  # Instalar dependências npm
-  echo "📦 Instalando dependências npm na VPS..."
-  npm install || { echo "❌ ERRO: Falha ao rodar npm install no VPS!"; exit 1; }
+  # Só roda npm install se node_modules não existir ou se package.json / package-lock.json mudaram
+  if [ ! -d "node_modules" ] || [ -z "$PREV_HEAD" ] || git diff --name-only "$PREV_HEAD" HEAD | grep -qE '^(package\.json|package-lock\.json)$'; then
+      echo "📦 Dependências alteradas — instalando pacotes npm na VPS..."
+      npm install --no-audit --no-fund || { echo "❌ ERRO: Falha ao rodar npm install no VPS!"; exit 1; }
+  else
+      echo "⚡ package.json inalterado — pulando npm install!"
+  fi
 
-  # Sincronizar o banco de dados via Prisma
-  echo "⚡ Executando migrações do banco de dados (Prisma)..."
-  npx prisma db push || { echo "❌ ERRO: Falha ao rodar prisma db push no VPS!"; exit 1; }
+  # Só roda prisma db push se schema.prisma mudou
+  if [ -z "$PREV_HEAD" ] || git diff --name-only "$PREV_HEAD" HEAD | grep -q '^prisma/schema\.prisma$'; then
+      echo "⚡ Schema Prisma alterado — sincronizando banco de dados..."
+      npx prisma db push || { echo "❌ ERRO: Falha ao rodar prisma db push no VPS!"; exit 1; }
+  else
+      echo "⚡ Schema Prisma inalterado — pulando prisma db push!"
+  fi
   
   # Compilar Next.js
   echo "📦 Compilando aplicação Next.js (Build)..."
