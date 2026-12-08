@@ -420,7 +420,8 @@ export default function ProductBuilderCard({
             setGeneratedArtUrl(data.url);
             setArtSha256(data.sha256);
             setJuridicoStatus('PENDING');
-            setStep6Status(`Arte "${effectiveLabel}" carregada e salva na lista de recuperação.`);
+            setStep6Status(`Arte "${effectiveLabel}" carregada no Mockup (área de estampa) e salva na lista.`);
+            onNotify?.(`Arte "${effectiveLabel}" aplicada direto no Mockup da camiseta.`);
             fetch('/api/admin/product-grid', { cache: 'no-store' })
               .then((r) => r.json())
               .then((g) => {
@@ -1092,12 +1093,15 @@ export default function ProductBuilderCard({
             <div className={studioStyles.stepHeader}>
               <h3 className={studioStyles.stepTitle}>3 - Imagem de Referência</h3>
               <label className={styles.btnSecondary} style={{ cursor: 'pointer' }}>
-                Enviar Referência Local
+                Enviar Arte / Referência Local
                 <input
                   type="file"
                   accept="image/*"
                   style={{ display: 'none' }}
-                  onChange={(e) => handleLocalFileUpload(e, false)}
+                  onChange={(e) => {
+                    handleLocalFileUpload(e, true);
+                    e.currentTarget.value = '';
+                  }}
                 />
               </label>
             </div>
