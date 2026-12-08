@@ -48,17 +48,54 @@ export default function EngenhariaClient({
   const [blingBusy, setBlingBusy] = useState(false);
   const [blingNotice, setBlingNotice] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
+  const [mpStatus, setMpStatus] = useState<{
+    configured: boolean;
+    isSandbox: boolean;
+    modeLabel: string;
+    webhookUrl: string;
+  } | null>(null);
+  const [mpBusy, setMpBusy] = useState(false);
+
   const fetchBlingStatus = useCallback(async () => {
     try {
-      const res = await fetch('/api/bling/auth?action=status', { cache: 'no-store' });
-      const data = await res.json();
+      const [blingRes, mpRes] = await Promise.all([
+        fetch('/api/bling/auth?action=status', { cache: 'no-store' }),
+        fetch('/api/mercadopago/status?action=status', { cache: 'no-store' }),
+      ]);
+      const data = await blingRes.json();
       if (data.success && data.status) {
         setBlingStatus(data.status);
+      }
+      const mpData = await mpRes.json();
+      if (mpData.success && mpData.status) {
+        setMpStatus(mpData.status);
       }
     } catch {
       // Silencioso
     }
   }, []);
+
+  const handleTestMercadoPago = async () => {
+    setMpBusy(true);
+    setBlingNotice(null);
+    try {
+      const res = await fetch('/api/mercadopago/status?action=test', { cache: 'no-store' });
+      const data = await res.json();
+      if (data.status) setMpStatus(data.status);
+      if (data.success) {
+        setBlingNotice({
+          type: 'success',
+          text: `Mercado Pago respondeu OK · Conta: ${data.account?.nickname || data.account?.email || data.account?.id}`,
+        });
+      } else {
+        setBlingNotice({ type: 'error', text: data.error || 'Token Mercado Pago não validado.' });
+      }
+    } catch {
+      setBlingNotice({ type: 'error', text: 'Erro ao testar token do Mercado Pago.' });
+    } finally {
+      setMpBusy(false);
+    }
+  };
 
   useEffect(() => {
     fetchBlingStatus();
@@ -358,6 +395,58 @@ export default function EngenhariaClient({
                       </button>
                     </>
                   )}
+                </div>
+              </div>
+
+              {/* Sub-card · Conexão Técnica Mercado Pago (Checkout Pro · PIX & Cartão) */}
+              <div className={`${styles.innerCard} ${styles.flexColStack}`} style={{ marginTop: '14px' }}>
+                <div className={styles.flexRowBetween} style={{ flexWrap: 'wrap', gap: '8px' }}>
+                  <div>
+                    <div className={styles.decisionTitle}>
+                      Gateway de Pagamento — Mercado Pago (Checkout Pro · PIX &amp; Cartão)
+                    </div>
+                    <div className={styles.textMutedSmall} style={{ marginTop: '2px' }}>
+                      Recebimento instantâneo · Webhook automático injeta vendas pagas na esteira fiscal do{' '}
+                      <Link href="/admin/financeiro" className={styles.textPrimaryBold}>
+                        Depto 02 · Financeiro ↗
+                      </Link>
+                    </div>
+                  </div>
+                  <span
+                    className={`${styles.statusPill} ${
+                      mpStatus?.configured ? styles.statusPillSuccess : ''
+                    }`}
+                  >
+                    {mpStatus?.modeLabel || 'Verificando token...'}
+                  </span>
+                </div>
+
+                <div className={styles.moduleGrid2Cols}>
+                  <div className={styles.innerRowItem}>
+                    <span className={styles.textMutedSmall}>Webhook Oficial</span>
+                    <span className={styles.textPrimaryBold} style={{ fontSize: '11.5px' }}>
+                      {mpStatus?.webhookUrl || 'https://avasemlimites.com.br/api/webhooks/mercadopago'}
+                    </span>
+                  </div>
+                  <div className={styles.innerRowItem}>
+                    <span className={styles.textMutedSmall}>Chave no .env</span>
+                    <span className={styles.textPrimaryBold}>
+                      {mpStatus?.configured
+                        ? 'MERCADOPAGO_ACCESS_TOKEN (Ativo)'
+                        : 'Aguardando MERCADOPAGO_ACCESS_TOKEN'}
+                    </span>
+                  </div>
+                </div>
+
+                <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
+                  <button
+                    type="button"
+                    disabled={mpBusy}
+                    onClick={handleTestMercadoPago}
+                    className={mpStatus?.configured ? styles.btnPrimary : styles.btnOutline}
+                  >
+                    {mpBusy ? 'Testando...' : 'Testar Token Mercado Pago'}
+                  </button>
                 </div>
               </div>
             </div>

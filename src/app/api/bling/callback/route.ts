@@ -9,30 +9,29 @@ export async function GET(req: Request) {
   const error = searchParams.get('error');
   const errorDescription = searchParams.get('error_description');
 
+  const publicBaseUrl = (process.env.NEXTAUTH_URL || 'https://avasemlimites.com.br').replace(/\/+$/, '');
+
   if (error) {
     const msg = errorDescription || error || 'Autorização recusada no Bling.';
     return NextResponse.redirect(
-      new URL(`/admin/engenharia?bling=error&msg=${encodeURIComponent(msg)}`, req.url)
+      `${publicBaseUrl}/admin/engenharia?bling=error&msg=${encodeURIComponent(msg)}`
     );
   }
 
   if (!code) {
     return NextResponse.redirect(
-      new URL(
-        `/admin/engenharia?bling=error&msg=${encodeURIComponent('Código OAuth ausente no retorno do Bling.')}`,
-        req.url
-      )
+      `${publicBaseUrl}/admin/engenharia?bling=error&msg=${encodeURIComponent('Código OAuth ausente no retorno do Bling.')}`
     );
   }
 
   try {
     await exchangeBlingCodeForTokens(code);
     await testBlingConnection();
-    return NextResponse.redirect(new URL('/admin/engenharia?bling=connected', req.url));
+    return NextResponse.redirect(`${publicBaseUrl}/admin/engenharia?bling=connected`);
   } catch (err: any) {
     const msg = err?.message || 'Erro ao finalizar autenticação OAuth com o Bling.';
     return NextResponse.redirect(
-      new URL(`/admin/engenharia?bling=error&msg=${encodeURIComponent(msg)}`, req.url)
+      `${publicBaseUrl}/admin/engenharia?bling=error&msg=${encodeURIComponent(msg)}`
     );
   }
 }

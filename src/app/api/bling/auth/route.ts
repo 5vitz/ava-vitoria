@@ -18,12 +18,11 @@ export async function GET(req: Request) {
     if (action === 'connect') {
       const env = getBlingEnvConfig();
       if (!env.configured) {
+        const publicBaseUrl = (process.env.NEXTAUTH_URL || 'https://avasemlimites.com.br').replace(/\/+$/, '');
         return NextResponse.redirect(
-          new URL(
-            '/admin/engenharia?bling=error&msg=' +
-              encodeURIComponent('Configure BLING_CLIENT_ID e BLING_CLIENT_SECRET no arquivo .env.'),
-            req.url
-          )
+          `${publicBaseUrl}/admin/engenharia?bling=error&msg=${encodeURIComponent(
+            'Configure BLING_CLIENT_ID e BLING_CLIENT_SECRET no arquivo .env.'
+          )}`
         );
       }
       const state = crypto.randomBytes(12).toString('hex');

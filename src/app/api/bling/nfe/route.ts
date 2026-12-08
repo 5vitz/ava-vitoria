@@ -59,12 +59,39 @@ export async function POST(req: Request) {
       );
     }
 
+    // Se veio de um pedido real do checkout, puxa automaticamente CPF, telefone e endereço salvos em ava_order_meta_v1
+    let resolvedDoc = customerDocument;
+    let resolvedEmail = customerEmail;
+    let resolvedPhone = customerPhone;
+    let resolvedAddress = address;
+
+    if (orderId) {
+      try {
+        const metaRow = await prisma.siteSettings.findUnique({
+          where: { config_key: 'ava_order_meta_v1' },
+        });
+        const metaMap =
+          metaRow?.config_value && typeof metaRow.config_value === 'object'
+            ? (metaRow.config_value as Record<string, any>)
+            : null;
+        const orderMeta = metaMap?.[orderId];
+        if (orderMeta) {
+          resolvedDoc = resolvedDoc || orderMeta.customerCpf;
+          resolvedEmail = resolvedEmail || orderMeta.customerEmail;
+          resolvedPhone = resolvedPhone || orderMeta.customerPhone;
+          resolvedAddress = resolvedAddress || orderMeta.address;
+        }
+      } catch {
+        // Silencioso
+      }
+    }
+
     const result = await createBlingNfe({
       customerName,
-      customerDocument,
-      customerEmail,
-      customerPhone,
-      address,
+      customerDocument: resolvedDoc,
+      customerEmail: resolvedEmail,
+      customerPhone: resolvedPhone,
+      address: resolvedAddress,
       items,
       transmit: Boolean(transmit),
     });

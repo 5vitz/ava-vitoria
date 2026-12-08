@@ -20,13 +20,74 @@ export default function CartDrawer() {
 
   const drawerRef = useRef<HTMLDivElement>(null);
 
-  // Estados do checkout local
+  // Estados do checkout local + Mercado Pago Checkout Pro
   const [isCheckoutMode, setIsCheckoutMode] = useState(false);
   const [customerName, setCustomerName] = useState("");
   const [customerEmail, setCustomerEmail] = useState("");
+  const [customerCpf, setCustomerCpf] = useState("");
+  const [customerPhone, setCustomerPhone] = useState("");
+  const [shippingCep, setShippingCep] = useState("");
+  const [shippingStreet, setShippingStreet] = useState("");
+  const [shippingNumber, setShippingNumber] = useState("");
+  const [shippingNeighborhood, setShippingNeighborhood] = useState("");
+  const [shippingCity, setShippingCity] = useState("");
+  const [shippingUf, setShippingUf] = useState("");
+  const [shippingOptions, setShippingOptions] = useState<
+    Array<{ service: string; carrier: string; price: number; daysMin: number; daysMax: number }>
+  >([]);
+  const [selectedShippingIdx, setSelectedShippingIdx] = useState<number>(0);
+  const [shippingLoading, setShippingLoading] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [orderId, setOrderId] = useState<string | null>(null);
+
+  const totalItemsQty = cart.reduce((acc, it) => acc + (it.quantity || 1), 0) || 1;
+  const activeShipping = shippingOptions[selectedShippingIdx] || null;
+  const finalTotal = cartTotal + (activeShipping ? Number(activeShipping.price || 0) : 0);
+
+  // Busca automática de endereço (ViaCEP) + cotação real de frete (/api/shipping/quote) ao completar 8 dígitos
+  const handleCepChange = async (raw: string) => {
+    const digits = raw.replace(/\D/g, "").slice(0, 8);
+    const formatted = digits.length > 5 ? `${digits.slice(0, 5)}-${digits.slice(5)}` : digits;
+    setShippingCep(formatted);
+    if (digits.length < 8) {
+      setShippingOptions([]);
+      return;
+    }
+    if (digits.length === 8) {
+      setShippingLoading(true);
+      try {
+        const [viaRes, quoteRes] = await Promise.all([
+          fetch(`https://viacep.com.br/ws/${digits}/json/`).catch(() => null),
+          fetch("/api/shipping/quote", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ cep: digits, quantity: totalItemsQty }),
+          }).catch(() => null),
+        ]);
+        if (viaRes && viaRes.ok) {
+          const data = await viaRes.json();
+          if (!data.erro) {
+            setShippingStreet(data.logradouro || "");
+            setShippingNeighborhood(data.bairro || "");
+            setShippingCity(data.localidade || "");
+            setShippingUf(data.uf || "");
+          }
+        }
+        if (quoteRes && quoteRes.ok) {
+          const qData = await quoteRes.json();
+          if (qData.success && Array.isArray(qData.options) && qData.options.length > 0) {
+            setShippingOptions(qData.options);
+            setSelectedShippingIdx(0);
+          }
+        }
+      } catch {
+        // Silencioso — cliente pode preencher manualmente
+      } finally {
+        setShippingLoading(false);
+      }
+    }
+  };
 
   // Gerenciamento de ciclo de abertura/fechamento
   useEffect(() => {
@@ -58,11 +119,11 @@ export default function CartDrawer() {
     };
   }, [isOpen, setCartOpen]);
 
-  // Enviar os dados do checkout para a API
+  // Enviar os dados do checkout para a API e abrir Mercado Pago Checkout Pro
   const handleCheckoutSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!customerName.trim() || !customerEmail.trim()) {
-      setErrorMessage("Por favor, preencha todos os campos.");
+      setErrorMessage("Por favor, preencha nome e e-mail.");
       return;
     }
 
@@ -78,6 +139,21 @@ export default function CartDrawer() {
         body: JSON.stringify({
           customerName,
           customerEmail,
+          customerCpf,
+          customerPhone,
+          shippingCep,
+          shippingStreet,
+          shippingNumber,
+          shippingNeighborhood,
+          shippingCity,
+          shippingUf,
+          shippingOption: activeShipping
+            ? {
+                service: activeShipping.service,
+                carrier: activeShipping.carrier,
+                price: activeShipping.price,
+              }
+            : null,
           items: cart.map((item) => ({
             variantId: item.variantId,
             quantity: item.quantity,
@@ -91,8 +167,15 @@ export default function CartDrawer() {
         throw new Error(data.error || "Ocorreu um erro ao processar o pedido.");
       }
 
+      clearCart();
+
+      // Se o Mercado Pago Checkout Pro devolveu o link de pagamento, redireciona imediatamente
+      if (data.checkoutUrl) {
+        window.location.href = data.checkoutUrl;
+        return;
+      }
+
       setOrderId(data.orderId);
-      clearCart(); // Limpar a sacola local
       setCustomerName("");
       setCustomerEmail("");
     } catch (err: any) {
@@ -142,9 +225,9 @@ export default function CartDrawer() {
             /* Tela de Sucesso */
             <div className={styles.successState}>
               <div className={styles.successIcon}>✓</div>
-              <h3 className={styles.successTitle}>Reserva Concluída</h3>
+              <h3 className={styles.successTitle}>Pedido Registrado</h3>
               <p className={styles.successMessage}>
-                Seu pedido foi registrado no sistema e o estoque correspondente foi reservado com segurança.
+                Seu pedido foi registrado no sistema com segurança.
               </p>
               <div>
                 <span className={styles.formLabel}>Código do Pedido</span>
@@ -174,9 +257,21 @@ export default function CartDrawer() {
                 ← Voltar para as Compras
               </button>
 
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", margin: "10px 0" }}>
-                <span className={styles.formLabel}>Total do Pedido</span>
-                <span className={styles.totalValue}>R$ {cartTotal.toFixed(2)}</span>
+              <div style={{ display: "flex", flexDirection: "column", gap: "4px", margin: "10px 0" }}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                  <span className={styles.formLabel}>Subtotal</span>
+                  <span style={{ fontSize: "13px" }}>R$ {cartTotal.toFixed(2)}</span>
+                </div>
+                {activeShipping && (
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                    <span className={styles.formLabel}>Frete ({activeShipping.service})</span>
+                    <span style={{ fontSize: "13px" }}>R$ {Number(activeShipping.price).toFixed(2)}</span>
+                  </div>
+                )}
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", paddingTop: "4px", borderTop: "1px solid rgba(0,0,0,0.1)" }}>
+                  <span className={styles.formLabel}>Total do Pedido</span>
+                  <span className={styles.totalValue}>R$ {finalTotal.toFixed(2)}</span>
+                </div>
               </div>
 
               <div className={styles.formGroup}>
@@ -205,6 +300,149 @@ export default function CartDrawer() {
                 />
               </div>
 
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px" }}>
+                <div className={styles.formGroup}>
+                  <label className={styles.formLabel}>CPF (para NF-e)</label>
+                  <input
+                    type="text"
+                    required
+                    disabled={isSubmitting}
+                    className={styles.formInput}
+                    placeholder="000.000.000-00"
+                    value={customerCpf}
+                    onChange={(e) => setCustomerCpf(e.target.value)}
+                  />
+                </div>
+                <div className={styles.formGroup}>
+                  <label className={styles.formLabel}>WhatsApp</label>
+                  <input
+                    type="tel"
+                    required
+                    disabled={isSubmitting}
+                    className={styles.formInput}
+                    placeholder="(27) 99999-9999"
+                    value={customerPhone}
+                    onChange={(e) => setCustomerPhone(e.target.value)}
+                  />
+                </div>
+              </div>
+
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px" }}>
+                <div className={styles.formGroup}>
+                  <label className={styles.formLabel}>CEP de Entrega</label>
+                  <input
+                    type="text"
+                    required
+                    disabled={isSubmitting}
+                    className={styles.formInput}
+                    placeholder="29015-000"
+                    value={shippingCep}
+                    onChange={(e) => handleCepChange(e.target.value)}
+                  />
+                </div>
+                <div className={styles.formGroup}>
+                  <label className={styles.formLabel}>Número</label>
+                  <input
+                    type="text"
+                    required
+                    disabled={isSubmitting}
+                    className={styles.formInput}
+                    placeholder="Ex: 474"
+                    value={shippingNumber}
+                    onChange={(e) => setShippingNumber(e.target.value)}
+                  />
+                </div>
+              </div>
+
+              <div className={styles.formGroup}>
+                <label className={styles.formLabel}>Rua / Logradouro</label>
+                <input
+                  type="text"
+                  required
+                  disabled={isSubmitting}
+                  className={styles.formInput}
+                  placeholder="Preenchido pelo CEP"
+                  value={shippingStreet}
+                  onChange={(e) => setShippingStreet(e.target.value)}
+                />
+              </div>
+
+              <div style={{ display: "grid", gridTemplateColumns: "2fr 1fr", gap: "8px" }}>
+                <div className={styles.formGroup}>
+                  <label className={styles.formLabel}>Cidade</label>
+                  <input
+                    type="text"
+                    required
+                    disabled={isSubmitting}
+                    className={styles.formInput}
+                    placeholder="Cidade"
+                    value={shippingCity}
+                    onChange={(e) => setShippingCity(e.target.value)}
+                  />
+                </div>
+                <div className={styles.formGroup}>
+                  <label className={styles.formLabel}>UF</label>
+                  <input
+                    type="text"
+                    required
+                    maxLength={2}
+                    disabled={isSubmitting}
+                    className={styles.formInput}
+                    placeholder="ES"
+                    value={shippingUf}
+                    onChange={(e) => setShippingUf(e.target.value.toUpperCase())}
+                  />
+                </div>
+              </div>
+
+              {shippingLoading && (
+                <div style={{ fontSize: "11.5px", color: "#666", marginTop: "4px" }}>
+                  Calculando opções de frete para o CEP...
+                </div>
+              )}
+
+              {shippingOptions.length > 0 && (
+                <div className={styles.formGroup} style={{ marginTop: "4px" }}>
+                  <label className={styles.formLabel}>Opções de Frete</label>
+                  <div style={{ display: "flex", flexDirection: "column", gap: "6px", marginTop: "4px" }}>
+                    {shippingOptions.map((opt, idx) => (
+                      <label
+                        key={`${opt.service}-${idx}`}
+                        style={{
+                          display: "flex",
+                          justifyContent: "space-between",
+                          alignItems: "center",
+                          padding: "8px 10px",
+                          border:
+                            selectedShippingIdx === idx
+                              ? "1px solid #111111"
+                              : "1px solid rgba(0,0,0,0.15)",
+                          background: selectedShippingIdx === idx ? "#F5F5F5" : "#FFFFFF",
+                          cursor: "pointer",
+                          fontSize: "12px",
+                        }}
+                      >
+                        <span style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                          <input
+                            type="radio"
+                            name="ava_shipping_option"
+                            checked={selectedShippingIdx === idx}
+                            onChange={() => setSelectedShippingIdx(idx)}
+                          />
+                          <span>
+                            <strong>{opt.service}</strong>{" "}
+                            <span style={{ color: "#666", fontSize: "11px" }}>
+                              ({opt.daysMin}–{opt.daysMax} dias úteis)
+                            </span>
+                          </span>
+                        </span>
+                        <strong>R$ {Number(opt.price).toFixed(2)}</strong>
+                      </label>
+                    ))}
+                  </div>
+                </div>
+              )}
+
               {errorMessage && <div className={styles.errorBanner}>{errorMessage}</div>}
 
               <button
@@ -213,7 +451,7 @@ export default function CartDrawer() {
                 className={styles.checkoutButton}
                 style={{ marginTop: "10px" }}
               >
-                {isSubmitting ? "Processando..." : "Confirmar e Reservar"}
+                {isSubmitting ? "Abrindo Mercado Pago..." : "Pagar com PIX ou Cartão"}
               </button>
             </form>
           ) : (

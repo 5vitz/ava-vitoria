@@ -86,6 +86,9 @@ fi
 if [ ! -z "$BLING_CLIENT_ID" ]; then
   EXTRA_ENV_CONTENT="${EXTRA_ENV_CONTENT}BLING_REDIRECT_URI=\"https://avasemlimites.com.br/api/bling/callback\"\n"
 fi
+if [ ! -z "$MERCADOPAGO_ACCESS_TOKEN" ]; then
+  EXTRA_ENV_CONTENT="${EXTRA_ENV_CONTENT}MERCADOPAGO_ACCESS_TOKEN=\"${MERCADOPAGO_ACCESS_TOKEN}\"\n"
+fi
 if [ ! -z "$EXTRA_ENV_CONTENT" ]; then
   printf "%b" "$EXTRA_ENV_CONTENT" | connect_ssh "cat > /tmp/ava_extra_env && chmod 600 /tmp/ava_extra_env"
 fi
