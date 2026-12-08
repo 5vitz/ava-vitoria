@@ -77,6 +77,15 @@ fi
 if [ ! -z "$DIMONA_API_KEY" ]; then
   EXTRA_ENV_CONTENT="${EXTRA_ENV_CONTENT}DIMONA_API_KEY=\"${DIMONA_API_KEY}\"\n"
 fi
+if [ ! -z "$BLING_CLIENT_ID" ]; then
+  EXTRA_ENV_CONTENT="${EXTRA_ENV_CONTENT}BLING_CLIENT_ID=\"${BLING_CLIENT_ID}\"\n"
+fi
+if [ ! -z "$BLING_CLIENT_SECRET" ]; then
+  EXTRA_ENV_CONTENT="${EXTRA_ENV_CONTENT}BLING_CLIENT_SECRET=\"${BLING_CLIENT_SECRET}\"\n"
+fi
+if [ ! -z "$BLING_CLIENT_ID" ]; then
+  EXTRA_ENV_CONTENT="${EXTRA_ENV_CONTENT}BLING_REDIRECT_URI=\"https://avasemlimites.com.br/api/bling/callback\"\n"
+fi
 if [ ! -z "$EXTRA_ENV_CONTENT" ]; then
   printf "%b" "$EXTRA_ENV_CONTENT" | connect_ssh "cat > /tmp/ava_extra_env && chmod 600 /tmp/ava_extra_env"
 fi

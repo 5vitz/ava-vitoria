@@ -1,10 +1,12 @@
 'use client';
 
 import React, { useState, useEffect, useCallback } from 'react';
+import Link from 'next/link';
 import AdminHeader from '../AdminHeader';
 import styles from '../admin-cockpit.module.css';
-import { WorkflowPersistentState } from '@/lib/workflowState';
+import { WorkflowPersistentState, LivePipelineOrder } from '@/lib/workflowState';
 import type { OperationalCostItem, CostOrigin } from '@/app/api/financeiro/custo-operacional/route';
+import type { BlingNfeSummary } from '@/lib/blingClient';
 
 const ORIGIN_LABELS: Record<CostOrigin, string> = {
   ARMANDO_PESSOAL: 'Armando (Migrar p/ PJ)',
@@ -36,12 +38,20 @@ export default function FinanceiroPage() {
   const [openMatrix, setOpenMatrix] = useState(false);
   const [openAgenda, setOpenAgenda] = useState(false);
   const [openPricing, setOpenPricing] = useState(false);
+  const [openFiscal, setOpenFiscal] = useState(false);
 
   const [costItems, setCostItems] = useState<OperationalCostItem[]>([]);
   const [wfState, setWfState] = useState<WorkflowPersistentState | null>(null);
   const [reports, setReports] = useState<any>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+
+  // Operação Fiscal diária (Bling ERP v3 — Titular: Flávio)
+  const [blingConnected, setBlingConnected] = useState(false);
+  const [blingCompany, setBlingCompany] = useState<string | null>(null);
+  const [blingNfes, setBlingNfes] = useState<BlingNfeSummary[]>([]);
+  const [blingLoading, setBlingLoading] = useState(false);
+  const [blingError, setBlingError] = useState<string | null>(null);
 
   // Formulário "+ Novo Custo"
   const [showAddForm, setShowAddForm] = useState(false);
@@ -65,6 +75,27 @@ export default function FinanceiroPage() {
     setToast(msg);
     setTimeout(() => setToast(null), 5000);
   };
+
+  const fetchBlingFiscal = useCallback(async () => {
+    setBlingLoading(true);
+    setBlingError(null);
+    try {
+      const res = await fetch('/api/bling/nfe', { cache: 'no-store' });
+      const data = await res.json();
+      setBlingConnected(Boolean(data.connected));
+      setBlingCompany(data.status?.companyName || null);
+      if (Array.isArray(data.items)) {
+        setBlingNfes(data.items);
+      }
+      if (data.error) {
+        setBlingError(data.error);
+      }
+    } catch {
+      setBlingError('Erro ao consultar módulo fiscal do Bling.');
+    } finally {
+      setBlingLoading(false);
+    }
+  }, []);
 
   const fetchAll = useCallback(async () => {
     try {
@@ -92,7 +123,54 @@ export default function FinanceiroPage() {
     } catch (err) {
       console.error('Erro ao carregar Financeiro:', err);
     }
-  }, []);
+    fetchBlingFiscal();
+  }, [fetchBlingFiscal]);
+
+  const handleEmitOrderNfe = async (ord: LivePipelineOrder, transmit: boolean) => {
+    if (
+      transmit &&
+      !window.confirm(
+        `Transmitir NF-e oficial à SEFAZ-ES para o pedido ${ord.orderCode} (${ord.customerName})?`
+      )
+    ) {
+      return;
+    }
+    setBlingLoading(true);
+    setBlingError(null);
+    try {
+      const unitPrice =
+        ord.qty > 0 ? Number(ord.salePrice || 149) / ord.qty : Number(ord.salePrice || 149);
+      const res = await fetch('/api/bling/nfe', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          orderId: ord.id,
+          customerName: ord.customerName,
+          items: [
+            {
+              code: ord.orderCode,
+              description: `${ord.productTitle} — ${ord.garmentModel} (${ord.color} · ${ord.size})`,
+              quantity: ord.qty || 1,
+              unitPrice: Number(unitPrice.toFixed(2)),
+              ncm: '6109.10.00',
+            },
+          ],
+          transmit,
+        }),
+      });
+      const data = await res.json();
+      if (!data.success) {
+        setBlingError(data.error || 'Falha ao gerar NF-e no Bling.');
+      } else {
+        showToast(data.message || 'NF-e processada no Bling com sucesso.');
+        await fetchAll();
+      }
+    } catch {
+      setBlingError('Erro de conexão ao comunicar com o Bling ERP.');
+    } finally {
+      setBlingLoading(false);
+    }
+  };
 
   useEffect(() => {
     fetchAll();
@@ -610,6 +688,224 @@ export default function FinanceiroPage() {
                   </div>
                 </div>
               </div>
+            </div>
+          )}
+        </section>
+
+        {/* =================================================================== */}
+        {/* CARD 4 · FISCAL & NF-E (BLING ERP — OPERAÇÃO DIÁRIA DO FINANCEIRO)  */}
+        {/* =================================================================== */}
+        <section className={styles.moduleCard}>
+          <div
+            className={styles.accordionHeaderBar}
+            onClick={() => setOpenFiscal(!openFiscal)}
+          >
+            <div className={styles.accordionTitleGroup}>
+              <h2 className={styles.cardHeadingNoBorder}>
+                Fiscal &amp; NF-e (Bling ERP)
+              </h2>
+            </div>
+
+            <div className={styles.accordionRightGroup} onClick={(e) => e.stopPropagation()}>
+              <span
+                className={`${styles.statusPill} ${
+                  blingConnected ? styles.statusPillSuccess : ''
+                }`}
+              >
+                {blingConnected
+                  ? `Bling Conectado · ${blingNfes.length} NF-e(s)`
+                  : 'Bling Desconectado (TI)'}
+              </span>
+              <button
+                type="button"
+                onClick={() => setOpenFiscal(!openFiscal)}
+                className={`${styles.accordionToggleBtn} ${
+                  openFiscal ? styles.accordionToggleBtnOpen : ''
+                }`}
+                aria-label={openFiscal ? 'Recolher' : 'Expandir'}
+              >
+                {openFiscal ? '▴' : '▾'}
+              </button>
+            </div>
+          </div>
+
+          {openFiscal && (
+            <div className={styles.accordionBody}>
+              {!blingConnected ? (
+                <div className={`${styles.innerCard} ${styles.flexRowBetween}`} style={{ flexWrap: 'wrap', gap: '10px' }}>
+                  <div>
+                    <div className={styles.decisionTitle}>Integração Bling ERP v3 ainda não autorizada</div>
+                    <div className={styles.textMutedSmall} style={{ marginTop: '3px' }}>
+                      A conexão técnica OAuth 2.0 é ativada no <strong>Depto 03 · Arquitetura &amp; TI</strong> (Armando). Assim que conectada, todas as emissões e DANFEs aparecem aqui para o Financeiro.
+                    </div>
+                  </div>
+                  <Link href="/admin/engenharia" className={styles.btnPrimary} style={{ textDecoration: 'none' }}>
+                    Abrir Depto 03 · TI ↗
+                  </Link>
+                </div>
+              ) : (
+                <div className={styles.flexColStack} style={{ gap: '14px' }}>
+                  <div className={`${styles.innerCard} ${styles.flexRowBetween}`} style={{ flexWrap: 'wrap', gap: '8px' }}>
+                    <div>
+                      <div className={styles.decisionTitle}>
+                        Emissor Fiscal Ativo — {blingCompany || 'AVA Sem Limites'} (MEI · CRT 4)
+                      </div>
+                      <div className={styles.textMutedSmall} style={{ marginTop: '2px' }}>
+                        Operação diária sob responsabilidade do <strong>Depto 02 · Financeiro</strong>. Ao emitir a NF-e, o pedido libera automaticamente para estamparia no <strong>Depto 04 · Produção</strong>.
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={blingLoading}
+                      onClick={fetchBlingFiscal}
+                      className={styles.btnOutline}
+                    >
+                      {blingLoading ? 'Atualizando...' : 'Atualizar NF-es do Bling'}
+                    </button>
+                  </div>
+
+                  {blingError && (
+                    <div className={`${styles.alertBanner} ${styles.alertBannerError}`} style={{ margin: 0 }}>
+                      {blingError}
+                    </div>
+                  )}
+
+                  {/* Fila de Pedidos Aguardando NF-e */}
+                  {(() => {
+                    const pendingNfeOrders = (wfState?.liveOrders || []).filter(
+                      (o) => o.productionStep === '1_AGUARDANDO_NFE'
+                    );
+                    return (
+                      <div className={`${styles.innerCard} ${styles.flexColStack}`}>
+                        <div className={styles.flexRowBetween}>
+                          <span className={styles.decisionTitle}>
+                            Fila de Pedidos Aguardando NF-e ({pendingNfeOrders.length})
+                          </span>
+                          <Link href="/admin/producao" className={styles.textMutedSmall}>
+                            Ver Esteira no Depto 04 ↗
+                          </Link>
+                        </div>
+
+                        {pendingNfeOrders.length === 0 ? (
+                          <span className={styles.textMutedSmall}>
+                            Nenhum pedido aguardando emissão de NF-e no momento.
+                          </span>
+                        ) : (
+                          <div className={styles.flexColStack} style={{ gap: '8px' }}>
+                            {pendingNfeOrders.map((ord) => {
+                              const ordAny = ord as any;
+                              return (
+                                <div
+                                  key={ord.id}
+                                  className={styles.innerRowItem}
+                                  style={{ flexWrap: 'wrap', gap: '8px', padding: '10px', background: '#FFFFFF', border: '1px solid rgba(0,0,0,0.1)' }}
+                                >
+                                  <div>
+                                    <strong style={{ fontSize: '12px' }}>{ord.orderCode}</strong> ·{' '}
+                                    <span style={{ fontSize: '12px' }}>{ord.customerName}</span>
+                                    <div className={styles.textMutedSmall}>
+                                      {ord.productTitle} — {ord.garmentModel} ({ord.color} · {ord.size}) × {ord.qty} un. · R$ {Number(ord.salePrice || 0).toFixed(2)}
+                                    </div>
+                                    {ordAny.nfeNumber && (
+                                      <div className={styles.textSuccess} style={{ fontSize: '11px', marginTop: '2px' }}>
+                                        NF-e #{ordAny.nfeNumber} ({ordAny.nfeStatus || 'Gerada no Bling'})
+                                      </div>
+                                    )}
+                                  </div>
+
+                                  <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                                    <button
+                                      type="button"
+                                      disabled={blingLoading}
+                                      onClick={() => handleEmitOrderNfe(ord, false)}
+                                      className={styles.btnOutline}
+                                      style={{ fontSize: '11px', padding: '5px 10px' }}
+                                    >
+                                      Criar Rascunho NF-e
+                                    </button>
+                                    <button
+                                      type="button"
+                                      disabled={blingLoading}
+                                      onClick={() => handleEmitOrderNfe(ord, true)}
+                                      className={styles.btnPrimary}
+                                      style={{ fontSize: '11px', padding: '5px 10px' }}
+                                    >
+                                      Emitir NF-e (SEFAZ)
+                                    </button>
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })()}
+
+                  {/* Tabela de NF-es no Bling */}
+                  <div className={styles.innerCard}>
+                    <div className={styles.decisionTitle} style={{ marginBottom: '10px' }}>
+                      Últimas Notas Fiscais (NF-e Modelo 55 · Bling)
+                    </div>
+                    {blingNfes.length === 0 ? (
+                      <div className={styles.textMutedSmall}>
+                        Nenhuma NF-e encontrada no Bling ainda.
+                      </div>
+                    ) : (
+                      <div className={styles.tableWrapper}>
+                        <table className={styles.dataTable}>
+                          <thead>
+                            <tr>
+                              <th>Número / Série</th>
+                              <th>Emissão</th>
+                              <th>Cliente</th>
+                              <th>Valor</th>
+                              <th>Situação</th>
+                              <th>Documentos</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {blingNfes.map((nf) => (
+                              <tr key={nf.id}>
+                                <td>
+                                  <strong>#{nf.numero}</strong> <span className={styles.textMutedSmall}>Série {nf.serie}</span>
+                                </td>
+                                <td>{nf.dataEmissao ? nf.dataEmissao.slice(0, 16) : '—'}</td>
+                                <td>{nf.contatoNome}</td>
+                                <td>R$ {nf.valorNota.toFixed(2)}</td>
+                                <td>
+                                  <span
+                                    className={`${styles.statusPill} ${
+                                      nf.situacao === 5 || nf.situacao === 6 ? styles.statusPillSuccess : ''
+                                    }`}
+                                  >
+                                    {nf.situacaoLabel}
+                                  </span>
+                                </td>
+                                <td>
+                                  <div style={{ display: 'flex', gap: '8px' }}>
+                                    {nf.linkDanfe && (
+                                      <a href={nf.linkDanfe} target="_blank" rel="noreferrer" className={styles.textPrimaryBold}>
+                                        DANFE ↗
+                                      </a>
+                                    )}
+                                    {nf.linkXml && (
+                                      <a href={nf.linkXml} target="_blank" rel="noreferrer" className={styles.textMutedSmall}>
+                                        XML ↗
+                                      </a>
+                                    )}
+                                    {!nf.linkDanfe && !nf.linkXml && <span className={styles.textMutedSmall}>—</span>}
+                                  </div>
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
             </div>
           )}
         </section>

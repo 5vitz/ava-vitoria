@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
+import Link from 'next/link';
 import AdminHeader from '../AdminHeader';
 import SiteLockControl from '../SiteLockControl';
 import styles from '../admin-cockpit.module.css';
@@ -8,6 +9,17 @@ import styles from '../admin-cockpit.module.css';
 interface EngenhariaClientProps {
   initialIsLocked: boolean;
   initialPassword: string;
+}
+
+interface BlingStatusData {
+  envConfigured: boolean;
+  connected: boolean;
+  redirectUri: string;
+  companyName: string | null;
+  companyCnpj: string | null;
+  connectedAt: string | null;
+  expiresAt: string | null;
+  tokenExpired: boolean;
 }
 
 const SALES_CHANNELS = [
@@ -32,6 +44,84 @@ export default function EngenhariaClient({
   const [openInfra, setOpenInfra] = useState(false);
   const [openCanais, setOpenCanais] = useState(false);
 
+  const [blingStatus, setBlingStatus] = useState<BlingStatusData | null>(null);
+  const [blingBusy, setBlingBusy] = useState(false);
+  const [blingNotice, setBlingNotice] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+
+  const fetchBlingStatus = useCallback(async () => {
+    try {
+      const res = await fetch('/api/bling/auth?action=status', { cache: 'no-store' });
+      const data = await res.json();
+      if (data.success && data.status) {
+        setBlingStatus(data.status);
+      }
+    } catch {
+      // Silencioso
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchBlingStatus();
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      const blingParam = params.get('bling');
+      const msgParam = params.get('msg');
+      if (blingParam === 'connected') {
+        setOpenInfra(true);
+        setBlingNotice({
+          type: 'success',
+          text: 'Bling ERP v3 conectado com sucesso via OAuth 2.0! Operação fiscal liberada no Depto 02 · Financeiro.',
+        });
+        window.history.replaceState({}, '', '/admin/engenharia');
+      } else if (blingParam === 'error') {
+        setOpenInfra(true);
+        setBlingNotice({
+          type: 'error',
+          text: msgParam || 'Falha na autenticação OAuth 2.0 com o Bling.',
+        });
+        window.history.replaceState({}, '', '/admin/engenharia');
+      }
+    }
+  }, [fetchBlingStatus]);
+
+  const handleTestBling = async () => {
+    setBlingBusy(true);
+    setBlingNotice(null);
+    try {
+      const res = await fetch('/api/bling/auth?action=test', { cache: 'no-store' });
+      const data = await res.json();
+      if (data.status) setBlingStatus(data.status);
+      if (data.success) {
+        setBlingNotice({
+          type: 'success',
+          text: `API v3 Bling respondeu OK · Empresa: ${data.companyName || 'AVA Sem Limites'}${data.companyCnpj ? ` (${data.companyCnpj})` : ''}`,
+        });
+      } else {
+        setBlingNotice({ type: 'error', text: data.error || 'Falha ao testar API Bling.' });
+      }
+    } catch {
+      setBlingNotice({ type: 'error', text: 'Erro de rede ao testar conexão com o Bling.' });
+    } finally {
+      setBlingBusy(false);
+    }
+  };
+
+  const handleDisconnectBling = async () => {
+    if (!window.confirm('Desconectar a integração OAuth 2.0 do Bling?')) return;
+    setBlingBusy(true);
+    setBlingNotice(null);
+    try {
+      const res = await fetch('/api/bling/auth?action=disconnect', { cache: 'no-store' });
+      const data = await res.json();
+      if (data.status) setBlingStatus(data.status);
+      setBlingNotice({ type: 'success', text: data.message || 'Bling desconectado.' });
+    } catch {
+      setBlingNotice({ type: 'error', text: 'Erro ao desconectar Bling.' });
+    } finally {
+      setBlingBusy(false);
+    }
+  };
+
   return (
     <div className={styles.adminLayout}>
       <AdminHeader />
@@ -41,6 +131,16 @@ export default function EngenhariaClient({
           <h1 className={styles.moduleTitle}>Depto 03 · Arquitetura &amp; TI</h1>
           <span className={styles.partnerOwnerBadge}>Titular: Armando</span>
         </div>
+
+        {blingNotice && (
+          <div
+            className={`${styles.alertBanner} ${
+              blingNotice.type === 'success' ? styles.alertBannerSuccess : styles.alertBannerError
+            }`}
+          >
+            {blingNotice.text}
+          </div>
+        )}
 
         {/* =================================================================== */}
         {/* CARD 1 · PORTARIA DA LOJA (ABRIR / FECHAR SITE COM SENHA)           */}
@@ -182,6 +282,82 @@ export default function EngenhariaClient({
                       </a>
                     </div>
                   </div>
+                </div>
+              </div>
+
+              {/* Sub-card · Conexão Técnica Bling ERP API v3 (OAuth 2.0) */}
+              <div className={`${styles.innerCard} ${styles.flexColStack}`} style={{ marginTop: '14px' }}>
+                <div className={styles.flexRowBetween} style={{ flexWrap: 'wrap', gap: '8px' }}>
+                  <div>
+                    <div className={styles.decisionTitle}>
+                      Integração Bling ERP v3 — Conexão Técnica OAuth 2.0
+                    </div>
+                    <div className={styles.textMutedSmall} style={{ marginTop: '2px' }}>
+                      Engenharia &amp; autenticação mantidas pelo Depto 03 · TI · Operação diária de NF-e no{' '}
+                      <Link href="/admin/financeiro" className={styles.textPrimaryBold}>
+                        Depto 02 · Financeiro (Flávio) ↗
+                      </Link>
+                    </div>
+                  </div>
+                  <span
+                    className={`${styles.statusPill} ${
+                      blingStatus?.connected ? styles.statusPillSuccess : ''
+                    }`}
+                  >
+                    {blingStatus?.connected
+                      ? `Conectado${blingStatus.companyName ? ` · ${blingStatus.companyName}` : ''}`
+                      : blingStatus?.envConfigured
+                      ? 'Credenciais no .env · Aguardando Autorização'
+                      : 'Desconectado (Configure .env)'}
+                  </span>
+                </div>
+
+                <div className={styles.moduleGrid2Cols}>
+                  <div className={styles.innerRowItem}>
+                    <span className={styles.textMutedSmall}>Redirect URI ativo</span>
+                    <span className={styles.textPrimaryBold} style={{ fontSize: '11.5px' }}>
+                      {blingStatus?.redirectUri || 'http://localhost:3000/api/bling/callback'}
+                    </span>
+                  </div>
+                  <div className={styles.innerRowItem}>
+                    <span className={styles.textMutedSmall}>Empresa / CNPJ</span>
+                    <span className={styles.textPrimaryBold}>
+                      {blingStatus?.companyName
+                        ? `${blingStatus.companyName}${blingStatus.companyCnpj ? ` · ${blingStatus.companyCnpj}` : ''}`
+                        : 'Autorize o OAuth para sincronizar'}
+                    </span>
+                  </div>
+                </div>
+
+                <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
+                  <a
+                    href="/api/bling/auth?action=connect"
+                    className={styles.btnPrimary}
+                    style={{ textDecoration: 'none' }}
+                  >
+                    {blingStatus?.connected ? 'Reconectar Bling (OAuth 2.0)' : 'Conectar Bling (OAuth 2.0)'}
+                  </a>
+
+                  {blingStatus?.connected && (
+                    <>
+                      <button
+                        type="button"
+                        disabled={blingBusy}
+                        onClick={handleTestBling}
+                        className={styles.btnOutline}
+                      >
+                        {blingBusy ? 'Testando...' : 'Testar Conexão API v3'}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={blingBusy}
+                        onClick={handleDisconnectBling}
+                        className={styles.btnOutline}
+                      >
+                        Desconectar
+                      </button>
+                    </>
+                  )}
                 </div>
               </div>
             </div>

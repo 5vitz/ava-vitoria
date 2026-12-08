@@ -104,6 +104,12 @@ export default function ProducaoPage() {
   const [skuBusy, setSkuBusy] = useState(false);
   const [skuError, setSkuError] = useState<string | null>(null);
 
+  // Status ao vivo da integração Bling (conexão gerida no Depto 03 · TI · operação fiscal no Depto 02 · Financeiro)
+  const [blingStatus, setBlingStatus] = useState<{
+    connected: boolean;
+    companyName?: string | null;
+  } | null>(null);
+
   const showToast = (msg: string) => {
     setFeedback(msg);
     setTimeout(() => setFeedback(null), 6500);
@@ -111,10 +117,11 @@ export default function ProducaoPage() {
 
   const fetchData = useCallback(async () => {
     try {
-      const [wfRes, gridRes, skuRes] = await Promise.all([
+      const [wfRes, gridRes, skuRes, blingRes] = await Promise.all([
         fetch('/api/admin/workflow', { cache: 'no-store' }),
         fetch('/api/admin/product-grid', { cache: 'no-store' }),
         fetch('/api/admin/dimona-skus', { cache: 'no-store' }),
+        fetch('/api/bling/auth?action=status', { cache: 'no-store' }),
       ]);
       const wfData = await wfRes.json();
       if (wfData.success && wfData.state) {
@@ -128,6 +135,13 @@ export default function ProducaoPage() {
       if (skuData.success) {
         if (skuData.status) setSkuStatus(skuData.status);
         if (skuData.table) setRuntimeDimonaSkuTable(skuData.table);
+      }
+      const blingData = await blingRes.json();
+      if (blingData.success && blingData.status) {
+        setBlingStatus({
+          connected: Boolean(blingData.status.connected),
+          companyName: blingData.status.companyName || null,
+        });
       }
     } catch {
       // Silencioso
@@ -363,6 +377,19 @@ export default function ProducaoPage() {
                               <div style={{ fontSize: '11px', color: '#6E6E73' }}>
                                 Cliente: {ord.customerName}
                               </div>
+                              {phase.key === '1_AGUARDANDO_NFE' && (
+                                <div style={{ fontSize: '11px' }}>
+                                  {(ord as any).nfeNumber ? (
+                                    <span className={styles.textSuccess}>
+                                      NF-e #{(ord as any).nfeNumber} ({(ord as any).nfeStatus || 'Emitida no Bling'})
+                                    </span>
+                                  ) : (
+                                    <Link href="/admin/financeiro" className={styles.textMutedSmall}>
+                                      Aguardando emissão fiscal no Depto 02 · Financeiro ↗
+                                    </Link>
+                                  )}
+                                </div>
+                              )}
                               {phase.next && (
                                 <button
                                   type="button"
@@ -635,9 +662,27 @@ export default function ProducaoPage() {
                   </div>
                   <div className={styles.innerRowItem}>
                     <span className={styles.textMutedSmall}>Status da Integração</span>
-                    <span className={styles.statusPill}>
-                      Aguardando assinatura Bling + e-CNPJ A1
+                    <span
+                      className={`${styles.statusPill} ${
+                        blingStatus?.connected ? styles.statusPillSuccess : ''
+                      }`}
+                    >
+                      {blingStatus?.connected
+                        ? `Conectado${blingStatus.companyName ? ` · ${blingStatus.companyName}` : ''}`
+                        : 'Desconectado (Conectar no Depto 03 · TI)'}
                     </span>
+                  </div>
+                  <div className={styles.innerRowItem}>
+                    <span className={styles.textMutedSmall}>Operação Fiscal Diária</span>
+                    <Link href="/admin/financeiro" className={styles.textPrimaryBold}>
+                      Depto 02 · Financeiro (Flávio) ↗
+                    </Link>
+                  </div>
+                  <div className={styles.innerRowItem}>
+                    <span className={styles.textMutedSmall}>Conexão Técnica OAuth</span>
+                    <Link href="/admin/engenharia" className={styles.textPrimaryBold}>
+                      Depto 03 · Arquitetura &amp; TI ↗
+                    </Link>
                   </div>
                   <div className={styles.innerRowItem}>
                     <span className={styles.textMutedSmall}>Amostras Homologadas</span>

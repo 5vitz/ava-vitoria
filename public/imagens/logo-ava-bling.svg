@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400" width="400" height="400">
+  <rect width="400" height="400" rx="24" fill="#FEFCF5"/>
+  <rect x="18" y="18" width="364" height="364" rx="16" fill="none" stroke="#111111" stroke-width="3"/>
+  <text x="200" y="214" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-size="112" font-weight="400" letter-spacing="16" fill="#111111">AVA</text>
+  <line x1="92" y1="244" x2="308" y2="244" stroke="#111111" stroke-width="2"/>
+  <text x="200" y="280" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="22" font-weight="600" letter-spacing="8" fill="#111111">SEM LIMITES</text>
+</svg>
