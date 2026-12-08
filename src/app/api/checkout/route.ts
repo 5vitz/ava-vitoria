@@ -42,54 +42,30 @@ export async function POST(request: Request) {
       let totalAmount = 0;
 
       for (const variantId of sortedVariantIds) {
-        const quantityToReserve = groupedItemsMap.get(variantId)!;
+        const quantityOrdered = groupedItemsMap.get(variantId)!;
 
-        // Bloqueio de linha (FOR UPDATE) no PostgreSQL via raw query
-        const lockedVariants: any[] = await tx.$queryRaw`
-          SELECT id, quantity, product_id, size, color 
-          FROM "stock_variants" 
-          WHERE id = ${variantId}::uuid 
-          FOR UPDATE
-        `;
+        // Print-on-Demand (Sob Demanda): valida a existência da variante sem travar por estoque físico manual
+        const variant = await tx.stockVariant.findUnique({
+          where: { id: variantId },
+          include: {
+            product: {
+              select: { price: true, name: true },
+            },
+          },
+        });
 
-        const variant = lockedVariants[0];
-        if (!variant) {
+        if (!variant || !variant.product) {
           throw new Error(`Variante com ID ${variantId} não encontrada no catálogo.`);
         }
 
-        // Verificar disponibilidade física de estoque
-        if (variant.quantity < quantityToReserve) {
-          throw new Error(`Estoque insuficiente para a peça ${variant.color} no tamanho ${variant.size}. Disponível: ${variant.quantity}, Solicitado: ${quantityToReserve}`);
-        }
-
-        // Buscar o preço atual e informações do produto associado
-        const product = await tx.product.findUnique({
-          where: { id: variant.product_id },
-          select: { price: true, name: true }
-        });
-
-        if (!product) {
-          throw new Error(`Produto associado à variante não encontrado.`);
-        }
-
-        const price = Number(product.price);
-        const subtotal = price * quantityToReserve;
+        const price = Number(variant.product.price);
+        const subtotal = price * quantityOrdered;
         totalAmount += subtotal;
-
-        // Deduzir estoque físico do produto
-        await tx.stockVariant.update({
-          where: { id: variantId },
-          data: {
-            quantity: {
-              decrement: quantityToReserve
-            }
-          }
-        });
 
         orderItemsData.push({
           variant_id: variantId,
-          quantity: quantityToReserve,
-          unit_price: price
+          quantity: quantityOrdered,
+          unit_price: price,
         });
       }
 

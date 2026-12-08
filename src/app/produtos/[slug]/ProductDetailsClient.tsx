@@ -1,7 +1,9 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
+import Image from "next/image";
 import { useCart } from "@/lib/cartContext";
+import { resolveDimonaGarmentSpec } from "@/lib/dimonaProductSpecs";
 import styles from "./product-details.module.css";
 import Link from "next/link";
 
@@ -12,6 +14,15 @@ interface Variant {
   quantity: number;
 }
 
+interface ShippingOption {
+  service: string;
+  carrier: string;
+  price: number;
+  daysMin: number;
+  daysMax: number;
+  source: string;
+}
+
 interface ProductDetailsClientProps {
   product: {
     id: string;
@@ -19,6 +30,7 @@ interface ProductDetailsClientProps {
     slug: string;
     price: number;
     description: string | null;
+    product_category?: string | null;
     size_chart?: any;
     images: {
       image_url: string;
@@ -27,35 +39,157 @@ interface ProductDetailsClientProps {
   };
 }
 
+// Mapeamento de cores oficiais da malha Dimona para as bolinhas clicáveis
+const COLOR_HEX_MAP: Record<string, string> = {
+  preto: "#161618",
+  branco: "#FFFFFF",
+  "off-white": "#F5F2EB",
+  "off white": "#F5F2EB",
+  chumbo: "#3B3E42",
+  "chumbo estonado": "#3B3E42",
+  "verde musgo": "#3B4D3B",
+  musgo: "#3B4D3B",
+  "azul marinho": "#1B263B",
+  marinho: "#1B263B",
+  bordo: "#5C1F2A",
+  bordô: "#5C1F2A",
+  areia: "#D8C7B2",
+  bege: "#D8C7B2",
+  cinza: "#9CA3AF",
+  mescla: "#A1A1AA",
+  vermelho: "#B91C1C",
+  terracota: "#A6543A",
+};
+
+function resolveColorHex(colorName: string): string {
+  const key = colorName.trim().toLowerCase();
+  if (COLOR_HEX_MAP[key]) return COLOR_HEX_MAP[key];
+  for (const [k, hex] of Object.entries(COLOR_HEX_MAP)) {
+    if (key.includes(k)) return hex;
+  }
+  return "#161618";
+}
+
+function formatCepMask(value: string): string {
+  const digits = value.replace(/\D/g, "").slice(0, 8);
+  if (digits.length > 5) return `${digits.slice(0, 5)}-${digits.slice(5)}`;
+  return digits;
+}
+
+const SIZE_ORDER = ["PP", "P", "M", "G", "GG", "XG", "XGG", "G1", "G2", "G3", "G4"];
+
+export function ProductPrimaryImage({
+  defaultImageUrl,
+  alt,
+}: {
+  defaultImageUrl: string;
+  alt: string;
+}) {
+  const [activeSrc, setActiveSrc] = useState(defaultImageUrl);
+
+  useEffect(() => {
+    setActiveSrc(defaultImageUrl);
+  }, [defaultImageUrl]);
+
+  useEffect(() => {
+    const onColorImage = (e: Event) => {
+      const custom = e as CustomEvent<{ imageUrl?: string }>;
+      if (custom.detail?.imageUrl) {
+        setActiveSrc(custom.detail.imageUrl);
+      }
+    };
+    window.addEventListener("ava:product-color-image", onColorImage);
+    return () => window.removeEventListener("ava:product-color-image", onColorImage);
+  }, []);
+
+  return (
+    <div className={styles.imageCard}>
+      <Image
+        src={activeSrc}
+        alt={alt}
+        fill
+        sizes="(max-width: 768px) 100vw, 50vw"
+        className={styles.productImage}
+        priority
+      />
+    </div>
+  );
+}
+
 export default function ProductDetailsClient({ product }: ProductDetailsClientProps) {
   const { addToCart } = useCart();
-  
-  // Extrair tamanhos e cores únicos disponíveis nas variantes
-  const availableSizes = Array.from(new Set(product.variants.map((v) => v.size)));
+
+  // Extrair tamanhos ordenados e cores únicos das variantes
+  const availableSizes = Array.from(new Set(product.variants.map((v) => v.size))).sort((a, b) => {
+    const ia = SIZE_ORDER.indexOf(a.toUpperCase());
+    const ib = SIZE_ORDER.indexOf(b.toUpperCase());
+    if (ia !== -1 && ib !== -1) return ia - ib;
+    if (ia !== -1) return -1;
+    if (ib !== -1) return 1;
+    return a.localeCompare(b);
+  });
   const availableColors = Array.from(new Set(product.variants.map((v) => v.color)));
 
-  // Estados locais para a seleção do usuário
-  const [selectedSize, setSelectedSize] = useState<string>("");
-  const [selectedColor, setSelectedColor] = useState<string>("");
+  const [selectedColor, setSelectedColor] = useState<string>(availableColors[0] || "");
+  const [selectedSize, setSelectedSize] = useState<string>(availableSizes[0] || "");
+  const [quantity, setQuantity] = useState<number>(1);
   const [mounted, setMounted] = useState(false);
+
+  // Calculadora de Frete por CEP
+  const [cepInput, setCepInput] = useState("");
+  const [shippingLoading, setShippingLoading] = useState(false);
+  const [shippingError, setShippingError] = useState<string | null>(null);
+  const [shippingResult, setShippingResult] = useState<{
+    destination: string;
+    options: ShippingOption[];
+  } | null>(null);
+
+  // 3 Abas Minimalistas (COMPOSIÇÃO | MEDIDAS | INSTRUÇÕES DE LAVAGEM)
+  const [activeInfoTab, setActiveInfoTab] = useState<"COMPOSICAO" | "MEDIDAS" | "LAVAGEM">(
+    "COMPOSICAO"
+  );
 
   useEffect(() => {
     setMounted(true);
   }, []);
 
-  // Encontrar a variante exata com base na seleção
+  // Ao clicar em uma bolinha de cor, troca instantaneamente a imagem da camiseta correspondente
+  const handleSelectColor = (color: string, colorIdx: number) => {
+    setSelectedColor(color);
+    if (product.images.length > 1) {
+      const normalized = color
+        .toLowerCase()
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "");
+      const matched =
+        product.images.find((img) =>
+          img.image_url
+            .toLowerCase()
+            .normalize("NFD")
+            .replace(/[\u0300-\u036f]/g, "")
+            .includes(normalized.split(" ")[0])
+        ) || product.images[colorIdx % product.images.length];
+
+      if (matched?.image_url) {
+        window.dispatchEvent(
+          new CustomEvent("ava:product-color-image", {
+            detail: { imageUrl: matched.image_url },
+          })
+        );
+      }
+    }
+  };
+
+  // Variante exata (Print-on-Demand: sempre disponível sob demanda)
   const selectedVariant = product.variants.find(
     (v) => v.size === selectedSize && v.color === selectedColor
   );
 
-  // Verificar se há estoque disponível para a variante selecionada
-  const isOutOfStock = selectedVariant ? selectedVariant.quantity <= 0 : false;
-
-  // Função para adicionar ao carrinho
   const handleAddToCart = () => {
     if (!selectedSize || !selectedColor || !selectedVariant) return;
 
-    const imageUrl = product.images.length > 0 ? product.images[0].image_url : "/imagens/COLECAO/01.jpg";
+    const imageUrl =
+      product.images.length > 0 ? product.images[0].image_url : "/imagens/COLECAO/01.jpg";
 
     addToCart({
       id: product.id,
@@ -65,83 +199,109 @@ export default function ProductDetailsClient({ product }: ProductDetailsClientPr
       image: imageUrl,
       size: selectedSize,
       color: selectedColor,
-      quantity: 1
+      quantity,
     });
   };
 
-  // Desabilitar o botão se tamanho/cor não foram selecionados ou se está sem estoque
-  const isButtonDisabled = !mounted || !selectedSize || !selectedColor || isOutOfStock;
+  const handleCalculateShipping = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const digits = cepInput.replace(/\D/g, "");
+    if (digits.length !== 8) {
+      setShippingError("Digite um CEP válido com 8 números.");
+      setShippingResult(null);
+      return;
+    }
+
+    setShippingLoading(true);
+    setShippingError(null);
+    try {
+      const res = await fetch("/api/shipping/quote", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ cep: digits, quantity }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        setShippingError(data.error || "Não foi possível calcular o frete para este CEP.");
+        setShippingResult(null);
+        return;
+      }
+      setShippingResult({
+        destination: data.destination,
+        options: data.options || [],
+      });
+    } catch {
+      setShippingError("Erro de conexão ao consultar o frete.");
+    } finally {
+      setShippingLoading(false);
+    }
+  };
+
+  const isButtonDisabled = !mounted || !selectedSize || !selectedColor || !selectedVariant;
 
   return (
     <div className={styles.detailsColumn}>
-      {/* Link para Voltar */}
       <Link href="/" className={styles.backLink}>
         ← Voltar ao catálogo
       </Link>
 
-      {/* Informações Principais */}
       <h1 className={styles.name}>{product.name}</h1>
       <span className={styles.price}>
-        {Number(product.price) > 0 
-          ? `R$ ${Number(product.price).toFixed(2)}` 
-          : "No Price"}
+        {Number(product.price) > 0
+          ? `R$ ${Number(product.price).toFixed(2).replace(".", ",")}`
+          : "Lookbook Editorial"}
       </span>
 
       <hr className={styles.divider} />
 
-      {/* Descrição do Produto */}
-      <p className={styles.description}>
-        {product.description || "Sem descrição disponível."}
-      </p>
+      {product.description && <p className={styles.description}>{product.description}</p>}
 
-      <hr className={styles.divider} />
-
-      {/* Opções de Compra */}
       {Number(product.price) > 0 ? (
         <div className={styles.optionsSection}>
-          
-          {/* Seletor de Cores */}
+          {/* 1. Bolinhas de Cor Clicáveis (trocam a cor da camiseta na foto principal) */}
           <div className={styles.optionGroup}>
-            <span className={styles.optionLabel}>Cor</span>
-            <div className={styles.selectorGrid}>
-              {availableColors.map((color) => {
-                // Verificar se a cor tem alguma variante em estoque (opcional, para usabilidade)
-                const hasColorInStock = product.variants.some(
-                  (v) => v.color === color && v.quantity > 0
-                );
-                
-                return (
-                  <button
-                    key={color}
-                    type="button"
-                    onClick={() => setSelectedColor(color)}
-                    className={`${styles.colorButton} ${selectedColor === color ? styles.colorButtonActive : ""}`}
-                  >
-                    {color} {!hasColorInStock && "(Esgotado)"}
-                  </button>
-                );
-              })}
+            <span className={styles.optionLabel}>
+              Cor: <strong>{selectedColor || "Selecione"}</strong>
+            </span>
+            <div className={styles.colorSwatchesRow}>
+              {availableColors.map((color, idx) => (
+                <button
+                  key={color}
+                  type="button"
+                  onClick={() => handleSelectColor(color, idx)}
+                  className={`${styles.colorSwatchBtn} ${
+                    selectedColor === color ? styles.colorSwatchBtnActive : ""
+                  }`}
+                  title={`Ver peça na cor ${color}`}
+                >
+                  <span
+                    className={styles.colorDot}
+                    style={{ backgroundColor: resolveColorHex(color) }}
+                  />
+                  <span>{color}</span>
+                </button>
+              ))}
             </div>
           </div>
 
-          {/* Seletor de Tamanhos */}
+          {/* 2. Seletor de Tamanhos */}
           <div className={styles.optionGroup}>
             <span className={styles.optionLabel}>Tamanho</span>
             <div className={styles.selectorGrid}>
               {availableSizes.map((size) => {
-                // Verificar se este tamanho está disponível na cor selecionada
                 const variantForSize = product.variants.find(
                   (v) => v.size === size && (selectedColor ? v.color === selectedColor : true)
                 );
-                const isSizeDisabled = variantForSize ? variantForSize.quantity <= 0 : true;
 
                 return (
                   <button
                     key={size}
                     type="button"
                     onClick={() => setSelectedSize(size)}
-                    disabled={selectedColor ? isSizeDisabled : false}
-                    className={`${styles.sizeButton} ${selectedSize === size ? styles.sizeButtonActive : ""}`}
+                    disabled={selectedColor ? !variantForSize : false}
+                    className={`${styles.sizeButton} ${
+                      selectedSize === size ? styles.sizeButtonActive : ""
+                    }`}
                   >
                     {size}
                   </button>
@@ -150,28 +310,172 @@ export default function ProductDetailsClient({ product }: ProductDetailsClientPr
             </div>
           </div>
 
-          {/* Alerta de Estoque Insuficiente */}
-          {selectedSize && selectedColor && isOutOfStock && (
-            <span className={styles.stockAlert}>
-              Esta combinação de tamanho e cor encontra-se indisponível no momento.
-            </span>
-          )}
+          {/* 3. Quantidade (- 1 +) + Botão COMPRAR */}
+          <div className={styles.buyRow}>
+            <div className={styles.qtyBox}>
+              <button
+                type="button"
+                className={styles.qtyBtn}
+                onClick={() => setQuantity((q) => Math.max(1, q - 1))}
+                aria-label="Diminuir quantidade"
+              >
+                −
+              </button>
+              <span className={styles.qtyValue}>{quantity}</span>
+              <button
+                type="button"
+                className={styles.qtyBtn}
+                onClick={() => setQuantity((q) => Math.min(20, q + 1))}
+                aria-label="Aumentar quantidade"
+              >
+                +
+              </button>
+            </div>
 
-          {/* Botão de Adicionar ao Carrinho */}
-          <button
-            onClick={handleAddToCart}
-            disabled={isButtonDisabled}
-            className={styles.addToCartButton}
-          >
-            {isButtonDisabled 
-              ? (!selectedSize || !selectedColor ? "Selecione tamanho & cor" : "Indisponível") 
-              : "Adicionar às Compras"
-            }
-          </button>
+            <button
+              type="button"
+              onClick={handleAddToCart}
+              disabled={isButtonDisabled}
+              className={styles.buyBtn}
+            >
+              {isButtonDisabled ? "Selecione Cor e Tamanho" : "Comprar"}
+            </button>
+          </div>
+
+          {/* 4. Calculadora de Frete por CEP */}
+          <div className={styles.shippingBox}>
+            <form onSubmit={handleCalculateShipping} className={styles.cepRow}>
+              <input
+                type="text"
+                inputMode="numeric"
+                value={cepInput}
+                onChange={(e) => setCepInput(formatCepMask(e.target.value))}
+                placeholder="Digite seu CEP"
+                className={styles.cepInput}
+                maxLength={9}
+              />
+              <button
+                type="submit"
+                disabled={shippingLoading}
+                className={styles.cepBtn}
+              >
+                {shippingLoading ? "Calculando..." : "Calcular"}
+              </button>
+            </form>
+
+            {shippingError && <div className={styles.shippingError}>{shippingError}</div>}
+
+            {shippingResult && (
+              <div className={styles.shippingResults}>
+                <div className={styles.shippingDest}>
+                  Entrega para <strong>{shippingResult.destination}</strong> (já inclui produção sob demanda)
+                </div>
+                {shippingResult.options.map((opt) => (
+                  <div key={opt.service} className={styles.shippingOptionRow}>
+                    <div>
+                      <strong>{opt.service}</strong>
+                      <div style={{ fontSize: "0.72rem", color: "rgba(0,0,0,0.6)" }}>
+                        {opt.daysMin} a {opt.daysMax} dias úteis
+                      </div>
+                    </div>
+                    <strong>R$ {opt.price.toFixed(2).replace(".", ",")}</strong>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* 5. As 3 Abas Minimalistas: COMPOSIÇÃO | MEDIDAS | INSTRUÇÕES DE LAVAGEM */}
+          <div className={styles.infoTabsWrapper}>
+            <div className={styles.infoTabsBar}>
+              <button
+                type="button"
+                onClick={() => setActiveInfoTab("COMPOSICAO")}
+                className={`${styles.infoTabBtn} ${
+                  activeInfoTab === "COMPOSICAO" ? styles.infoTabBtnActive : ""
+                }`}
+              >
+                Composição
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveInfoTab("MEDIDAS")}
+                className={`${styles.infoTabBtn} ${
+                  activeInfoTab === "MEDIDAS" ? styles.infoTabBtnActive : ""
+                }`}
+              >
+                Medidas
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveInfoTab("LAVAGEM")}
+                className={`${styles.infoTabBtn} ${
+                  activeInfoTab === "LAVAGEM" ? styles.infoTabBtnActive : ""
+                }`}
+              >
+                Instruções de Lavagem
+              </button>
+            </div>
+
+            <div className={styles.infoTabContent}>
+              {(() => {
+                const spec = resolveDimonaGarmentSpec(product.product_category, product.name);
+                if (activeInfoTab === "COMPOSICAO") {
+                  return (
+                    <div>
+                      {spec.composition.map((line, i) => (
+                        <div key={i}>{line}</div>
+                      ))}
+                    </div>
+                  );
+                }
+                if (activeInfoTab === "MEDIDAS") {
+                  return (
+                    <div>
+                      <table className={styles.measureTable}>
+                        <thead>
+                          <tr>
+                            <th>Tamanho</th>
+                            <th>Altura (cm)</th>
+                            <th>Largura (cm)</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {spec.measurements.map((row) => (
+                            <tr key={row.size}>
+                              <td>{row.size}</td>
+                              <td>{row.heightCm} cm</td>
+                              <td>{row.widthCm} cm</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                      <div style={{ fontSize: "0.74rem", color: "rgba(0,0,0,0.6)", marginTop: "6px" }}>
+                        * Referência oficial {spec.label}. As medidas podem variar até 2 cm devido à confecção.
+                      </div>
+                    </div>
+                  );
+                }
+                return (
+                  <div>
+                    {spec.careInstructions.map((line, i) => (
+                      <div key={i}>• {line}</div>
+                    ))}
+                  </div>
+                );
+              })()}
+            </div>
+          </div>
         </div>
       ) : (
-        <div style={{ padding: "15px 0", fontSize: "0.9rem", color: "var(--color-text-secondary)" }}>
-          Peça de exibição (Costas). Para adquirir este produto, selecione a versão correspondente no catálogo.
+        <div
+          style={{
+            padding: "15px 0",
+            fontSize: "0.9rem",
+            color: "var(--color-text-secondary)",
+          }}
+        >
+          Peça de exibição editorial. Para adquirir este produto, selecione a versão correspondente no catálogo.
         </div>
       )}
     </div>

@@ -4,6 +4,7 @@ import { prisma } from "@/lib/db";
 import GridManagerClient from "./GridManagerClient";
 import { getMediaAssets, getActiveStoreCollectionId } from "./actions";
 import AdminHeader from "../AdminHeader";
+import adminStyles from "../admin-cockpit.module.css";
 import styles from "./grid-manager.module.css";
 
 export const dynamic = "force-dynamic";
@@ -110,7 +111,7 @@ export default async function GridManagerPage({ searchParams }: PageProps) {
   }));
 
   return (
-    <div className={styles.adminContainer}>
+    <div className={`${adminStyles.adminLayout} ${styles.adminContainer}`}>
       <AdminHeader />
 
       <main className={styles.adminMain}>

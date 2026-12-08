@@ -292,3 +292,247 @@
   color: #000000;
   transform: translateY(-2px);
 }
+
+/* Bolinhas de Cor Clicáveis (trocam a imagem da camiseta em tempo real) */
+.colorSwatchesRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}
+
+.colorSwatchBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 12px 6px 8px;
+  background: transparent;
+  border: 1px solid rgba(0, 0, 0, 0.22);
+  color: #111111;
+  font-family: var(--font-body);
+  font-size: 0.78rem;
+  cursor: pointer;
+  transition: border-color 0.2s ease, background-color 0.2s ease;
+}
+
+.colorSwatchBtn:hover {
+  border-color: #000000;
+}
+
+.colorSwatchBtnActive {
+  border-color: #000000;
+  background: rgba(0, 0, 0, 0.06);
+  font-weight: 600;
+}
+
+.colorDot {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 1px solid rgba(0, 0, 0, 0.28);
+  display: inline-block;
+  flex-shrink: 0;
+}
+
+/* Linha Quantidade (- 1 +) + Botão COMPRAR */
+.buyRow {
+  display: grid;
+  grid-template-columns: 140px 1fr;
+  gap: 12px;
+  align-items: stretch;
+}
+
+.qtyBox {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: rgba(0, 0, 0, 0.05);
+  border: 1px solid rgba(0, 0, 0, 0.14);
+  height: 48px;
+  padding: 0 8px;
+}
+
+.qtyBtn {
+  background: transparent;
+  border: none;
+  color: #000000;
+  font-size: 1.15rem;
+  width: 32px;
+  height: 36px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.qtyValue {
+  font-family: var(--font-body);
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: #000000;
+}
+
+.buyBtn {
+  height: 48px;
+  background: #111111;
+  color: #FEFCF5;
+  border: 1px solid #111111;
+  font-family: var(--font-body);
+  font-size: 0.82rem;
+  font-weight: 600;
+  letter-spacing: 1.6px;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: opacity 0.2s ease;
+}
+
+.buyBtn:hover:not(:disabled) {
+  opacity: 0.86;
+}
+
+.buyBtn:disabled {
+  background: #8C8C8E;
+  border-color: #8C8C8E;
+  cursor: not-allowed;
+}
+
+/* Calculadora de Frete por CEP */
+.shippingBox {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.cepRow {
+  display: grid;
+  grid-template-columns: 1fr 132px;
+  border: 1px solid rgba(0, 0, 0, 0.45);
+  background: #FFFFFF;
+}
+
+.cepInput {
+  border: none;
+  outline: none;
+  padding: 12px 14px;
+  font-family: var(--font-body);
+  font-size: 0.84rem;
+  color: #000000;
+  background: transparent;
+}
+
+.cepBtn {
+  border: none;
+  border-left: 1px solid rgba(0, 0, 0, 0.45);
+  background: rgba(0, 0, 0, 0.04);
+  color: #000000;
+  font-family: var(--font-body);
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: background-color 0.2s ease;
+}
+
+.cepBtn:hover:not(:disabled) {
+  background: rgba(0, 0, 0, 0.1);
+}
+
+.shippingResults {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  background: rgba(0, 0, 0, 0.03);
+  border: 1px solid rgba(0, 0, 0, 0.12);
+  font-size: 0.8rem;
+}
+
+.shippingDest {
+  font-size: 0.74rem;
+  color: rgba(0, 0, 0, 0.65);
+  margin-bottom: 2px;
+}
+
+.shippingOptionRow {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 0;
+  border-top: 1px solid rgba(0, 0, 0, 0.07);
+}
+
+.shippingError {
+  font-size: 0.76rem;
+  color: #B91C1C;
+}
+
+/* 3 Abas Minimalistas: COMPOSIÇÃO | MEDIDAS | INSTRUÇÕES DE LAVAGEM */
+.infoTabsWrapper {
+  margin-top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.infoTabsBar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 22px;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.12);
+  padding-bottom: 8px;
+}
+
+.infoTabBtn {
+  background: transparent;
+  border: none;
+  padding: 4px 0 8px 0;
+  margin-bottom: -9px;
+  font-family: var(--font-body);
+  font-size: 0.76rem;
+  font-weight: 500;
+  letter-spacing: 0.8px;
+  text-transform: uppercase;
+  color: rgba(0, 0, 0, 0.62);
+  cursor: pointer;
+  border-bottom: 2px solid transparent;
+  transition: color 0.2s ease, border-color 0.2s ease;
+}
+
+.infoTabBtn:hover {
+  color: #000000;
+}
+
+.infoTabBtnActive {
+  color: #000000;
+  font-weight: 700;
+  border-bottom-color: #000000;
+}
+
+.infoTabContent {
+  font-family: var(--font-body);
+  font-size: 0.84rem;
+  line-height: 1.65;
+  color: rgba(0, 0, 0, 0.82);
+}
+
+.measureTable {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.8rem;
+  margin-top: 4px;
+}
+
+.measureTable th,
+.measureTable td {
+  border-bottom: 1px solid rgba(0, 0, 0, 0.12);
+  padding: 6px 8px;
+  text-align: left;
+}
+
+.measureTable th {
+  font-weight: 600;
+  color: #000000;
+}
+

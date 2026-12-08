@@ -2,7 +2,10 @@ import React from "react";
 import { prisma } from "@/lib/db";
 import { notFound } from "next/navigation";
 import Image from "next/image";
-import ProductDetailsClient, { ScrollToTopButton } from "./ProductDetailsClient";
+import ProductDetailsClient, {
+  ProductPrimaryImage,
+  ScrollToTopButton,
+} from "./ProductDetailsClient";
 import styles from "./product-details.module.css";
 
 export const dynamic = "force-dynamic";
@@ -42,9 +45,13 @@ export default async function ProductPage({ params }: ProductPageProps) {
     slug: product.slug,
     description: product.description,
     price: Number(product.price),
+    product_category: product.product_category,
     size_chart: product.size_chart,
     images: product.images.map((img) => ({
-      image_url: img.image_url,
+      image_url:
+        img.image_url.startsWith("/uploads/") && !img.image_url.startsWith("/uploads/boardroom-docs/")
+          ? `/api/media/${encodeURIComponent(img.image_url.slice("/uploads/".length))}`
+          : img.image_url,
     })),
     variants: product.variants.map((v) => ({
       id: v.id,
@@ -54,8 +61,8 @@ export default async function ProductPage({ params }: ProductPageProps) {
     })),
   };
 
-  const images = product.images.length > 0
-    ? product.images.map((img) => img.image_url)
+  const images = serializedProduct.images.length > 0
+    ? serializedProduct.images.map((img) => img.image_url)
     : ["/imagens/COLECAO/01.jpg"];
 
   const firstImage = images[0];
@@ -68,17 +75,8 @@ export default async function ProductPage({ params }: ProductPageProps) {
       <div className={styles.container}>
         {/* Grid Unificado de 2 Colunas com bordas compartilhadas de 1px */}
         <div className={styles.unifiedGrid}>
-          {/* Linha 1 - Coluna 1: Primeira Foto */}
-          <div className={styles.imageCard}>
-            <Image
-              src={firstImage}
-              alt={product.name}
-              fill
-              sizes="(max-width: 768px) 100vw, 50vw"
-              className={styles.productImage}
-              priority
-            />
-          </div>
+          {/* Linha 1 - Coluna 1: Primeira Foto (reage ao clique nas bolinhas de cor) */}
+          <ProductPrimaryImage defaultImageUrl={firstImage} alt={product.name} />
 
           {/* Linha 1 - Coluna 2: Detalhes e Compra */}
           <ProductDetailsClient product={serializedProduct} />

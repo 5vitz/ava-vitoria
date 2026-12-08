@@ -3,6 +3,7 @@ import { prisma } from "@/lib/db";
 import { getMediaAssets, getActiveStoreCollectionId } from "../grid-manager/actions";
 import MediaLibraryClient from "./MediaLibraryClient";
 import AdminHeader from "../AdminHeader";
+import adminStyles from "../admin-cockpit.module.css";
 import styles from "./media-library.module.css";
 
 export const dynamic = "force-dynamic";
@@ -56,7 +57,7 @@ export default async function MediaLibraryPage({ searchParams }: PageProps) {
   }));
 
   return (
-    <div className={styles.adminContainer}>
+    <div className={`${adminStyles.adminLayout} ${styles.adminContainer}`}>
       <AdminHeader />
 
       <main className={styles.adminMain}>
