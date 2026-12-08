@@ -128,9 +128,9 @@ export default function DesignSystemForm({
     message: "",
   });
 
-  // Cards horizontais retráteis em 100% largura (padrão oficial do Cockpit)
-  const [openColors, setOpenColors] = useState(true);
-  const [openTypography, setOpenTypography] = useState(true);
+  // Cards horizontais retráteis em 100% largura (todos recolhidos por padrão)
+  const [openColors, setOpenColors] = useState(false);
+  const [openTypography, setOpenTypography] = useState(false);
 
   // Dropdown customizado com preview instantâneo no :hover (sem precisar clicar)
   const [collectionFontMenuOpen, setCollectionFontMenuOpen] = useState(false);

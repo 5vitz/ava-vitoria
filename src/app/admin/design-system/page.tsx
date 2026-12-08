@@ -1,21 +1,18 @@
 import React from "react";
 import { prisma } from "@/lib/db";
-import { getSiteLockConfig } from "@/lib/siteLockActions";
 import DesignSystemForm from "./DesignSystemForm";
-import SiteLockControl from "../SiteLockControl";
 import AdminHeader from "../AdminHeader";
 import styles from "../admin-cockpit.module.css";
 
 export const dynamic = "force-dynamic";
 
 export default async function DesignSystemPage() {
-  const [settings, lockConfig, activeColSetting] = await Promise.all([
+  const [settings, activeColSetting] = await Promise.all([
     prisma.siteSettings.findUnique({
       where: {
         config_key: "design_system",
       },
     }),
-    getSiteLockConfig(),
     prisma.siteSettings.findUnique({
       where: {
         config_key: "active_collection",
@@ -78,13 +75,8 @@ export default async function DesignSystemPage() {
       <main className={styles.mainContainer}>
         <div className={styles.deptModuleHeader}>
           <h1 className={styles.moduleTitle}>Design System &amp; Identidade Visual</h1>
-          <span className={styles.partnerOwnerBadge}>Vitrine Pública</span>
+          <span className={styles.partnerOwnerBadge}>Titular: Tripoint</span>
         </div>
-
-        <SiteLockControl
-          initialIsLocked={lockConfig.isLocked}
-          initialPassword={lockConfig.password}
-        />
 
         <DesignSystemForm
           initialData={initialData}

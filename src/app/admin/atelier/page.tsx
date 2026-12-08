@@ -5,6 +5,7 @@ import Link from 'next/link';
 import AdminHeader from '../AdminHeader';
 import styles from '../admin-cockpit.module.css';
 import InstagramPublisherCard from './InstagramPublisherCard';
+import DesignSystemForm from '../design-system/DesignSystemForm';
 
 interface CollectionItem {
   id: string;
@@ -26,9 +27,14 @@ export default function AtelierPage() {
   const [newColSeason, setNewColSeason] = useState('Outono');
   const [feedbackMsg, setFeedbackMsg] = useState<string | null>(null);
 
-  // Accordions no padrão exato dos Deptos 01, 02 e 07
-  const [openCollections, setOpenCollections] = useState(true);
+  // Accordions no padrão exato dos Deptos 01, 02 e 07 (todos recolhidos por padrão)
+  const [openCollections, setOpenCollections] = useState(false);
   const [openMedia, setOpenMedia] = useState(false);
+  const [openDesignSystem, setOpenDesignSystem] = useState(false);
+  const [designSystemPayload, setDesignSystemPayload] = useState<{
+    data: any;
+    activeCollectionTitle: string;
+  } | null>(null);
 
   const triggerFeedback = (msg: string) => {
     setFeedbackMsg(msg);
@@ -51,9 +57,25 @@ export default function AtelierPage() {
     }
   }, []);
 
+  const fetchDesignSystem = useCallback(async () => {
+    try {
+      const res = await fetch('/api/admin/design-system', { cache: 'no-store' });
+      const json = await res.json();
+      if (json.success && json.data) {
+        setDesignSystemPayload({
+          data: json.data,
+          activeCollectionTitle: json.activeCollectionTitle || 'Coleção Nova Era 2026',
+        });
+      }
+    } catch {
+      // Silencioso
+    }
+  }, []);
+
   useEffect(() => {
     fetchCollections();
-  }, [fetchCollections]);
+    fetchDesignSystem();
+  }, [fetchCollections, fetchDesignSystem]);
 
   const handleSetActiveStorefront = async (collectionId: string) => {
     try {
@@ -357,6 +379,58 @@ export default function AtelierPage() {
         {/* CARD 3 · INSTAGRAM — PREVIEW 3×3 & AGENTE PUBLICADOR (META API)     */}
         {/* =================================================================== */}
         <InstagramPublisherCard onNotify={triggerFeedback} />
+
+        {/* =================================================================== */}
+        {/* CARD 4 · DESIGN SYSTEM & IDENTIDADE VISUAL (RECOLHIDO POR PADRÃO)   */}
+        {/* =================================================================== */}
+        <section className={styles.moduleCard}>
+          <div
+            className={styles.accordionHeaderBar}
+            onClick={() => setOpenDesignSystem(!openDesignSystem)}
+          >
+            <div className={styles.accordionTitleGroup}>
+              <h2 className={styles.cardHeadingNoBorder}>
+                Design System &amp; Identidade Visual
+              </h2>
+            </div>
+
+            <div className={styles.accordionRightGroup} onClick={(e) => e.stopPropagation()}>
+              <Link
+                href="/admin/design-system"
+                className={styles.btnSecondary}
+                style={{ padding: '4px 10px', fontSize: '11px' }}
+              >
+                Abrir em Tela Cheia ↗
+              </Link>
+              <button
+                type="button"
+                onClick={() => setOpenDesignSystem(!openDesignSystem)}
+                className={`${styles.accordionToggleBtn} ${
+                  openDesignSystem ? styles.accordionToggleBtnOpen : ''
+                }`}
+                aria-label={openDesignSystem ? 'Recolher' : 'Expandir'}
+                title={openDesignSystem ? 'Recolher' : 'Expandir'}
+              >
+                {openDesignSystem ? '▴' : '▾'}
+              </button>
+            </div>
+          </div>
+
+          {openDesignSystem && (
+            <div className={styles.accordionBody}>
+              {designSystemPayload ? (
+                <DesignSystemForm
+                  initialData={designSystemPayload.data}
+                  activeCollectionTitle={designSystemPayload.activeCollectionTitle}
+                />
+              ) : (
+                <div className={styles.textMutedSmall}>
+                  Carregando configurações do Design System...
+                </div>
+              )}
+            </div>
+          )}
+        </section>
       </main>
     </div>
   );

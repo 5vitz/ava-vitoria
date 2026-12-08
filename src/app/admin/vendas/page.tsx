@@ -18,7 +18,7 @@ export default function VendasPage() {
   const [feedback, setFeedback] = useState<string | null>(null);
 
   // Accordions no padrão exato dos Deptos 01, 02, 05, 07 e 08
-  const [openRelatorioNfe, setOpenRelatorioNfe] = useState(true);
+  const [openRelatorioNfe, setOpenRelatorioNfe] = useState(false);
   const [openAnaliseSac, setOpenAnaliseSac] = useState(false);
   const [openCampanhas, setOpenCampanhas] = useState(false);
 

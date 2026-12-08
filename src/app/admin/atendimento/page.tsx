@@ -44,8 +44,8 @@ const STATUS_LABEL: Record<SacTicketRecord['status'], string> = {
 export default function AtendimentoAdminPage() {
   const [feedback, setFeedback] = useState<string | null>(null);
 
-  // Accordions no padrão exato dos Deptos 01, 02, 07 e 08
-  const [openAtendimento, setOpenAtendimento] = useState(true);
+  // Accordions no padrão exato dos Deptos 01, 02, 07 e 08 (todos recolhidos por padrão)
+  const [openAtendimento, setOpenAtendimento] = useState(false);
   const [openKnowledgeBase, setOpenKnowledgeBase] = useState(false);
   const [openTickets, setOpenTickets] = useState(false);
   const [openEntregas, setOpenEntregas] = useState(false);
