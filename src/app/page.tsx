@@ -88,7 +88,7 @@ export default async function Home() {
         {/* Seção Hero / Banner Principal */}
         <section className={styles.hero}>
           <Image
-            src="/imagens/HERO/hero-orange-vitoria.png"
+            src="/imagens/HERO/hero-orange-vitoria-bw.png"
             alt="AVA Sem Limites Banner Desktop"
             fill
             priority
