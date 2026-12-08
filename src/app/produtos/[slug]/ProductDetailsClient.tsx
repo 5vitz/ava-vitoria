@@ -153,30 +153,61 @@ export default function ProductDetailsClient({ product }: ProductDetailsClientPr
     setMounted(true);
   }, []);
 
-  // Ao clicar em uma bolinha de cor, troca instantaneamente a imagem da camiseta correspondente
-  const handleSelectColor = (color: string, colorIdx: number) => {
+  // Ao clicar em uma bolinha de cor, troca a foto SOMENTE se houver foto específica daquela cor (priorizando Frente)
+  const handleSelectColor = (color: string) => {
     setSelectedColor(color);
-    if (product.images.length > 1) {
-      const normalized = color
+    if (product.images.length <= 1) return;
+
+    const normalized = color
+      .toLowerCase()
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .trim();
+
+    const firstToken = normalized.split(/[\s-]+/)[0];
+    const COLOR_CODE_ALIASES: Record<string, string[]> = {
+      preto: ["preto", "preta", "black", "_prt", "-prt", "_est", "-est"],
+      branco: ["branco", "branca", "white", "_brc", "-brc"],
+      off: ["off-white", "offwhite", "off_white", "_off", "-off"],
+      chumbo: ["chumbo", "_chm", "-chm"],
+      verde: ["verde", "musgo", "_mus", "-mus"],
+      musgo: ["musgo", "verde", "_mus", "-mus"],
+      azul: ["marinho", "azul", "_mar", "-mar"],
+      marinho: ["marinho", "azul", "_mar", "-mar"],
+      areia: ["areia", "bege", "_are", "-are"],
+      bege: ["bege", "areia", "_are", "-are"],
+      cinza: ["cinza", "mescla", "_mes", "-mes"],
+      mescla: ["mescla", "cinza", "_mes", "-mes"],
+      bordo: ["bordo", "_bor", "-bor"],
+    };
+
+    const tokens = COLOR_CODE_ALIASES[firstToken] || [firstToken];
+    const normalizeUrl = (u: string) =>
+      u
         .toLowerCase()
         .normalize("NFD")
         .replace(/[\u0300-\u036f]/g, "");
-      const matched =
-        product.images.find((img) =>
-          img.image_url
-            .toLowerCase()
-            .normalize("NFD")
-            .replace(/[\u0300-\u036f]/g, "")
-            .includes(normalized.split(" ")[0])
-        ) || product.images[colorIdx % product.images.length];
 
-      if (matched?.image_url) {
-        window.dispatchEvent(
-          new CustomEvent("ava:product-color-image", {
-            detail: { imageUrl: matched.image_url },
-          })
-        );
-      }
+    const isBackPhoto = (u: string) =>
+      /(costas|back|verso)/i.test(normalizeUrl(u));
+
+    const matchingImages = product.images.filter((img) => {
+      const url = normalizeUrl(img.image_url);
+      return tokens.some((tok) => tok.length >= 3 && url.includes(tok));
+    });
+
+    // Prioriza sempre a foto de FRENTE da cor selecionada; se não existir foto específica para a cor, mantém a foto principal (nunca troca para costas)
+    const matched =
+      matchingImages.find((img) => !isBackPhoto(img.image_url)) ||
+      matchingImages[0] ||
+      product.images[0];
+
+    if (matched?.image_url) {
+      window.dispatchEvent(
+        new CustomEvent("ava:product-color-image", {
+          detail: { imageUrl: matched.image_url },
+        })
+      );
     }
   };
 
@@ -264,11 +295,11 @@ export default function ProductDetailsClient({ product }: ProductDetailsClientPr
               Cor: <strong>{selectedColor || "Selecione"}</strong>
             </span>
             <div className={styles.colorSwatchesRow}>
-              {availableColors.map((color, idx) => (
+              {availableColors.map((color) => (
                 <button
                   key={color}
                   type="button"
-                  onClick={() => handleSelectColor(color, idx)}
+                  onClick={() => handleSelectColor(color)}
                   className={`${styles.colorSwatchBtn} ${
                     selectedColor === color ? styles.colorSwatchBtnActive : ""
                   }`}
