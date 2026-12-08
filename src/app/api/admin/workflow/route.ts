@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { revalidatePath } from "next/cache";
 import crypto from "crypto";
 import { getServerSession } from "next-auth/next";
 import { authOptions } from "@/app/api/auth/[...nextauth]/route";
@@ -462,20 +463,69 @@ export async function POST(req: Request) {
         .replace(/[^\w\s-]/g, "")
         .replace(/[\s_-]+/g, "-");
 
-      const existingCol = await prisma.collection.findFirst({
-        where: { name: cleanName },
+      // Identifica a coleção ativa da vitrine (ou já vinculada ao charter) para atualizar no lugar sem duplicar
+      const activeColSetting = await prisma.siteSettings.findUnique({
+        where: { config_key: "active_collection" },
       });
+      const activeStoreColId = (activeColSetting?.config_value as any)?.collection_id as string | undefined;
+      const targetColId = activeStoreColId || state.activeCharter?.collectionDbId;
 
-      const col =
-        existingCol ||
-        (await prisma.collection.create({
-          data: {
-            name: cleanName,
-            slug: `${slugBase}-${Date.now()}`,
-            year: cleanYear,
-            season: cleanSeason,
-          },
-        }));
+      let col = targetColId
+        ? await prisma.collection.findUnique({ where: { id: targetColId } })
+        : null;
+
+      if (col) {
+        // Se já existir outra coleção duplicada com o mesmo nome, evita conflito de unique preservando os produtos da vitrine ativa
+        const nameConflict = await prisma.collection.findFirst({
+          where: { name: cleanName, NOT: { id: col.id } },
+          include: { _count: { select: { products: true } } },
+        });
+        if (nameConflict) {
+          if (nameConflict._count.products === 0) {
+            await prisma.collection.delete({ where: { id: nameConflict.id } });
+            col = await prisma.collection.update({
+              where: { id: col.id },
+              data: { name: cleanName, year: cleanYear, season: cleanSeason },
+            });
+          } else {
+            col = await prisma.collection.update({
+              where: { id: nameConflict.id },
+              data: { year: cleanYear, season: cleanSeason },
+            });
+            await prisma.siteSettings.upsert({
+              where: { config_key: "active_collection" },
+              update: { config_value: { collection_id: col.id } },
+              create: { config_key: "active_collection", config_value: { collection_id: col.id } },
+            });
+          }
+        } else {
+          col = await prisma.collection.update({
+            where: { id: col.id },
+            data: {
+              name: cleanName,
+              year: cleanYear,
+              season: cleanSeason,
+            },
+          });
+        }
+      } else {
+        const existingCol = await prisma.collection.findFirst({
+          where: { name: cleanName },
+        });
+        col = existingCol
+          ? await prisma.collection.update({
+              where: { id: existingCol.id },
+              data: { year: cleanYear, season: cleanSeason },
+            })
+          : await prisma.collection.create({
+              data: {
+                name: cleanName,
+                slug: `${slugBase}-${Date.now()}`,
+                year: cleanYear,
+                season: cleanSeason,
+              },
+            });
+      }
 
       state.activeCharter = {
         id: charterId,
@@ -493,6 +543,9 @@ export async function POST(req: Request) {
       };
 
       await saveWorkflowState(state);
+      revalidatePath("/");
+      revalidatePath("/admin/design-system");
+      revalidatePath("/admin/atelier");
       return NextResponse.json({
         success: true,
         message: `💾 Os 5 Pilares da Coleção "${cleanName}" (${totalPieces} peças dimensionadas no Catálogo Dimona) foram salvos no Banco de Dados! Você já pode trabalhar em lote no Atelier (Depto 08).`,

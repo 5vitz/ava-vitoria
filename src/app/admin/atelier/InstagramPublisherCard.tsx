@@ -24,6 +24,16 @@ export default function InstagramPublisherCard({ onNotify }: InstagramPublisherC
   const [posts, setPosts] = useState<InstagramPostRecord[]>([]);
   const [metaConfigured, setMetaConfigured] = useState(false);
   const [gridItems, setGridItems] = useState<ProductGridItem[]>([]);
+  const [savedArts, setSavedArts] = useState<
+    Array<{
+      filename: string;
+      url: string;
+      label: string;
+      artworkCode: string;
+      is300Dpi: boolean;
+      createdAt: string;
+    }>
+  >([]);
 
   // Composer do Post
   const [selectedImageUrl, setSelectedImageUrl] = useState('');
@@ -57,8 +67,9 @@ export default function InstagramPublisherCard({ onNotify }: InstagramPublisherC
     try {
       const res = await fetch('/api/admin/product-grid', { cache: 'no-store' });
       const data = await res.json();
-      if (data.success && Array.isArray(data.items)) {
-        setGridItems(data.items);
+      if (data.success) {
+        if (Array.isArray(data.items)) setGridItems(data.items);
+        if (Array.isArray(data.savedArts)) setSavedArts(data.savedArts);
       }
     } catch {
       // ignore
@@ -233,13 +244,22 @@ export default function InstagramPublisherCard({ onNotify }: InstagramPublisherC
 
               <div>
                 <label className={styles.formLabel}>
-                  1. Escolher Peça da Coleção (Depto 07)
+                  1. Escolher Arte ou Peça da Coleção (Depto 07)
                 </label>
                 <select
                   value={selectedImageUrl}
                   onChange={(e) => {
                     const url = e.target.value;
                     setSelectedImageUrl(url);
+                    const foundArt = savedArts.find((a) => a.url === url);
+                    if (foundArt) {
+                      setProductLabel(
+                        foundArt.label
+                          ? `${foundArt.label} (${foundArt.artworkCode || 'ART'})`
+                          : `Arte ${foundArt.artworkCode || 'AVA'}`
+                      );
+                      return;
+                    }
                     const found = colorChoices.find(
                       (c) =>
                         c.lookbookUrl === url ||
@@ -253,27 +273,42 @@ export default function InstagramPublisherCard({ onNotify }: InstagramPublisherC
                   }}
                   className={styles.formSelect}
                 >
-                  <option value="">Selecione uma peça pronta do Depto 07...</option>
-                  {colorChoices.map((c) => (
-                    <React.Fragment key={`${c.artworkCode}-${c.productModelId}-${c.colorCode}`}>
-                      {c.lookbookUrl && (
-                        <option value={c.lookbookUrl}>
-                          [Lookbook 9:16] {c.artworkTitle} · {c.productName} · {c.colorName}
+                  <option value="">
+                    Selecione uma arte ou peça do Depto 07 ({savedArts.length + colorChoices.length} disponíveis)...
+                  </option>
+                  {savedArts.length > 0 && (
+                    <optgroup label="Artes Criadas no Depto 07">
+                      {savedArts.map((a) => (
+                        <option key={a.filename} value={a.url}>
+                          [Arte {a.is300Dpi ? '300 DPI' : 'Original'}] {a.label || 'Sem nome'} ({a.artworkCode || 'ART'})
                         </option>
-                      )}
-                      {c.vitrineMockupUrl && (
-                        <option value={c.vitrineMockupUrl}>
-                          [Vitrine Modelo] {c.artworkTitle} · {c.productName} · {c.colorName}
-                        </option>
-                      )}
-                      <option value={c.mockupFrontUrl}>
-                        [Mockup] {c.artworkTitle} · {c.productName} · {c.colorName}
-                      </option>
-                      <option value={c.designFrontUrl}>
-                        [Arte Pura] {c.artworkTitle} · {c.colorName}
-                      </option>
-                    </React.Fragment>
-                  ))}
+                      ))}
+                    </optgroup>
+                  )}
+                  {colorChoices.length > 0 && (
+                    <optgroup label="Peças da Grade (Camisetas & Lookbooks)">
+                      {colorChoices.map((c) => (
+                        <React.Fragment key={`${c.artworkCode}-${c.productModelId}-${c.colorCode}`}>
+                          {c.lookbookUrl && (
+                            <option value={c.lookbookUrl}>
+                              [Lookbook 9:16] {c.artworkTitle} · {c.productName} · {c.colorName}
+                            </option>
+                          )}
+                          {c.vitrineMockupUrl && (
+                            <option value={c.vitrineMockupUrl}>
+                              [Vitrine Modelo] {c.artworkTitle} · {c.productName} · {c.colorName}
+                            </option>
+                          )}
+                          <option value={c.mockupFrontUrl}>
+                            [Mockup] {c.artworkTitle} · {c.productName} · {c.colorName}
+                          </option>
+                          <option value={c.designFrontUrl}>
+                            [Arte Pura] {c.artworkTitle} · {c.colorName}
+                          </option>
+                        </React.Fragment>
+                      ))}
+                    </optgroup>
+                  )}
                 </select>
               </div>
 
