@@ -4,8 +4,11 @@ import React, { useState, useEffect } from "react";
 import { saveDesignSystem } from "./actions";
 import styles from "../admin-cockpit.module.css";
 
-// Seleção cirúrgica de fontes do Google Fonts (incluindo todas as fontes display/coleções da AVA)
+// Seleção cirúrgica de fontes (incluindo Exotc350 da marca AVA + fontes display + 50 Google Fonts)
 const GOOGLE_FONTS = [
+  // Fonte Oficial da Marca AVA (Menu)
+  "Exotc350",
+
   // Display / Conceituais (Títulos de Coleções AVA)
   "Geostar",
   "Gruppo",
@@ -75,6 +78,13 @@ const GOOGLE_FONTS = [
   "Sometype Mono",
 ];
 
+interface CustomFontItem {
+  name: string;
+  filename: string;
+  url: string;
+  format: string;
+}
+
 interface DesignSystemFormProps {
   activeCollectionTitle: string;
   initialData: {
@@ -111,6 +121,8 @@ export default function DesignSystemForm({
   });
   const [effects, setEffects] = useState(initialData.effects);
   const [saving, setSaving] = useState(false);
+  const [installingFont, setInstallingFont] = useState(false);
+  const [customFonts, setCustomFonts] = useState<CustomFontItem[]>([]);
   const [status, setStatus] = useState<{ type: "success" | "error" | null; message: string }>({
     type: null,
     message: "",
@@ -123,10 +135,45 @@ export default function DesignSystemForm({
   // Dropdown customizado com preview instantâneo no :hover (sem precisar clicar)
   const [collectionFontMenuOpen, setCollectionFontMenuOpen] = useState(false);
   const [hoveredCollectionFont, setHoveredCollectionFont] = useState<string | null>(null);
-  const loadedFontsRef = React.useRef<Set<string>>(new Set());
+  const loadedFontsRef = React.useRef<Set<string>>(new Set(["Exotc350"]));
   const fontDropdownRef = React.useRef<HTMLDivElement | null>(null);
 
   const previewCollectionFont = hoveredCollectionFont || fonts.collection_title_family;
+
+  const allFontsList = React.useMemo(() => {
+    const customNames = customFonts.map((f) => f.name);
+    return Array.from(new Set(["Exotc350", ...customNames, ...GOOGLE_FONTS]));
+  }, [customFonts]);
+
+  // Injeta @font-face ao vivo para qualquer fonte customizada instalada
+  const injectCustomFontFaces = (list: CustomFontItem[]) => {
+    const styleId = "ava-custom-fonts-live";
+    let el = document.getElementById(styleId) as HTMLStyleElement | null;
+    if (!el) {
+      el = document.createElement("style");
+      el.id = styleId;
+      document.head.appendChild(el);
+    }
+    el.textContent = list
+      .map(
+        (f) =>
+          `@font-face { font-family: "${f.name.replace(/"/g, "")}"; src: url("${f.url}") format("${f.format || "truetype"}"); font-display: swap; }`
+      )
+      .join("\n");
+    list.forEach((f) => loadedFontsRef.current.add(f.name));
+  };
+
+  useEffect(() => {
+    fetch("/api/fonts", { cache: "no-store" })
+      .then((r) => r.json())
+      .then((d) => {
+        if (d.success && Array.isArray(d.fonts)) {
+          setCustomFonts(d.fonts);
+          injectCustomFontFaces(d.fonts);
+        }
+      })
+      .catch(() => {});
+  }, []);
 
   // Fecha o dropdown ao clicar fora
   useEffect(() => {
@@ -141,7 +188,7 @@ export default function DesignSystemForm({
     return () => document.removeEventListener("mousedown", handleOutside);
   }, [collectionFontMenuOpen]);
 
-  // Carrega dinamicamente cada fonte sob demanda e mantém em cache no <head> (troca instantânea no hover!)
+  // Carrega dinamicamente cada fonte Google sob demanda e mantém em cache no <head>
   const ensureGoogleFontLoaded = (fontName: string) => {
     if (!fontName || loadedFontsRef.current.has(fontName)) return;
     loadedFontsRef.current.add(fontName);
@@ -159,6 +206,40 @@ export default function DesignSystemForm({
       ensureGoogleFontLoaded(hoveredCollectionFont);
     }
   }, [fonts.title_family, fonts.collection_title_family, fonts.body_family, hoveredCollectionFont]);
+
+  const handleInstallCustomFont = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+
+    setInstallingFont(true);
+    setStatus({ type: null, message: "" });
+    try {
+      const form = new FormData();
+      form.append("file", file);
+      const res = await fetch("/api/fonts", { method: "POST", body: form });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        setStatus({ type: "error", message: data.error || "Erro ao instalar fonte." });
+        return;
+      }
+      if (Array.isArray(data.fonts)) {
+        setCustomFonts(data.fonts);
+        injectCustomFontFaces(data.fonts);
+      }
+      if (data.font?.name) {
+        setFonts((prev) => ({ ...prev, collection_title_family: data.font.name }));
+      }
+      setStatus({
+        type: "success",
+        message: `${data.message} Clique em "Salvar Design System" para publicar na vitrine.`,
+      });
+    } catch {
+      setStatus({ type: "error", message: "Erro de conexão ao instalar fonte." });
+    } finally {
+      setInstallingFont(false);
+    }
+  };
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -389,9 +470,11 @@ export default function DesignSystemForm({
                         zIndex: 50,
                       }}
                     >
-                      {GOOGLE_FONTS.map((font) => {
+                      {allFontsList.map((font) => {
                         const isSelected = fonts.collection_title_family === font;
                         const isHovered = hoveredCollectionFont === font;
+                        const isCustom =
+                          font === "Exotc350" || customFonts.some((cf) => cf.name === font);
                         return (
                           <button
                             key={`col-${font}`}
@@ -425,13 +508,43 @@ export default function DesignSystemForm({
                               cursor: "pointer",
                             }}
                           >
-                            <span>{font}</span>
+                            <span>
+                              {font}
+                              {isCustom && (
+                                <span style={{ fontSize: "10px", opacity: 0.65, marginLeft: "6px" }}>
+                                  (AVA)
+                                </span>
+                              )}
+                            </span>
                             {isSelected && <span style={{ fontSize: "11px" }}>✓</span>}
                           </button>
                         );
                       })}
                     </div>
                   )}
+
+                  <label
+                    className={styles.btnSecondary}
+                    style={{
+                      display: "inline-flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      marginTop: "8px",
+                      width: "100%",
+                      cursor: installingFont ? "wait" : "pointer",
+                      fontSize: "11.5px",
+                    }}
+                    title="Envie arquivos .ttf, .otf, .woff ou .woff2 da coleção do Tripoint"
+                  >
+                    {installingFont ? "Instalando fonte..." : "+ Instalar Fonte (.ttf / .otf / .woff2)"}
+                    <input
+                      type="file"
+                      accept=".ttf,.otf,.woff,.woff2"
+                      disabled={installingFont}
+                      onChange={handleInstallCustomFont}
+                      style={{ display: "none" }}
+                    />
+                  </label>
                 </div>
 
                 <div

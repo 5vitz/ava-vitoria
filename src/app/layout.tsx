@@ -46,12 +46,22 @@ export default async function RootLayout({
 }>) {
   let config = defaultSettings;
 
+  let customFonts: Array<{ name: string; url: string; format: string }> = [];
+
   try {
-    const settings = await prisma.siteSettings.findUnique({
-      where: {
-        config_key: "design_system",
-      },
-    });
+    const [settings, customFontsRow] = await Promise.all([
+      prisma.siteSettings.findUnique({
+        where: {
+          config_key: "design_system",
+        },
+      }),
+      prisma.siteSettings.findUnique({
+        where: {
+          config_key: "ava_custom_fonts_v1",
+        },
+      }),
+    ]);
+
     if (settings) {
       const dbVal = settings.config_value as Partial<typeof defaultSettings>;
       config = {
@@ -62,19 +72,46 @@ export default async function RootLayout({
         effects: { ...defaultSettings.effects, ...(dbVal.effects || {}) },
       };
     }
+
+    if (customFontsRow?.config_value && Array.isArray(customFontsRow.config_value)) {
+      customFonts = customFontsRow.config_value as Array<{ name: string; url: string; format: string }>;
+    }
   } catch (error) {
     console.error("Erro ao carregar design system do banco, usando fallback:", error);
   }
 
-  // Sanitizar os nomes das fontes para a URL do Google Fonts
+  const localFontNames = new Set(["exotc350", ...customFonts.map((f) => f.name.toLowerCase())]);
+
+  // Sanitizar os nomes das fontes para a URL do Google Fonts (ignorando fontes locais/instaladas)
   const titleFontFamily = config.fonts.title_family || "Outfit";
   const collectionTitleFontFamily = config.fonts.collection_title_family || "Geostar";
   const bodyFontFamily = config.fonts.body_family || "Plus Jakarta Sans";
-  
-  const titleFontUrl = titleFontFamily.replace(/ /g, "+");
-  const collectionTitleFontUrl = collectionTitleFontFamily.replace(/ /g, "+");
-  const bodyFontUrl = bodyFontFamily.replace(/ /g, "+");
-  const googleFontsUrl = `https://fonts.googleapis.com/css2?family=${titleFontUrl}:wght@400;600;700;800&family=${collectionTitleFontUrl}:wght@400;600;700&family=${bodyFontUrl}:wght@200;300;400;500&family=Gruppo&family=Syncopate:wght@700&family=Unbounded:wght@700;900&family=Stardos+Stencil:wght@400&family=Rubik+Spray+Paint&family=Rock+Salt&family=WindSong:wght@400;500&family=Raleway+Dots&family=Sedgwick+Ave+Display&family=Geostar&display=swap`;
+
+  const dynamicGoogleFamilies: string[] = [];
+  if (!localFontNames.has(titleFontFamily.toLowerCase())) {
+    dynamicGoogleFamilies.push(`family=${titleFontFamily.replace(/ /g, "+")}:wght@400;600;700;800`);
+  }
+  if (!localFontNames.has(collectionTitleFontFamily.toLowerCase())) {
+    dynamicGoogleFamilies.push(`family=${collectionTitleFontFamily.replace(/ /g, "+")}:wght@400;600;700`);
+  }
+  if (!localFontNames.has(bodyFontFamily.toLowerCase())) {
+    dynamicGoogleFamilies.push(`family=${bodyFontFamily.replace(/ /g, "+")}:wght@200;300;400;500`);
+  }
+
+  const googleFontsUrl = `https://fonts.googleapis.com/css2?${dynamicGoogleFamilies.join("&")}${dynamicGoogleFamilies.length ? "&" : ""}family=Gruppo&family=Syncopate:wght@700&family=Unbounded:wght@700;900&family=Stardos+Stencil:wght@400&family=Rubik+Spray+Paint&family=Rock+Salt&family=WindSong:wght@400;500&family=Raleway+Dots&family=Sedgwick+Ave+Display&family=Geostar&display=swap`;
+
+  const customFontFaceCss = customFonts
+    .map(
+      (f) => `
+          @font-face {
+            font-family: "${f.name.replace(/"/g, "")}";
+            src: url("${f.url}") format("${f.format || "truetype"}");
+            font-weight: normal;
+            font-style: normal;
+            font-display: swap;
+          }`
+    )
+    .join("\n");
 
   // Construção da textura Halftone de retícula clássica em 45 graus (staggered 8x8 grid)
   const isLightTheme = config.theme === "light" || config.colors.bg.toLowerCase() === "#ffffff";
@@ -98,8 +135,9 @@ export default async function RootLayout({
         {/* Importação dinâmica das fontes salvas no banco */}
         <link rel="stylesheet" href={googleFontsUrl} />
 
-        {/* Injeção em tempo real das variáveis CSS estéticas da Alma da marca */}
+        {/* Injeção em tempo real das variáveis CSS estéticas da Alma da marca + fontes instaladas */}
         <style dangerouslySetInnerHTML={{ __html: `
+          ${customFontFaceCss}
           :root {
             --color-bg: ${config.colors.bg};
             --color-accent: ${config.colors.accent};
