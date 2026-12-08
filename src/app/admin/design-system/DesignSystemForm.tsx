@@ -76,6 +76,7 @@ const GOOGLE_FONTS = [
 ];
 
 interface DesignSystemFormProps {
+  activeCollectionTitle: string;
   initialData: {
     theme: string;
     colors: {
@@ -99,7 +100,10 @@ interface DesignSystemFormProps {
   };
 }
 
-export default function DesignSystemForm({ initialData }: DesignSystemFormProps) {
+export default function DesignSystemForm({
+  activeCollectionTitle,
+  initialData,
+}: DesignSystemFormProps) {
   const [colors, setColors] = useState(initialData.colors);
   const [fonts, setFonts] = useState({
     ...initialData.fonts,
@@ -116,27 +120,45 @@ export default function DesignSystemForm({ initialData }: DesignSystemFormProps)
   const [openColors, setOpenColors] = useState(true);
   const [openTypography, setOpenTypography] = useState(true);
 
-  // Carrega dinamicamente as fontes escolhidas para preview ao vivo no formulário
+  // Dropdown customizado com preview instantâneo no :hover (sem precisar clicar)
+  const [collectionFontMenuOpen, setCollectionFontMenuOpen] = useState(false);
+  const [hoveredCollectionFont, setHoveredCollectionFont] = useState<string | null>(null);
+  const loadedFontsRef = React.useRef<Set<string>>(new Set());
+  const fontDropdownRef = React.useRef<HTMLDivElement | null>(null);
+
+  const previewCollectionFont = hoveredCollectionFont || fonts.collection_title_family;
+
+  // Fecha o dropdown ao clicar fora
   useEffect(() => {
-    const linkId = "google-fonts-preview-link";
-    let linkElement = document.getElementById(linkId) as HTMLLinkElement;
+    if (!collectionFontMenuOpen) return;
+    const handleOutside = (e: MouseEvent) => {
+      if (fontDropdownRef.current && !fontDropdownRef.current.contains(e.target as Node)) {
+        setCollectionFontMenuOpen(false);
+        setHoveredCollectionFont(null);
+      }
+    };
+    document.addEventListener("mousedown", handleOutside);
+    return () => document.removeEventListener("mousedown", handleOutside);
+  }, [collectionFontMenuOpen]);
 
-    if (!linkElement) {
-      linkElement = document.createElement("link");
-      linkElement.id = linkId;
-      linkElement.rel = "stylesheet";
-      document.head.appendChild(linkElement);
+  // Carrega dinamicamente cada fonte sob demanda e mantém em cache no <head> (troca instantânea no hover!)
+  const ensureGoogleFontLoaded = (fontName: string) => {
+    if (!fontName || loadedFontsRef.current.has(fontName)) return;
+    loadedFontsRef.current.add(fontName);
+    const link = document.createElement("link");
+    link.rel = "stylesheet";
+    link.href = `https://fonts.googleapis.com/css2?family=${fontName.replace(/ /g, "+")}:wght@300;400;600;700&display=swap`;
+    document.head.appendChild(link);
+  };
+
+  useEffect(() => {
+    ensureGoogleFontLoaded(fonts.title_family);
+    ensureGoogleFontLoaded(fonts.collection_title_family);
+    ensureGoogleFontLoaded(fonts.body_family);
+    if (hoveredCollectionFont) {
+      ensureGoogleFontLoaded(hoveredCollectionFont);
     }
-
-    const families = Array.from(
-      new Set([fonts.title_family, fonts.collection_title_family, fonts.body_family])
-    )
-      .filter(Boolean)
-      .map((f) => `family=${f.replace(/ /g, "+")}:wght@300;400;600;700`)
-      .join("&");
-
-    linkElement.href = `https://fonts.googleapis.com/css2?${families}&display=swap`;
-  }, [fonts.title_family, fonts.collection_title_family, fonts.body_family]);
+  }, [fonts.title_family, fonts.collection_title_family, fonts.body_family, hoveredCollectionFont]);
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -323,26 +345,93 @@ export default function DesignSystemForm({ initialData }: DesignSystemFormProps)
 
         {openTypography && (
           <div className={styles.accordionBody}>
-            {/* Controle dedicado + Prévia ao Vivo da Fonte do Título das Coleções */}
+            {/* Controle dedicado com preview no :hover + Prévia ao Vivo com o nome real da Vitrine Ativa */}
             <div className={styles.innerCard} style={{ marginBottom: "14px" }}>
-              <div className={styles.autoGridSmall} style={{ alignItems: "center" }}>
-                <div>
+              <div className={styles.autoGridSmall} style={{ alignItems: "start" }}>
+                <div ref={fontDropdownRef} style={{ position: "relative" }}>
                   <label className={styles.formLabel}>
-                    Fonte do Título das Coleções (Vitrine Pública)
+                    Fonte do Título das Coleções (Passe o mouse para testar)
                   </label>
-                  <select
+                  <button
+                    type="button"
+                    onClick={() => setCollectionFontMenuOpen((v) => !v)}
                     className={styles.formSelect}
-                    value={fonts.collection_title_family}
-                    onChange={(e) =>
-                      setFonts({ ...fonts, collection_title_family: e.target.value })
-                    }
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      textAlign: "left",
+                      cursor: "pointer",
+                      width: "100%",
+                    }}
                   >
-                    {GOOGLE_FONTS.map((font) => (
-                      <option key={`col-${font}`} value={font}>
-                        {font}
-                      </option>
-                    ))}
-                  </select>
+                    <span>{fonts.collection_title_family}</span>
+                    <span style={{ fontSize: "11px", opacity: 0.7 }}>
+                      {collectionFontMenuOpen ? "▴" : "▾"}
+                    </span>
+                  </button>
+
+                  {collectionFontMenuOpen && (
+                    <div
+                      onMouseLeave={() => setHoveredCollectionFont(null)}
+                      style={{
+                        position: "absolute",
+                        top: "100%",
+                        left: 0,
+                        right: 0,
+                        marginTop: "4px",
+                        maxHeight: "280px",
+                        overflowY: "auto",
+                        background: "#F5F5F8",
+                        border: "1px solid rgba(0, 0, 0, 0.28)",
+                        borderRadius: "3px",
+                        boxShadow: "0 10px 26px rgba(0, 0, 0, 0.18)",
+                        zIndex: 50,
+                      }}
+                    >
+                      {GOOGLE_FONTS.map((font) => {
+                        const isSelected = fonts.collection_title_family === font;
+                        const isHovered = hoveredCollectionFont === font;
+                        return (
+                          <button
+                            key={`col-${font}`}
+                            type="button"
+                            onMouseEnter={() => {
+                              ensureGoogleFontLoaded(font);
+                              setHoveredCollectionFont(font);
+                            }}
+                            onClick={() => {
+                              setFonts({ ...fonts, collection_title_family: font });
+                              setHoveredCollectionFont(null);
+                              setCollectionFontMenuOpen(false);
+                            }}
+                            style={{
+                              display: "flex",
+                              alignItems: "center",
+                              justifyContent: "space-between",
+                              width: "100%",
+                              padding: "7px 11px",
+                              border: "none",
+                              borderBottom: "1px solid rgba(0, 0, 0, 0.06)",
+                              background: isSelected
+                                ? "rgba(220, 38, 38, 0.14)"
+                                : isHovered
+                                ? "rgba(0, 0, 0, 0.07)"
+                                : "transparent",
+                              color: isSelected ? "#991B1B" : "#1D1D1F",
+                              fontWeight: isSelected ? 700 : 400,
+                              fontSize: "12.5px",
+                              textAlign: "left",
+                              cursor: "pointer",
+                            }}
+                          >
+                            <span>{font}</span>
+                            {isSelected && <span style={{ fontSize: "11px" }}>✓</span>}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
                 </div>
 
                 <div
@@ -356,19 +445,23 @@ export default function DesignSystemForm({ initialData }: DesignSystemFormProps)
                   }}
                 >
                   <div style={{ fontSize: "10.5px", color: "#6E6E73", marginBottom: "6px" }}>
-                    Pré-visualização do Título da Coleção na Vitrine ({fonts.collection_title_family})
+                    Vitrine Ativa —{" "}
+                    <strong>{previewCollectionFont}</strong>
+                    {hoveredCollectionFont && hoveredCollectionFont !== fonts.collection_title_family
+                      ? " (pré-visualização ao passar o mouse · clique para aplicar)"
+                      : " (selecionada)"}
                   </div>
                   <div
                     style={{
-                      fontFamily: `"${fonts.collection_title_family}", serif`,
-                      fontSize: "32px",
+                      fontFamily: `"${previewCollectionFont}", serif`,
+                      fontSize: "34px",
                       fontWeight: 400,
                       letterSpacing: "2px",
                       color: "#000000",
                       lineHeight: 1.2,
                     }}
                   >
-                    Coleção Nova Era 2026
+                    {activeCollectionTitle}
                   </div>
                 </div>
               </div>

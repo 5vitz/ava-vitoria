@@ -9,14 +9,36 @@ import styles from "../admin-cockpit.module.css";
 export const dynamic = "force-dynamic";
 
 export default async function DesignSystemPage() {
-  const [settings, lockConfig] = await Promise.all([
+  const [settings, lockConfig, activeColSetting] = await Promise.all([
     prisma.siteSettings.findUnique({
       where: {
         config_key: "design_system",
       },
     }),
     getSiteLockConfig(),
+    prisma.siteSettings.findUnique({
+      where: {
+        config_key: "active_collection",
+      },
+    }),
   ]);
+
+  let activeCollection = null;
+  const activeCollectionId = (activeColSetting?.config_value as any)?.collection_id as string | undefined;
+  if (activeCollectionId) {
+    activeCollection = await prisma.collection.findUnique({
+      where: { id: activeCollectionId },
+    });
+  }
+  if (!activeCollection) {
+    activeCollection = await prisma.collection.findFirst({
+      orderBy: { created_at: "desc" },
+    });
+  }
+
+  const activeCollectionTitle = activeCollection
+    ? `${activeCollection.name} ${activeCollection.season} ${activeCollection.year}`
+    : "Coleção Nova Era 2026";
 
   const defaultSettings = {
     theme: "light",
@@ -64,7 +86,10 @@ export default async function DesignSystemPage() {
           initialPassword={lockConfig.password}
         />
 
-        <DesignSystemForm initialData={initialData} />
+        <DesignSystemForm
+          initialData={initialData}
+          activeCollectionTitle={activeCollectionTitle}
+        />
       </main>
     </div>
   );
