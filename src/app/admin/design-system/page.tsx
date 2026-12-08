@@ -4,12 +4,11 @@ import { getSiteLockConfig } from "@/lib/siteLockActions";
 import DesignSystemForm from "./DesignSystemForm";
 import SiteLockControl from "../SiteLockControl";
 import AdminHeader from "../AdminHeader";
-import styles from "./design-system.module.css";
+import styles from "../admin-cockpit.module.css";
 
 export const dynamic = "force-dynamic";
 
 export default async function DesignSystemPage() {
-  // Buscar configurações salvas do Design System e Portaria no banco de dados
   const [settings, lockConfig] = await Promise.all([
     prisma.siteSettings.findUnique({
       where: {
@@ -19,18 +18,18 @@ export default async function DesignSystemPage() {
     getSiteLockConfig(),
   ]);
 
-  // Configuração visual padrão (fallback caso o banco esteja vazio)
   const defaultSettings = {
-    theme: "dark",
+    theme: "light",
     colors: {
-      bg: "#000000",
+      bg: "#FEFCF5",
       accent: "#FF4D1C",
-      text_primary: "#FFFFFF",
-      text_secondary: "#A0A0A0",
-      border: "rgba(255, 255, 255, 0.1)",
+      text_primary: "#111111",
+      text_secondary: "#666666",
+      border: "rgba(0, 0, 0, 0.12)",
     },
     fonts: {
       title_family: "Outfit",
+      collection_title_family: "Geostar",
       body_family: "Plus Jakarta Sans",
       title_weight: "700",
       body_weight: "300",
@@ -41,26 +40,29 @@ export default async function DesignSystemPage() {
     },
   };
 
-  const initialData = settings
-    ? (settings.config_value as typeof defaultSettings)
-    : defaultSettings;
+  const dbVal = (settings?.config_value || {}) as Partial<typeof defaultSettings>;
+  const initialData = {
+    ...defaultSettings,
+    ...dbVal,
+    colors: { ...defaultSettings.colors, ...(dbVal.colors || {}) },
+    fonts: { ...defaultSettings.fonts, ...(dbVal.fonts || {}) },
+    effects: { ...defaultSettings.effects, ...(dbVal.effects || {}) },
+  };
 
   return (
-    <div className={styles.adminContainer}>
+    <div className={styles.adminLayout}>
       <AdminHeader />
-      
-      <main className={styles.adminMain}>
+
+      <main className={styles.mainContainer}>
+        <div className={styles.deptModuleHeader}>
+          <h1 className={styles.moduleTitle}>Design System &amp; Identidade Visual</h1>
+          <span className={styles.partnerOwnerBadge}>Vitrine Pública</span>
+        </div>
+
         <SiteLockControl
           initialIsLocked={lockConfig.isLocked}
           initialPassword={lockConfig.password}
         />
-
-        <div className={styles.introCard}>
-          <h2>Customização da Alma Dinâmica</h2>
-          <p>
-            Altere a identidade estética da vitrine em tempo real. As alterações feitas aqui afetam as variáveis CSS globais e importações do Google Fonts para todos os clientes.
-          </p>
-        </div>
 
         <DesignSystemForm initialData={initialData} />
       </main>

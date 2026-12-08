@@ -15,6 +15,7 @@ export async function saveDesignSystem(config: {
   };
   fonts: {
     title_family: string;
+    collection_title_family?: string;
     body_family: string;
     title_weight: string;
     body_weight: string;

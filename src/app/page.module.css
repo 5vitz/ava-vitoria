@@ -172,7 +172,7 @@
 }
 
 .sectionTitle {
-  font-family: 'Geostar', serif;
+  font-family: var(--font-collection-title, 'Geostar', serif);
   font-weight: 400;
   font-size: 36px;
   letter-spacing: 2px;

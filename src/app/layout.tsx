@@ -28,6 +28,7 @@ const defaultSettings = {
   },
   fonts: {
     title_family: "Outfit",
+    collection_title_family: "Geostar",
     body_family: "Plus Jakarta Sans",
     title_weight: "700",
     body_weight: "300",
@@ -52,7 +53,14 @@ export default async function RootLayout({
       },
     });
     if (settings) {
-      config = settings.config_value as typeof defaultSettings;
+      const dbVal = settings.config_value as Partial<typeof defaultSettings>;
+      config = {
+        ...defaultSettings,
+        ...dbVal,
+        colors: { ...defaultSettings.colors, ...(dbVal.colors || {}) },
+        fonts: { ...defaultSettings.fonts, ...(dbVal.fonts || {}) },
+        effects: { ...defaultSettings.effects, ...(dbVal.effects || {}) },
+      };
     }
   } catch (error) {
     console.error("Erro ao carregar design system do banco, usando fallback:", error);
@@ -60,11 +68,13 @@ export default async function RootLayout({
 
   // Sanitizar os nomes das fontes para a URL do Google Fonts
   const titleFontFamily = config.fonts.title_family || "Outfit";
+  const collectionTitleFontFamily = config.fonts.collection_title_family || "Geostar";
   const bodyFontFamily = config.fonts.body_family || "Plus Jakarta Sans";
   
   const titleFontUrl = titleFontFamily.replace(/ /g, "+");
+  const collectionTitleFontUrl = collectionTitleFontFamily.replace(/ /g, "+");
   const bodyFontUrl = bodyFontFamily.replace(/ /g, "+");
-  const googleFontsUrl = `https://fonts.googleapis.com/css2?family=${titleFontUrl}:wght@400;600;700;800&family=${bodyFontUrl}:wght@200;300;400;500&family=Gruppo&family=Syncopate:wght@700&family=Unbounded:wght@700;900&family=Stardos+Stencil:wght@400&family=Rubik+Spray+Paint&family=Rock+Salt&family=WindSong:wght@400;500&family=Raleway+Dots&family=Sedgwick+Ave+Display&family=Geostar&display=swap`;
+  const googleFontsUrl = `https://fonts.googleapis.com/css2?family=${titleFontUrl}:wght@400;600;700;800&family=${collectionTitleFontUrl}:wght@400;600;700&family=${bodyFontUrl}:wght@200;300;400;500&family=Gruppo&family=Syncopate:wght@700&family=Unbounded:wght@700;900&family=Stardos+Stencil:wght@400&family=Rubik+Spray+Paint&family=Rock+Salt&family=WindSong:wght@400;500&family=Raleway+Dots&family=Sedgwick+Ave+Display&family=Geostar&display=swap`;
 
   // Construção da textura Halftone de retícula clássica em 45 graus (staggered 8x8 grid)
   const isLightTheme = config.theme === "light" || config.colors.bg.toLowerCase() === "#ffffff";
@@ -97,6 +107,7 @@ export default async function RootLayout({
             --color-text-secondary: ${config.colors.text_secondary};
             --color-border: ${config.colors.border};
             --font-title: "${titleFontFamily}", sans-serif;
+            --font-collection-title: "${collectionTitleFontFamily}", serif;
             --font-body: "${bodyFontFamily}", sans-serif;
             --font-title-weight: ${config.fonts.title_weight || "700"};
             --font-body-weight: ${config.fonts.body_weight || "300"};
