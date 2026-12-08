@@ -209,6 +209,14 @@ export function getDimonaModelSpec(modelId: string): DimonaModelSkuSpec {
 
 import { DIMONA_OFFICIAL_SKU_TABLE } from './dimonaOfficialSkus';
 
+let runtimeDimonaSkuTable: Record<string, Record<string, Record<string, string>>> | null = null;
+
+export function setRuntimeDimonaSkuTable(
+  table: Record<string, Record<string, Record<string, string>>> | null
+) {
+  runtimeDimonaSkuTable = table;
+}
+
 const MODEL_ID_TO_OFFICIAL_KEY: Record<string, string> = {
   estonada_prime_tshirt: 'estonada prime t-shirt',
   estonada_prime_babylong: 'estonada prime baby long',
@@ -233,14 +241,15 @@ function normalizeLookupText(s: string): string {
 
 /**
  * Monta o código oficial de 12 dígitos da Dimona (dimona_sku_id) a partir da planilha oficial
- * Dropsimples _ Catálogo de SKU's .xlsx para a combinação Modelo + Cor + Tamanho.
+ * Dropsimples _ Catálogo de SKU's .xlsx (ou atualização importada no Depto 04) para a combinação Modelo + Cor + Tamanho.
  */
 export function buildDimonaSkuId(modelId: string, color: DimonaColorOption, size: string): string {
+  const activeTable = runtimeDimonaSkuTable || DIMONA_OFFICIAL_SKU_TABLE;
   const officialModelKey = MODEL_ID_TO_OFFICIAL_KEY[modelId];
   const sizeKey = size.trim().toUpperCase();
 
-  if (officialModelKey && DIMONA_OFFICIAL_SKU_TABLE[officialModelKey]) {
-    const modelColors = DIMONA_OFFICIAL_SKU_TABLE[officialModelKey];
+  if (officialModelKey && activeTable[officialModelKey]) {
+    const modelColors = activeTable[officialModelKey];
     const targetColor = normalizeLookupText(color.name);
 
     // 1. Match exato pela cor

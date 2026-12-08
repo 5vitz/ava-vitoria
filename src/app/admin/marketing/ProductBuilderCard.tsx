@@ -14,6 +14,7 @@ import {
   PRIMARY_ART_TYPES,
   ProductGridItem,
 } from '@/lib/productGrid';
+import { setRuntimeDimonaSkuTable } from '@/lib/dimonaSkuCatalog';
 import DimonaMockupStudio from './DimonaMockupStudio';
 import ProductGridGallery from './ProductGridGallery';
 
@@ -244,11 +245,18 @@ export default function ProductBuilderCard({
 
   const loadGridItems = useCallback(async () => {
     try {
-      const res = await fetch('/api/admin/product-grid', { cache: 'no-store' });
+      const [res, skuRes] = await Promise.all([
+        fetch('/api/admin/product-grid', { cache: 'no-store' }),
+        fetch('/api/admin/dimona-skus', { cache: 'no-store' }),
+      ]);
       const data = await res.json();
       if (data.success) {
         if (Array.isArray(data.items)) setGridItems(data.items);
         if (Array.isArray(data.savedArts)) setSavedArts(data.savedArts);
+      }
+      const skuData = await skuRes.json();
+      if (skuData.success && skuData.table) {
+        setRuntimeDimonaSkuTable(skuData.table);
       }
     } catch {
       // ignore

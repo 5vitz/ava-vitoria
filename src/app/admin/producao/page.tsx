@@ -6,6 +6,47 @@ import AdminHeader from '../AdminHeader';
 import styles from '../admin-cockpit.module.css';
 import { WorkflowPersistentState, LivePipelineOrder } from '@/lib/workflowState';
 import { ProductGridItem, buildDimonaOrderPayload } from '@/lib/productGrid';
+import { setRuntimeDimonaSkuTable } from '@/lib/dimonaSkuCatalog';
+
+interface DimonaSkuStatusState {
+  source: 'planilha_atualizada' | 'base_padrao';
+  updatedAt: string | null;
+  fileName: string;
+  totalSkus: number;
+  modelsCount: number;
+  hasBackup: boolean;
+  backupDate: string | null;
+}
+
+interface DimonaSkuAuditState {
+  compatible: boolean;
+  blockReason?: string;
+  warnings: string[];
+  fileName: string;
+  headerRowNumber: number;
+  detectedColumns: {
+    sku?: string;
+    nome?: string;
+    estilo?: string;
+    cor?: string;
+    tamanho?: string;
+  };
+  currentTotalSkus: number;
+  parsedTotalSkus: number;
+  parsedModelsCount: number;
+  addedCount: number;
+  changedCount: number;
+  removedCount: number;
+  addedSample: Array<{ model: string; color: string; size: string; sku: string }>;
+  changedSample: Array<{ model: string; color: string; size: string; sku: string; oldSku?: string }>;
+  removedSample: Array<{ model: string; color: string; size: string; sku: string }>;
+  impactedGridProducts: Array<{
+    productCode: string;
+    title: string;
+    affectedSku: string;
+    reason: 'REMOVIDO' | 'ALTERADO';
+  }>;
+}
 
 const PRODUCTION_PHASES: Array<{
   key: LivePipelineOrder['productionStep'];
@@ -56,6 +97,13 @@ export default function ProducaoPage() {
   const [dimonaQueryLoading, setDimonaQueryLoading] = useState(false);
   const [dimonaQueryResult, setDimonaQueryResult] = useState<any>(null);
 
+  // Importador & Auditor de Planilha de SKUs Dimona (.xlsx / .csv)
+  const [skuStatus, setSkuStatus] = useState<DimonaSkuStatusState | null>(null);
+  const [selectedSkuFile, setSelectedSkuFile] = useState<File | null>(null);
+  const [skuAuditReport, setSkuAuditReport] = useState<DimonaSkuAuditState | null>(null);
+  const [skuBusy, setSkuBusy] = useState(false);
+  const [skuError, setSkuError] = useState<string | null>(null);
+
   const showToast = (msg: string) => {
     setFeedback(msg);
     setTimeout(() => setFeedback(null), 6500);
@@ -63,9 +111,10 @@ export default function ProducaoPage() {
 
   const fetchData = useCallback(async () => {
     try {
-      const [wfRes, gridRes] = await Promise.all([
+      const [wfRes, gridRes, skuRes] = await Promise.all([
         fetch('/api/admin/workflow', { cache: 'no-store' }),
         fetch('/api/admin/product-grid', { cache: 'no-store' }),
+        fetch('/api/admin/dimona-skus', { cache: 'no-store' }),
       ]);
       const wfData = await wfRes.json();
       if (wfData.success && wfData.state) {
@@ -75,6 +124,11 @@ export default function ProducaoPage() {
       if (gridData.success && Array.isArray(gridData.items)) {
         setGridItems(gridData.items);
       }
+      const skuData = await skuRes.json();
+      if (skuData.success) {
+        if (skuData.status) setSkuStatus(skuData.status);
+        if (skuData.table) setRuntimeDimonaSkuTable(skuData.table);
+      }
     } catch {
       // Silencioso
     }
@@ -83,6 +137,80 @@ export default function ProducaoPage() {
   useEffect(() => {
     fetchData();
   }, [fetchData]);
+
+  const handleAuditSpreadsheet = async (file: File) => {
+    setSelectedSkuFile(file);
+    setSkuError(null);
+    setSkuAuditReport(null);
+    setSkuBusy(true);
+    try {
+      const fd = new FormData();
+      fd.append('file', file);
+      fd.append('mode', 'audit');
+      const res = await fetch('/api/admin/dimona-skus', { method: 'POST', body: fd });
+      const data = await res.json();
+      if (data.report) {
+        setSkuAuditReport(data.report);
+      } else {
+        setSkuError(data.error || 'Falha ao auditar planilha.');
+      }
+    } catch {
+      setSkuError('Erro de conexão ao auditar planilha.');
+    } finally {
+      setSkuBusy(false);
+    }
+  };
+
+  const handleApplySpreadsheet = async () => {
+    if (!selectedSkuFile || !skuAuditReport?.compatible) return;
+    setSkuBusy(true);
+    setSkuError(null);
+    try {
+      const fd = new FormData();
+      fd.append('file', selectedSkuFile);
+      fd.append('mode', 'apply');
+      const res = await fetch('/api/admin/dimona-skus', { method: 'POST', body: fd });
+      const data = await res.json();
+      if (!data.success) {
+        setSkuError(data.error || 'Atualização bloqueada.');
+        return;
+      }
+      if (data.status) setSkuStatus(data.status);
+      setSkuAuditReport(null);
+      setSelectedSkuFile(null);
+      await fetchData();
+      showToast(data.message || 'Catálogo de SKUs Dimona atualizado com sucesso.');
+    } catch {
+      setSkuError('Erro de conexão ao aplicar atualização.');
+    } finally {
+      setSkuBusy(false);
+    }
+  };
+
+  const handleRollbackSkus = async () => {
+    if (!window.confirm('Restaurar a versão anterior da tabela de SKUs Dimona?')) return;
+    setSkuBusy(true);
+    setSkuError(null);
+    try {
+      const res = await fetch('/api/admin/dimona-skus', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'ROLLBACK' }),
+      });
+      const data = await res.json();
+      if (!data.success) {
+        setSkuError(data.error || 'Falha ao restaurar backup.');
+        return;
+      }
+      if (data.status) setSkuStatus(data.status);
+      await fetchData();
+      showToast(data.message || 'Backup anterior restaurado com sucesso.');
+    } catch {
+      setSkuError('Erro ao restaurar backup.');
+    } finally {
+      setSkuBusy(false);
+    }
+  };
 
   const handleAdvanceStep = async (
     orderId: string,
@@ -518,6 +646,222 @@ export default function ProducaoPage() {
                     </Link>
                   </div>
                 </div>
+              </div>
+
+              {/* Sub-card · Importador & Auditor Seguro da Planilha Oficial de SKUs Dimona */}
+              <div className={`${styles.innerCard} ${styles.flexColStack}`} style={{ marginTop: '14px' }}>
+                <div className={styles.flexRowBetween} style={{ flexWrap: 'wrap', gap: '8px' }}>
+                  <div>
+                    <div className={styles.decisionTitle}>
+                      Catálogo de SKUs Dimona — Atualização Segura por Planilha (.xlsx / .csv)
+                    </div>
+                    <div className={styles.textMutedSmall} style={{ marginTop: '2px' }}>
+                      {skuStatus
+                        ? `${skuStatus.totalSkus} SKUs ativos em ${skuStatus.modelsCount} modelos · Fonte: ${skuStatus.fileName}${
+                            skuStatus.updatedAt
+                              ? ` (atualizado em ${new Date(skuStatus.updatedAt).toLocaleString('pt-BR')})`
+                              : ''
+                          }`
+                        : 'Carregando status do catálogo...'}
+                    </div>
+                  </div>
+
+                  <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
+                    <label
+                      className={styles.btnPrimary}
+                      style={{
+                        cursor: skuBusy ? 'wait' : 'pointer',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '6px',
+                      }}
+                    >
+                      {skuBusy ? 'Auditando...' : 'Subir Nova Planilha (.xlsx / .csv)'}
+                      <input
+                        type="file"
+                        accept=".xlsx,.csv"
+                        disabled={skuBusy}
+                        style={{ display: 'none' }}
+                        onChange={(e) => {
+                          const f = e.target.files?.[0];
+                          if (f) handleAuditSpreadsheet(f);
+                          e.currentTarget.value = '';
+                        }}
+                      />
+                    </label>
+
+                    {skuStatus?.hasBackup && (
+                      <button
+                        type="button"
+                        disabled={skuBusy}
+                        onClick={handleRollbackSkus}
+                        className={styles.btnOutline}
+                      >
+                        Restaurar Backup Anterior
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {skuError && (
+                  <div className={`${styles.alertBanner} ${styles.alertBannerError}`} style={{ margin: 0 }}>
+                    {skuError}
+                  </div>
+                )}
+
+                {skuAuditReport && (
+                  <div
+                    style={{
+                      padding: '12px',
+                      background: '#FFFFFF',
+                      border: skuAuditReport.compatible
+                        ? '1px solid rgba(0, 0, 0, 0.14)'
+                        : '1px solid rgba(220, 38, 38, 0.55)',
+                      borderRadius: '4px',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: '10px',
+                    }}
+                  >
+                    <div className={styles.flexRowBetween} style={{ flexWrap: 'wrap', gap: '8px' }}>
+                      <strong style={{ fontSize: '12px' }}>
+                        Pré-Auditoria (Dry-Run): {skuAuditReport.fileName}
+                      </strong>
+                      <span
+                        className={`${styles.statusPill} ${
+                          skuAuditReport.compatible ? styles.statusPillSuccess : ''
+                        }`}
+                        style={
+                          !skuAuditReport.compatible
+                            ? {
+                                background: 'rgba(220, 38, 38, 0.12)',
+                                borderColor: 'rgba(220, 38, 38, 0.55)',
+                                color: '#991B1B',
+                              }
+                            : undefined
+                        }
+                      >
+                        {skuAuditReport.compatible
+                          ? 'Layout Compatível · Pronto p/ Aplicar'
+                          : 'Incompatível · Aplicação Bloqueada'}
+                      </span>
+                    </div>
+
+                    {skuAuditReport.blockReason && (
+                      <div
+                        style={{
+                          padding: '8px 10px',
+                          background: 'rgba(220, 38, 38, 0.08)',
+                          border: '1px solid rgba(220, 38, 38, 0.35)',
+                          borderRadius: '3px',
+                          fontSize: '12px',
+                          color: '#991B1B',
+                        }}
+                      >
+                        {skuAuditReport.blockReason}
+                      </div>
+                    )}
+
+                    {skuAuditReport.headerRowNumber > 0 && (
+                      <div style={{ fontSize: '11.5px', color: '#424245' }}>
+                        <strong>Cabeçalho detectado na linha {skuAuditReport.headerRowNumber}:</strong>{' '}
+                        SKU ➔ <code>{skuAuditReport.detectedColumns.sku}</code> · Nome ➔{' '}
+                        <code>{skuAuditReport.detectedColumns.nome}</code>
+                        {skuAuditReport.detectedColumns.estilo ? (
+                          <>
+                            {' '}
+                            · Estilo ➔ <code>{skuAuditReport.detectedColumns.estilo}</code>
+                          </>
+                        ) : null}{' '}
+                        · Cor ➔ <code>{skuAuditReport.detectedColumns.cor}</code> · Tamanho ➔{' '}
+                        <code>{skuAuditReport.detectedColumns.tamanho}</code>
+                      </div>
+                    )}
+
+                    <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', fontSize: '11.5px' }}>
+                      <span className={styles.statusPill}>
+                        Lidos: {skuAuditReport.parsedTotalSkus} SKUs ({skuAuditReport.parsedModelsCount} modelos)
+                      </span>
+                      <span className={`${styles.statusPill} ${styles.statusPillSuccess}`}>
+                        + {skuAuditReport.addedCount} Novos
+                      </span>
+                      <span className={styles.statusPill}>
+                        ✏️ {skuAuditReport.changedCount} Alterados
+                      </span>
+                      <span className={styles.statusPill}>
+                        − {skuAuditReport.removedCount} Removidos
+                      </span>
+                    </div>
+
+                    {skuAuditReport.warnings.map((w, idx) => (
+                      <div key={idx} style={{ fontSize: '11.5px', color: '#92400E' }}>
+                        • {w}
+                      </div>
+                    ))}
+
+                    {skuAuditReport.impactedGridProducts.length > 0 && (
+                      <div
+                        style={{
+                          padding: '8px 10px',
+                          background: '#FEF3C7',
+                          border: '1px solid #F59E0B',
+                          borderRadius: '3px',
+                          fontSize: '11.5px',
+                          color: '#78350F',
+                        }}
+                      >
+                        <strong>Peças da sua Grade (Depto 07) impactadas:</strong>{' '}
+                        {skuAuditReport.impactedGridProducts
+                          .slice(0, 6)
+                          .map((p) => `${p.productCode} (${p.affectedSku} — ${p.reason})`)
+                          .join(' | ')}
+                      </div>
+                    )}
+
+                    {(skuAuditReport.changedSample.length > 0 ||
+                      skuAuditReport.addedSample.length > 0 ||
+                      skuAuditReport.removedSample.length > 0) && (
+                      <div style={{ fontSize: '11px', color: '#424245', display: 'flex', flexDirection: 'column', gap: '3px' }}>
+                        {skuAuditReport.changedSample.slice(0, 4).map((c, i) => (
+                          <div key={`ch-${i}`}>
+                            ✏️ <strong>{c.model}</strong> ({c.color} · {c.size}): <code>{c.oldSku}</code> ➔ <code>{c.sku}</code>
+                          </div>
+                        ))}
+                        {skuAuditReport.addedSample.slice(0, 4).map((a, i) => (
+                          <div key={`ad-${i}`}>
+                            + <strong>{a.model}</strong> ({a.color} · {a.size}): <code>{a.sku}</code>
+                          </div>
+                        ))}
+                        {skuAuditReport.removedSample.slice(0, 4).map((r, i) => (
+                          <div key={`rm-${i}`}>
+                            − <strong>{r.model}</strong> ({r.color} · {r.size}): <code>{r.sku}</code>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                    <div style={{ display: 'flex', gap: '8px', justifyContent: 'flex-end' }}>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSkuAuditReport(null);
+                          setSelectedSkuFile(null);
+                        }}
+                        className={styles.btnOutline}
+                      >
+                        Cancelar
+                      </button>
+                      <button
+                        type="button"
+                        disabled={!skuAuditReport.compatible || skuBusy}
+                        onClick={handleApplySpreadsheet}
+                        className={styles.btnPrimary}
+                      >
+                        {skuBusy ? 'Aplicando...' : 'Aplicar Atualização (com Backup Automático)'}
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
             </div>
           )}
