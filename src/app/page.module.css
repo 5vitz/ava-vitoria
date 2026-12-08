@@ -1,41 +1,13 @@
 /* Estilos da Página Inicial (Home) — Estética da Subtração AVA Vitória */
 
 .page {
-  position: relative;
   display: flex;
   flex-direction: column;
   min-height: 100vh;
   background: linear-gradient(180deg, #E2E2E4 0%, #C0C0C5 100%); /* Fundo cinza prata fluindo da barra do menu */
 }
 
-/* Retícula Halftone editorial com degradê de transparência (desaparece gradativamente ao descer a página) */
-.page::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  z-index: 0;
-  background-image: radial-gradient(rgba(0, 0, 0, 0.34) 0.9px, transparent 0.9px);
-  background-size: 4px 4px;
-  -webkit-mask-image: linear-gradient(
-    180deg,
-    rgba(0, 0, 0, 0.95) 0%,
-    rgba(0, 0, 0, 0.65) 28%,
-    rgba(0, 0, 0, 0.22) 56%,
-    rgba(0, 0, 0, 0) 86%
-  );
-  mask-image: linear-gradient(
-    180deg,
-    rgba(0, 0, 0, 0.95) 0%,
-    rgba(0, 0, 0, 0.65) 28%,
-    rgba(0, 0, 0, 0.22) 56%,
-    rgba(0, 0, 0, 0) 86%
-  );
-}
-
 .main {
-  position: relative;
-  z-index: 1;
   display: flex;
   flex-direction: column;
   flex-grow: 1;
@@ -52,6 +24,31 @@
   justify-content: center;
   overflow: hidden;
   margin-top: 0;         /* Encosta exatamente na base do header, sem vão */
+}
+
+/* Retícula Halftone editorial aplicada diretamente sobre o Hero com degradê de transparência */
+.hero::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  background-image: radial-gradient(rgba(0, 0, 0, 0.52) 1px, transparent 1px);
+  background-size: 4px 4px;
+  -webkit-mask-image: linear-gradient(
+    180deg,
+    rgba(0, 0, 0, 0.95) 0%,
+    rgba(0, 0, 0, 0.58) 38%,
+    rgba(0, 0, 0, 0.16) 72%,
+    rgba(0, 0, 0, 0) 100%
+  );
+  mask-image: linear-gradient(
+    180deg,
+    rgba(0, 0, 0, 0.95) 0%,
+    rgba(0, 0, 0, 0.58) 38%,
+    rgba(0, 0, 0, 0.16) 72%,
+    rgba(0, 0, 0, 0) 100%
+  );
 }
 
 .heroImageDesktop {
