@@ -878,9 +878,9 @@ export default function DimonaMockupStudio({
     const srcH = artSource instanceof HTMLImageElement ? artSource.naturalHeight : artSource.height;
 
     const outCanvas = document.createElement('canvas');
-    // Exportação em alta definição proporcional ao gabarito Dimona
-    const outW = 1754;
-    const outH = Math.round((outW * modelSpec.printHeightPx) / modelSpec.printWidthPx);
+    // Exportação em 300 DPI reais no gabarito oficial A3 Dimona (3508 × 4961 px)
+    const outW = modelSpec.printWidthPx || 3508;
+    const outH = modelSpec.printHeightPx || 4961;
     outCanvas.width = outW;
     outCanvas.height = outH;
     const outCtx = outCanvas.getContext('2d');

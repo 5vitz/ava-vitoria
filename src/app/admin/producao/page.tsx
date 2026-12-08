@@ -5,57 +5,86 @@ import Link from 'next/link';
 import AdminHeader from '../AdminHeader';
 import styles from '../admin-cockpit.module.css';
 import { WorkflowPersistentState, LivePipelineOrder } from '@/lib/workflowState';
+import { ProductGridItem, buildDimonaOrderPayload } from '@/lib/productGrid';
+
+const PRODUCTION_PHASES: Array<{
+  key: LivePipelineOrder['productionStep'];
+  label: string;
+  next?: LivePipelineOrder['productionStep'];
+  nextLabel?: string;
+}> = [
+  {
+    key: '1_AGUARDANDO_NFE',
+    label: '1 · Aguardando NF-e (Bling)',
+    next: '2_SILK_HD_PRODUCAO',
+    nextLabel: 'Enviar p/ Dimona',
+  },
+  {
+    key: '2_SILK_HD_PRODUCAO',
+    label: '2 · Em Estamparia (Dimona)',
+    next: '3_CONTROLE_QUALIDADE',
+    nextLabel: 'Controle de Qualidade',
+  },
+  {
+    key: '3_CONTROLE_QUALIDADE',
+    label: '3 · Controle de Qualidade',
+    next: '4_PRONTO_NA_DOCA',
+    nextLabel: 'Pronto na Doca',
+  },
+  {
+    key: '4_PRONTO_NA_DOCA',
+    label: '4 · Aguardando Coleta',
+    next: '5_COLETADO_SAC',
+    nextLabel: 'Coletado ➔ SAC',
+  },
+];
 
 export default function ProducaoPage() {
-  const [activeTab, setActiveTab] = useState<'kanban' | 'dimona' | 'printful' | 'reserva'>('kanban');
+  // Todos os cards nascem recolhidos por padrão (padrão oficial dos 8 departamentos)
+  const [openEsteira, setOpenEsteira] = useState(false);
+  const [openGrade, setOpenGrade] = useState(false);
+  const [openIntegracoes, setOpenIntegracoes] = useState(false);
+
   const [wfState, setWfState] = useState<WorkflowPersistentState | null>(null);
+  const [gridItems, setGridItems] = useState<ProductGridItem[]>([]);
+  const [inspectJsonItem, setInspectJsonItem] = useState<ProductGridItem | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
-  // Printful Status
-  const [printfulScopes, setPrintfulScopes] = useState<any[]>([]);
-  const [showPrintfulJson, setShowPrintfulJson] = useState(false);
-
-  // Reserva B2B Simulator
-  const [reservaSimulatorQty, setReservaSimulatorQty] = useState(50);
-  const [reservaUnitPrice, setReservaUnitPrice] = useState(39.90);
-  const [reservaSellPrice, setReservaSellPrice] = useState(89.00);
-
-  const fetchWorkflow = useCallback(async () => {
-    try {
-      const res = await fetch('/api/admin/workflow', { cache: 'no-store' });
-      const data = await res.json();
-      if (data.success && data.state) {
-        setWfState(data.state);
-      }
-    } catch (err) {
-      console.error('Erro ao buscar workflow na Produção:', err);
-    }
-  }, []);
-
-  const fetchPrintfulData = async () => {
-    try {
-      const res = await fetch('/api/production/printful/status', { cache: 'no-store' });
-      const data = await res.json();
-      if (data.success) {
-        setPrintfulScopes(data.scopes || []);
-      }
-    } catch {
-      // ignore
-    }
-  };
-
-  useEffect(() => {
-    fetchWorkflow();
-    fetchPrintfulData();
-  }, [fetchWorkflow]);
+  // Consulta rápida de pedido na API v2 da Dimona
+  const [dimonaOrderQuery, setDimonaOrderQuery] = useState('');
+  const [dimonaQueryLoading, setDimonaQueryLoading] = useState(false);
+  const [dimonaQueryResult, setDimonaQueryResult] = useState<any>(null);
 
   const showToast = (msg: string) => {
     setFeedback(msg);
     setTimeout(() => setFeedback(null), 6500);
   };
 
-  const handleAdvanceProductionStep = async (
+  const fetchData = useCallback(async () => {
+    try {
+      const [wfRes, gridRes] = await Promise.all([
+        fetch('/api/admin/workflow', { cache: 'no-store' }),
+        fetch('/api/admin/product-grid', { cache: 'no-store' }),
+      ]);
+      const wfData = await wfRes.json();
+      if (wfData.success && wfData.state) {
+        setWfState(wfData.state);
+      }
+      const gridData = await gridRes.json();
+      if (gridData.success && Array.isArray(gridData.items)) {
+        setGridItems(gridData.items);
+      }
+    } catch {
+      // Silencioso
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchData();
+  }, [fetchData]);
+
+  const handleAdvanceStep = async (
     orderId: string,
     nextStep: LivePipelineOrder['productionStep']
   ) => {
@@ -71,33 +100,51 @@ export default function ProducaoPage() {
         }),
       });
       const data = await res.json();
-      if (data.success) {
+      if (data.success && data.state) {
         setWfState(data.state);
-        showToast(data.message);
+        showToast(data.message || 'Status do pedido atualizado.');
       }
     } finally {
       setLoading(false);
     }
   };
 
+  const handleQueryDimonaOrder = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const id = dimonaOrderQuery.trim();
+    if (!id) return;
+    setDimonaQueryLoading(true);
+    setDimonaQueryResult(null);
+    try {
+      const res = await fetch(
+        `/api/logistics/tracking?orderId=${encodeURIComponent(id)}`,
+        { cache: 'no-store' }
+      );
+      const data = await res.json();
+      setDimonaQueryResult(data);
+    } catch {
+      setDimonaQueryResult({ success: false, error: 'Falha ao consultar API Dimona.' });
+    } finally {
+      setDimonaQueryLoading(false);
+    }
+  };
+
   const liveOrders = wfState?.liveOrders || [];
-  const activeProductionOrders = liveOrders.filter((o) => o.productionStep !== '5_COLETADO_SAC');
+  const activeProductionOrders = liveOrders.filter(
+    (o) =>
+      o.productionStep !== '5_COLETADO_SAC' &&
+      o.productionStep !== '6_ENTREGUE_ARQUIVADO'
+  );
 
   return (
     <div className={styles.adminLayout}>
       <AdminHeader />
 
       <main className={styles.mainContainer}>
+        {/* Cabeçalho padronizado exatamente igual aos outros 7 departamentos */}
         <div className={styles.deptModuleHeader}>
-          <div>
-            <h1 className={styles.moduleTitle}>Depto 04 · Produção, Fornecedores &amp; PoD (Alçada até a Doca)</h1>
-            <p className={styles.moduleSubtitle}>
-              Sócio Titular: <strong>Armando (Genera)</strong> · Esteira Viva de Pedidos de Clientes até <strong>4. Pronto na Doca / Aguardando Coleta</strong> (Amostras Dimona #755-460-927 arquivadas na Diretoria)
-            </p>
-          </div>
-          <span className={styles.partnerOwnerBadge}>
-            👤 COMANDO: ARMANDO
-          </span>
+          <h1 className={styles.moduleTitle}>Depto 04 · Produção &amp; Fornecedores</h1>
+          <span className={styles.partnerOwnerBadge}>Titular: Armando</span>
         </div>
 
         {feedback && (
@@ -106,356 +153,375 @@ export default function ProducaoPage() {
           </div>
         )}
 
-        {/* Banner de Arquivamento das Amostras Dimona #755-460-927 */}
-        <div className={`${styles.innerCard} ${styles.flexRowBetween} ${styles.moduleCardSpaced}`}>
-          <div>
-            <div className={styles.decisionTitle}>
-              🧪 Lote Piloto de 6 Amostras Dimona (#755-460-927 · R$ 472,80 · NF-e #114273) — Entregue &amp; Arquivado
+        {/* =================================================================== */}
+        {/* CARD 1 · ESTEIRA DE PRODUÇÃO — PEDIDOS NA FÁBRICA (DIMONA)          */}
+        {/* =================================================================== */}
+        <section className={styles.moduleCard}>
+          <div
+            className={styles.accordionHeaderBar}
+            onClick={() => setOpenEsteira(!openEsteira)}
+          >
+            <div className={styles.accordionTitleGroup}>
+              <h2 className={styles.cardHeadingNoBorder}>
+                Esteira de Produção — Pedidos na Fábrica ({activeProductionOrders.length})
+              </h2>
             </div>
-            <p className={styles.textBodySmall}>
-              Como o pedido de amostras já chegou e é esporádico, ele foi arquivado na <strong>Diretoria Executiva (Pasta: 🧪 Amostras)</strong>, mantendo esta esteira de Produção 100% dedicada aos pedidos reais de <strong>👤 Clientes</strong>.
-            </p>
-          </div>
-          <Link href="/admin/diretoria" className={styles.btnSecondary}>
-            🗄️ Consultar Amostras na Diretoria ↗
-          </Link>
-        </div>
 
-        {/* MENU DE ABAS DA PRODUÇÃO */}
-        <div className={styles.tabStripContainer}>
-          {[
-            {
-              id: 'kanban',
-              label: '📋 Esteira Viva de Produção (Pedidos de Clientes)',
-              badge: `${activeProductionOrders.length} Ativo(s)`,
-            },
-            { id: 'dimona', label: '🏭 Dimona Dropsimples (Silk HD)', badge: 'API v2 Homologada' },
-            { id: 'printful', label: '🌐 Printful Brasil (Bordado 3D)', badge: 'Token 200 OK' },
-            { id: 'reserva', label: '👔 Reserva INK (B2B Corporativo)', badge: 'Uniformes' },
-          ].map((tab) => {
-            const isActive = activeTab === tab.id;
-            return (
+            <div className={styles.accordionRightGroup} onClick={(e) => e.stopPropagation()}>
+              <span className={styles.statusPill}>
+                {activeProductionOrders.length === 0
+                  ? 'Sem pedidos ativos'
+                  : `${activeProductionOrders.length} em andamento`}
+              </span>
               <button
-                key={tab.id}
-                onClick={() => setActiveTab(tab.id as any)}
-                className={`${styles.tabBtn} ${isActive ? styles.tabBtnActive : ''}`}
+                type="button"
+                onClick={() => setOpenEsteira(!openEsteira)}
+                className={`${styles.accordionToggleBtn} ${
+                  openEsteira ? styles.accordionToggleBtnOpen : ''
+                }`}
+                aria-label={openEsteira ? 'Recolher' : 'Expandir'}
               >
-                <span>{tab.label}</span>
-                <span className={styles.tabBadge}>{tab.badge}</span>
-              </button>
-            );
-          })}
-        </div>
-
-        {/* ======================================================== */}
-        {/* ABA 1: ESTEIRA VIVA DE PRODUÇÃO (FASE 4 · ETAPA 9)       */}
-        {/* ======================================================== */}
-        {activeTab === 'kanban' && (
-          <div className={styles.moduleCard}>
-            <div className={styles.flexRowBetween}>
-              <div>
-                <h2 className={styles.cardHeadingNoBorder}>
-                  🏭 FASE 4 (Etapa 9): Esteira Industrial de Pedidos de Clientes (Até a Fronteira da Doca)
-                </h2>
-                <p className={styles.textBodySmall}>
-                  A Produção (Armando) recebe o pedido com o documento <strong>&ldquo;Vale uma NF-e&rdquo;</strong> anexado na Sala de Reuniões pelo Financeiro (Flávio), conduz a fabricação até <strong>4. Pronto na Doca / Aguardando Coleta</strong> e transborda ao <strong>SAC (Gustavo · Depto 05)</strong>.
-                </p>
-              </div>
-              <button onClick={fetchWorkflow} className={styles.btnSecondary}>
-                🔄 Atualizar Esteira
+                {openEsteira ? '▴' : '▾'}
               </button>
             </div>
+          </div>
 
-            {liveOrders.length === 0 ? (
-              <div className={`${styles.innerCard} ${styles.flexRowBetween}`}>
-                <div>
-                  <div className={styles.decisionTitle}>
-                    ✓ Esteira de Produção Limpa (0 Pedidos na Fábrica)
-                  </div>
-                  <p className={styles.textBodySmall}>
-                    Nenhum pedido fictício! Para testar a Etapa 9, registre uma compra de cliente na Fase 3 (<strong>Depto 06 · Marketing de Vendas</strong>) e anexe o <strong>&ldquo;Vale uma NF-e&rdquo;</strong> no <strong>Depto 02 · Financeiro</strong>.
+          {openEsteira && (
+            <div className={styles.accordionBody}>
+              {activeProductionOrders.length === 0 ? (
+                <div className={styles.innerCard}>
+                  <p className={styles.textBodySmall} style={{ margin: 0 }}>
+                    Nenhum pedido em produção no momento. O gatilho é disparado automaticamente quando uma venda é aprovada na loja: <strong>Venda Site ➔ NF-e Bling ➔ Envio Dimona (POST /api/v2/order) ➔ Acompanhamento por Fases</strong>.
                   </p>
                 </div>
-                <Link href="/admin/vendas" className={styles.btnPrimary}>
-                  🛒 Ir para Fase 3 (Depto 06) ➔
-                </Link>
-              </div>
-            ) : (
-              <div className={styles.flexColStack}>
-                {liveOrders.map((ord) => (
-                  <div
-                    key={ord.id}
-                    className={`${styles.innerCard} ${styles.flexColStack} ${
-                      ord.productionStep === '5_COLETADO_SAC'
-                        ? styles.innerCardSuccess
-                        : styles.innerCardSelected
-                    }`}
-                  >
-                    <div className={styles.flexRowBetween}>
-                      <div>
-                        <span className={styles.statusPill}>👤 PEDIDO DE CLIENTE</span>{' '}
-                        <strong className={styles.decisionTitle}>
-                          {ord.orderCode} — {ord.productTitle} ({ord.qty} un)
-                        </strong>
-                      </div>
-                      <span
-                        className={`${styles.statusPill} ${
-                          ord.nfeAttachedInBoardroom
-                            ? styles.statusPillSuccess
-                            : styles.statusPillWarning
-                        }`}
-                      >
-                        {ord.nfeAttachedInBoardroom
-                          ? `✓ Documento Fiscal: ${ord.nfeDocumentName}`
-                          : '⏳ Aguardando Flávio anexar "Vale uma NF-e"'}
-                      </span>
-                    </div>
+              ) : (
+                <div className={styles.autoGridCards}>
+                  {PRODUCTION_PHASES.map((phase) => {
+                    const phaseOrders = activeProductionOrders.filter(
+                      (o) => o.productionStep === phase.key
+                    );
+                    return (
+                      <div key={phase.key} className={`${styles.innerCard} ${styles.flexColStack}`}>
+                        <div className={styles.flexRowBetween}>
+                          <span className={styles.decisionTitle}>{phase.label}</span>
+                          <span className={styles.statusPill}>{phaseOrders.length}</span>
+                        </div>
 
-                    <div className={styles.textBodySmall}>
-                      Comprador: <strong>{ord.customerName}</strong> · Canal: <strong>{ord.salesChannel}</strong> · Malha: <strong>{ord.garmentModel} ({ord.color} · Tam {ord.size})</strong> · Custo PoD: <strong>R$ {ord.totalCost.toFixed(2)}</strong>
-                    </div>
-
-                    {/* Stepper de 4 Etapas da Produção + Handoff SAC */}
-                    <div className={styles.autoGridSmall}>
-                      {[
-                        {
-                          code: '1_AGUARDANDO_NFE',
-                          label: '1. Pedido & Vale NF-e',
-                          desc: ord.nfeAttachedInBoardroom ? '✓ Vale NF-e Anexado' : 'Aguardando Financeiro',
-                        },
-                        {
-                          code: '2_SILK_HD_PRODUCAO',
-                          label: '2. Silk HD Kornit (Fábrica)',
-                          desc: 'Impressão 300 DPI na fibra',
-                        },
-                        {
-                          code: '3_CONTROLE_QUALIDADE',
-                          label: '3. Controle de Qualidade',
-                          desc: 'Inspeção de cura & etiqueta',
-                        },
-                        {
-                          code: '4_PRONTO_NA_DOCA',
-                          label: '4. Pronto na Doca / Coleta',
-                          desc: 'Fronteira Final da Produção',
-                        },
-                        {
-                          code: '5_COLETADO_SAC',
-                          label: '5. COLETADO ➔ SAC (05)',
-                          desc: 'Alçada Gustavo (J&T Express)',
-                        },
-                      ].map((st) => {
-                        const isCurrent = ord.productionStep === st.code;
-                        return (
-                          <div
-                            key={st.code}
-                            className={`${styles.innerCardCompact} ${
-                              isCurrent ? styles.innerCardSelected : ''
-                            }`}
-                          >
-                            <div className={styles.decisionTitle}>
-                              {isCurrent ? '● ' : ''}
-                              {st.label}
+                        {phaseOrders.length === 0 ? (
+                          <span className={styles.textMutedSmall}>Vazio nesta fase.</span>
+                        ) : (
+                          phaseOrders.map((ord) => (
+                            <div
+                              key={ord.id}
+                              style={{
+                                padding: '10px',
+                                background: '#FFFFFF',
+                                border: '1px solid rgba(0,0,0,0.12)',
+                                borderRadius: '3px',
+                                display: 'flex',
+                                flexDirection: 'column',
+                                gap: '6px',
+                              }}
+                            >
+                              <div className={styles.flexRowBetween}>
+                                <strong style={{ fontSize: '12px' }}>{ord.orderCode}</strong>
+                                <span style={{ fontSize: '11px', color: '#424245' }}>
+                                  {ord.qty} un.
+                                </span>
+                              </div>
+                              <div style={{ fontSize: '11.5px', color: '#1D1D1F' }}>
+                                {ord.productTitle} — {ord.garmentModel} ({ord.color} · {ord.size})
+                              </div>
+                              <div style={{ fontSize: '11px', color: '#6E6E73' }}>
+                                Cliente: {ord.customerName}
+                              </div>
+                              {phase.next && (
+                                <button
+                                  type="button"
+                                  disabled={loading}
+                                  onClick={() => handleAdvanceStep(ord.id, phase.next!)}
+                                  className={styles.btnPrimary}
+                                  style={{ padding: '4px 10px', fontSize: '11px' }}
+                                >
+                                  {phase.nextLabel} ➔
+                                </button>
+                              )}
                             </div>
-                            <div className={styles.textMutedSmall}>{st.desc}</div>
-                          </div>
-                        );
-                      })}
-                    </div>
-
-                    <div className={styles.flexRowBetween}>
-                      <div className={styles.flexRowStart}>
-                        {ord.nfeDocumentUrl && (
-                          <a
-                            href={ord.nfeDocumentUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className={styles.btnSecondary}
-                          >
-                            📄 Abrir &quot;Vale_uma_NFe_AVA.pdf&quot; ↗
-                          </a>
-                        )}
-
-                        <button
-                          type="button"
-                          onClick={() =>
-                            window.dispatchEvent(
-                              new CustomEvent('ava:open-boardroom', {
-                                detail: {
-                                  pautaTitle: `Faturamento & NF-e · Pedido ${ord.orderCode} (${ord.productTitle})`,
-                                },
-                              })
-                            )
-                          }
-                          className={styles.btnSecondary}
-                        >
-                          💬 Ver na Sala de Reuniões
-                        </button>
-                      </div>
-
-                      <div className={styles.flexRowStart}>
-                        {!ord.nfeAttachedInBoardroom && (
-                          <Link href="/admin/financeiro" className={styles.btnPrimary}>
-                            📄 Ir ao Financeiro (02) Anexar &quot;Vale uma NF-e&quot; ➔
-                          </Link>
-                        )}
-
-                        {ord.productionStep === '2_SILK_HD_PRODUCAO' && (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              handleAdvanceProductionStep(ord.id, '3_CONTROLE_QUALIDADE')
-                            }
-                            disabled={loading}
-                            className={styles.btnPrimary}
-                          >
-                            🔬 Avançar p/ 3. Controle de Qualidade
-                          </button>
-                        )}
-
-                        {ord.productionStep === '3_CONTROLE_QUALIDADE' && (
-                          <button
-                            type="button"
-                            onClick={() => handleAdvanceProductionStep(ord.id, '4_PRONTO_NA_DOCA')}
-                            disabled={loading}
-                            className={styles.btnPrimary}
-                          >
-                            📦 Avançar p/ 4. Pronto na Doca / Aguardando Coleta
-                          </button>
-                        )}
-
-                        {ord.productionStep === '4_PRONTO_NA_DOCA' && (
-                          <button
-                            type="button"
-                            onClick={() => handleAdvanceProductionStep(ord.id, '5_COLETADO_SAC')}
-                            disabled={loading}
-                            className={styles.btnSuccess}
-                          >
-                            🚚 Marcar como COLETADO &amp; Transbordar Bastão ao SAC (Depto 05 · Gustavo) ➔
-                          </button>
-                        )}
-
-                        {ord.productionStep === '5_COLETADO_SAC' && (
-                          <Link href="/admin/atendimento" className={styles.btnSuccess}>
-                            🎧 Pedido Transbordado! Abrir Torre Logística no SAC (Depto 05 · Gustavo) ➔
-                          </Link>
+                          ))
                         )}
                       </div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        )}
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
+        </section>
 
-        {/* ABA 2: DIMONA DROPSIMPLES */}
-        {activeTab === 'dimona' && (
-          <div className={styles.moduleCard}>
-            <div className={styles.flexRowBetween}>
-              <div>
-                <h2 className={styles.cardHeadingNoBorder}>
-                  Dimona Silk E Malhas Ltda (Dropsimples API v2)
-                </h2>
-                <p className={styles.moduleSubtitle}>
-                  Catálogo de 975 SKUs ativos, Silk Digital HD (Kornit) Frente + Costas e R$ 0,00 de mensalidade fixa.
-                </p>
-              </div>
-              <span className={`${styles.statusPill} ${styles.statusPillSuccess}`}>
-                🟢 API v2 Conectada
-              </span>
+        {/* =================================================================== */}
+        {/* CARD 2 · GRADE TÉCNICA PRONTA P/ FÁBRICA (FONTE: DEPTO 07)          */}
+        {/* =================================================================== */}
+        <section className={styles.moduleCard}>
+          <div
+            className={styles.accordionHeaderBar}
+            onClick={() => setOpenGrade(!openGrade)}
+          >
+            <div className={styles.accordionTitleGroup}>
+              <h2 className={styles.cardHeadingNoBorder}>
+                Grade Técnica Pronta p/ Fábrica — Fonte: Depto 07 ({gridItems.length} SKUs)
+              </h2>
             </div>
 
-            <div className={styles.autoGridSmall}>
-              <div className={styles.innerCardCompact}>
-                <div className={styles.decisionTitle}>T-Shirt Quality 30.1 (165g)</div>
-                <div className={styles.textMutedSmall}>1 Estampa: R$ 41,90 | Frente+Costas: R$ 59,90</div>
-              </div>
-              <div className={styles.innerCardCompact}>
-                <div className={styles.decisionTitle}>T-Shirt Prime 180g (Pele de Pêssego)</div>
-                <div className={styles.textMutedSmall}>1 Estampa: R$ 49,90 | Frente+Costas: R$ 67,90</div>
-              </div>
-              <div className={styles.innerCardCompact}>
-                <div className={styles.decisionTitle}>Camiseta Estonada Vintage 30.1</div>
-                <div className={styles.textMutedSmall}>1 Estampa: R$ 55,00 | Frente+Costas: R$ 73,00</div>
-              </div>
-              <div className={styles.innerCardCompact}>
-                <div className={styles.decisionTitle}>Camiseta Oversized Heavy 220g</div>
-                <div className={styles.textMutedSmall}>1 Estampa: R$ 83,90 | Frente+Costas: R$ 101,90</div>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* ABA 3: PRINTFUL BRASIL */}
-        {activeTab === 'printful' && (
-          <div className={styles.moduleCard}>
-            <div className={styles.flexRowBetween}>
-              <div>
-                <h2 className={styles.cardHeadingNoBorder}>
-                  Printful Brasil (Bordado 3D Puff &amp; Mockup Generator API)
-                </h2>
-                <p className={styles.moduleSubtitle}>
-                  Boné Retro Trucker High Profile com Bordado 3D em Alto Relevo (Custo ~R$ 100 · Venda R$ 229 · Lucro R$ 129).
-                </p>
-              </div>
-              <button
-                onClick={() => setShowPrintfulJson(!showPrintfulJson)}
+            <div className={styles.accordionRightGroup} onClick={(e) => e.stopPropagation()}>
+              <Link
+                href="/admin/marketing"
                 className={styles.btnSecondary}
+                style={{ padding: '4px 10px', fontSize: '11px' }}
               >
-                {showPrintfulJson ? '✕ Fechar Escopos' : '{ } Ver Escopos Bearer Token'}
+                Abrir Depto 07 ↗
+              </Link>
+              <button
+                type="button"
+                onClick={() => setOpenGrade(!openGrade)}
+                className={`${styles.accordionToggleBtn} ${
+                  openGrade ? styles.accordionToggleBtnOpen : ''
+                }`}
+                aria-label={openGrade ? 'Recolher' : 'Expandir'}
+              >
+                {openGrade ? '▴' : '▾'}
               </button>
             </div>
-            {showPrintfulJson && (
-              <pre className={styles.innerCardCompact}>
-                {JSON.stringify(printfulScopes, null, 2)}
-              </pre>
-            )}
           </div>
-        )}
 
-        {/* ABA 4: RESERVA INK B2B */}
-        {activeTab === 'reserva' && (
-          <div className={styles.moduleCard}>
-            <h2 className={styles.cardHeading}>
-              Reserva INK — Simulador de Lotes B2B Corporativos (Uniformes &amp; Escolas)
-            </h2>
-            <div className={styles.kpiGrid}>
-              <div>
-                <label className={styles.formLabel}>Quantidade do Lote</label>
-                <input
-                  type="number"
-                  value={reservaSimulatorQty}
-                  onChange={(e) => setReservaSimulatorQty(Math.max(1, parseInt(e.target.value) || 1))}
-                  className={styles.formInput}
-                />
-              </div>
-              <div>
-                <label className={styles.formLabel}>Custo Unitário (R$)</label>
-                <input
-                  type="number"
-                  value={reservaUnitPrice}
-                  onChange={(e) => setReservaUnitPrice(parseFloat(e.target.value) || 0)}
-                  className={styles.formInput}
-                />
-              </div>
-              <div>
-                <label className={styles.formLabel}>Preço Proposta B2B (R$/un)</label>
-                <input
-                  type="number"
-                  value={reservaSellPrice}
-                  onChange={(e) => setReservaSellPrice(parseFloat(e.target.value) || 0)}
-                  className={styles.formInput}
-                />
-              </div>
-              <div className={`${styles.kpiCard} ${styles.innerCardSuccess}`}>
-                <span className={`${styles.kpiLabel} ${styles.textSuccess}`}>Lucro Líquido do Lote</span>
-                <div className={`${styles.kpiValue} ${styles.textSuccess}`}>
-                  R$ {((reservaSellPrice - reservaUnitPrice) * reservaSimulatorQty).toFixed(2)}
+          {openGrade && (
+            <div className={styles.accordionBody}>
+              {gridItems.length === 0 ? (
+                <div className={styles.innerCard}>
+                  <p className={styles.textBodySmall} style={{ margin: 0 }}>
+                    Nenhuma grade técnica recebida do Depto 07 ainda. Assim que o Tripoint gerar a Grade no Studio do Depto 07, os SKUs oficiais Dimona (12 dígitos) + Arte 300 DPI + Mockup Guia de Fábrica aparecem aqui prontos para disparo automático.
+                  </p>
+                </div>
+              ) : (
+                <div className={styles.tableWrapper}>
+                  <table className={styles.dataTable}>
+                    <thead>
+                      <tr>
+                        <th>Obra / Modelo</th>
+                        <th>Cor · Tam</th>
+                        <th>SKU Dimona (Oficial)</th>
+                        <th>Cód. AVA</th>
+                        <th>Arquivos &amp; JSON</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {gridItems.map((it) => (
+                        <tr key={it.id}>
+                          <td>
+                            <strong>{it.artworkTitle}</strong> ({it.artworkCode})
+                            <div style={{ fontSize: '11px', color: '#6E6E73' }}>
+                              {it.productName}
+                            </div>
+                          </td>
+                          <td>
+                            {it.colorName} · <strong>{it.size}</strong>
+                          </td>
+                          <td>
+                            <code style={{ fontSize: '11.5px' }}>{it.dimonaSkuId}</code>
+                          </td>
+                          <td>
+                            <code style={{ fontSize: '11px' }}>{it.avaCode}</code>
+                          </td>
+                          <td style={{ whiteSpace: 'nowrap' }}>
+                            <div style={{ display: 'flex', gap: '6px' }}>
+                              <a
+                                href={it.designFrontUrl}
+                                target="_blank"
+                                rel="noreferrer"
+                                className={styles.executiveHeaderBtn}
+                                style={{ textDecoration: 'none' }}
+                              >
+                                Arte 300 DPI
+                              </a>
+                              <a
+                                href={it.mockupFrontUrl}
+                                target="_blank"
+                                rel="noreferrer"
+                                className={styles.executiveHeaderBtn}
+                                style={{ textDecoration: 'none' }}
+                              >
+                                Guia Fábrica
+                              </a>
+                              <button
+                                type="button"
+                                onClick={() => setInspectJsonItem(it)}
+                                className={styles.executiveHeaderBtn}
+                              >
+                                JSON Dimona
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+
+              {inspectJsonItem && (
+                <div className={styles.innerCard} style={{ marginTop: '12px' }}>
+                  <div className={styles.flexRowBetween} style={{ marginBottom: '8px' }}>
+                    <strong>
+                      Payload Oficial POST /api/v2/order — {inspectJsonItem.avaCode}
+                    </strong>
+                    <button
+                      type="button"
+                      onClick={() => setInspectJsonItem(null)}
+                      className={styles.btnSecondary}
+                      style={{ padding: '2px 8px', fontSize: '11px' }}
+                    >
+                      Fechar ×
+                    </button>
+                  </div>
+                  <pre className={styles.jsonInspectorDrawer} style={{ margin: 0 }}>
+                    {JSON.stringify(
+                      buildDimonaOrderPayload({
+                        orderId: 'AVA-PEDIDO-EXEMPLO',
+                        customerName: 'Cliente AVA Sem Limites',
+                        customerDocument: '00000000000',
+                        customerEmail: 'cliente@exemplo.com.br',
+                        address: {
+                          name: 'Cliente AVA',
+                          street: 'Rua Sete de Setembro',
+                          number: '474',
+                          neighborhood: 'Centro',
+                          city: 'Vitória',
+                          state: 'ES',
+                          zipcode: '29015000',
+                          phone: '27999725757',
+                        },
+                        items: [{ gridItem: inspectJsonItem, qty: 1 }],
+                      }),
+                      null,
+                      2
+                    )}
+                  </pre>
+                </div>
+              )}
+            </div>
+          )}
+        </section>
+
+        {/* =================================================================== */}
+        {/* CARD 3 · FORNECEDORES & INTEGRAÇÕES (DIMONA · BLING)                */}
+        {/* =================================================================== */}
+        <section className={styles.moduleCard}>
+          <div
+            className={styles.accordionHeaderBar}
+            onClick={() => setOpenIntegracoes(!openIntegracoes)}
+          >
+            <div className={styles.accordionTitleGroup}>
+              <h2 className={styles.cardHeadingNoBorder}>
+                Fornecedores &amp; Integrações (Dimona · Bling ERP)
+              </h2>
+            </div>
+
+            <div className={styles.accordionRightGroup} onClick={(e) => e.stopPropagation()}>
+              <span className={`${styles.statusPill} ${styles.statusPillSuccess}`}>
+                Dimona API v2 Ativa
+              </span>
+              <button
+                type="button"
+                onClick={() => setOpenIntegracoes(!openIntegracoes)}
+                className={`${styles.accordionToggleBtn} ${
+                  openIntegracoes ? styles.accordionToggleBtnOpen : ''
+                }`}
+                aria-label={openIntegracoes ? 'Recolher' : 'Expandir'}
+              >
+                {openIntegracoes ? '▴' : '▾'}
+              </button>
+            </div>
+          </div>
+
+          {openIntegracoes && (
+            <div className={styles.accordionBody}>
+              <div className={styles.moduleGrid2Cols}>
+                <div className={`${styles.innerCard} ${styles.flexColStack}`}>
+                  <div className={styles.decisionTitle}>Dimona Dropsimples (Fábrica PoD)</div>
+                  <div className={styles.innerRowItem}>
+                    <span className={styles.textMutedSmall}>API REST v2</span>
+                    <span className={`${styles.textPrimaryBold} ${styles.textSuccess}`}>
+                      Conectada (admin.camisadimona.com.br/api/v2)
+                    </span>
+                  </div>
+                  <div className={styles.innerRowItem}>
+                    <span className={styles.textMutedSmall}>Webhook de Status</span>
+                    <code style={{ fontSize: '11px' }}>
+                      https://avasemlimites.com.br/api/webhooks/dimona
+                    </code>
+                  </div>
+                  <div className={styles.innerRowItem}>
+                    <span className={styles.textMutedSmall}>Catálogo Oficial SKUs</span>
+                    <span className={styles.textPrimaryBold}>
+                      Planilha Oficial Dimona Integrada (12 dígitos)
+                    </span>
+                  </div>
+
+                  <form
+                    onSubmit={handleQueryDimonaOrder}
+                    style={{ display: 'flex', gap: '8px', marginTop: '6px' }}
+                  >
+                    <input
+                      type="text"
+                      value={dimonaOrderQuery}
+                      onChange={(e) => setDimonaOrderQuery(e.target.value)}
+                      placeholder="Consultar pedido Dimona (ex: 755460927)"
+                      className={styles.formInput}
+                    />
+                    <button
+                      type="submit"
+                      disabled={dimonaQueryLoading}
+                      className={styles.btnPrimary}
+                      style={{ whiteSpace: 'nowrap' }}
+                    >
+                      {dimonaQueryLoading ? 'Consultando...' : 'Consultar'}
+                    </button>
+                  </form>
+
+                  {dimonaQueryResult && (
+                    <pre
+                      className={styles.jsonInspectorDrawer}
+                      style={{ margin: 0, maxHeight: '180px' }}
+                    >
+                      {JSON.stringify(dimonaQueryResult, null, 2)}
+                    </pre>
+                  )}
+                </div>
+
+                <div className={`${styles.innerCard} ${styles.flexColStack}`}>
+                  <div className={styles.decisionTitle}>Bling ERP v3 (Fiscal &amp; NF-e)</div>
+                  <div className={styles.innerRowItem}>
+                    <span className={styles.textMutedSmall}>Papel no Fluxo</span>
+                    <span className={styles.textPrimaryBold}>
+                      Emissão automática de NF-e (Modelo 55) + Contabilidade
+                    </span>
+                  </div>
+                  <div className={styles.innerRowItem}>
+                    <span className={styles.textMutedSmall}>Status da Integração</span>
+                    <span className={styles.statusPill}>
+                      Aguardando assinatura Bling + e-CNPJ A1
+                    </span>
+                  </div>
+                  <div className={styles.innerRowItem}>
+                    <span className={styles.textMutedSmall}>Amostras Homologadas</span>
+                    <Link href="/admin/diretoria" className={styles.textPrimaryBold}>
+                      Lote #755-460-927 em Arquivados ↗
+                    </Link>
+                  </div>
                 </div>
               </div>
             </div>
-          </div>
-        )}
+          )}
+        </section>
       </main>
     </div>
   );
