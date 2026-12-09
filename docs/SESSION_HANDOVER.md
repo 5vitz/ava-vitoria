@@ -4,7 +4,30 @@ Este documento é a nossa âncora de persistência para as sessões de planejame
 
 ---
 
-## 1. O que realizamos nesta sessão (Estado Atual — 08/12/2026 · Tarde/Noite)
+## 1. O que realizamos nesta sessão (Estado Atual — 09/12/2026 · Madrugada)
+
+*   **🎨 DEPTO 07 · MOTOR JSON VISUAL v2 (8 BLOCOS PUROS) + `AvaMockupStudio` MULTI-FORNECEDOR + 2ª CAMADA DE LOGO + ZOOM 400% RETINA ✅:**
+    *   **Novo Motor `Prompt to Image` — JSON Visual v2 ([`src/lib/artworks.ts`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/lib/artworks.ts), [`src/app/api/atelier/magnific/route.ts`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/api/atelier/magnific/route.ts) & [`ProductBuilderCard.tsx`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/admin/marketing/ProductBuilderCard.tsx)):**
+        *   Substituídas as 26 chaves filosóficas/industriais pelo schema limpo **`VisualPromptV2`** com **8 blocos visuais puros** (`style_and_medium`, `subject`, `composition`, `camera_and_optics`, `lighting`, `color_palette`, `textures_and_details`, `background`) + **`9. typography`** (opcional) + `+ Extras`, eliminando 100% de jargões de gráfica/tecido e telemetria que confundiam o Magnific.
+        *   Nova ação `DECOMPOSE_REFERENCE_TO_VISUAL_V2` via **Gemini Vision** (`analyzeImageToVisualPromptV2`) gerando leitura visual objetiva dos pixels + tradução fiel 1-para-1 em `synthesizeMagnificEnglishPrompt` (sem resumir/descartar edições do Diretor Criativo).
+        *   Removido o apêndice industrial (`PRINT PRODUCTION SPEC`) em `handleGenerateArt` e liberado o botão **`Visualizar JSON`** diretamente no Passo 5.
+        *   **Validado ao vivo pelo Genera em produção** (teste do Flamingo aquarelado: fidelidade cirúrgica ao JSON de Leitura!).
+    *   **`AvaMockupStudio` — Arquitetura Multi-Fornecedor + 2ª Camada Exclusiva de Logo + Zoom 400% ([`src/lib/supplierTemplates.ts`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/lib/supplierTemplates.ts) & [`src/app/admin/marketing/AvaMockupStudio.tsx`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/admin/marketing/AvaMockupStudio.tsx)):**
+        *   Studio renomeado para **`AvaMockupStudio`** (mantido re-export de compatibilidade em [`DimonaMockupStudio.tsx`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/admin/marketing/DimonaMockupStudio.tsx)) com **Dropdown de Template do Fornecedor** (`Dimona A3 · 29×42cm · 300 DPI · 3508×4961px` e `Reserva INK · 35×45cm · 300 DPI · 4200×4800px` já plugados).
+        *   **2ª Camada Exclusiva de Logo da Marca** independente para **Frente e Costas**: **Drag & Drop** direto para dentro do tracejado vermelho, botão 1-clique **`+ Logo AVA`** ([`LOGO-SEM-LIMITES-PRETO.svg`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/public/imagens/LOGO-SEM-LIMITES-PRETO.svg)), **`Subir Logo`**, **`Preto/Branco auto`** (adapta automaticamente para branco em malha escura e preto em malha clara), seleção por clique com 4 alças de redimensionamento, arrasto, setas do teclado (`← → ↑ ↓`), atalho `Nuca / Gola` nas costas, `Remover Logo` (`Delete`/`Backspace`) e **exportação 300 DPI unificada** (Camada 1 + Camada 2 no mesmo PNG transparente).
+        *   **Suavização de borda (*smoothstep alpha feathering* + descontaminação de halo branco)** no recorte de fundo claro da Camada 1 para eliminar serrilhado em camisetas escuras.
+        *   **Zoom 6 níveis em passos de 60%** (`100% | 160% | 220% | 280% | 340% | 400%`) com **Canvas 2× Retina (`1200×1480 px` internos)** e auto-centralização na área do peito.
+        *   Validado ao vivo pelo Genera em `https://avasemlimites.com.br/admin/marketing` (Flamingo + logo `ava` em branco na Estonada Preta!).
+    *   **Validação Técnica:** `npx tsc --noEmit` aprovado com **0 erros TypeScript (`Exit code 0`)**.
+    *   **🎯 PRÓXIMAS TAREFAS (09/12/2026 — REFINO STUDIO + VIRADA OFICIAL DE PRODUÇÃO):**
+        1. **`AvaMockupStudio` — Multi-seleção livre de cores:** Permitir marcar/desmarcar 2 ou mais cores específicas (ex.: `Preto Estonado` + `Off-White`) sem ficar restrito a "apenas 1 cor" ou "todas".
+        2. **Subir `e-CNPJ A1 (.pfx)` novo no Bling** (após videoconferência do Gustavo às 16:00h) e anotar validade no `Depto 01 · Jurídico`.
+        3. **Gerar `MERCADOPAGO_ACCESS_TOKEN` (`APP_USR-...`)** assim que o Mercado Pago aprovar a conta PJ (e cadastrar Armando como Colaborador Administrador) ➔ colar no `.env` + rodar deploy.
+        4. **Teste E2E Real de Venda (R$ 1,00 / peça teste):** Vitrine (`CartDrawer` + Frete) ➔ Mercado Pago Checkout Pro (PIX) ➔ Webhook ➔ Esteira `Depto 02` ➔ Emissão real da 1ª NF-e no Bling ➔ `Depto 04` Dimona.
+
+---
+
+## 1.0-AAAAAAAAAAAAA. Histórico da Sessão Anterior (08/12/2026 · Tarde/Noite)
 
 *   **⚡ BLING ERP v3 CONECTADO AO VIVO EM PRODUÇÃO + MERCADO PAGO CHECKOUT PRO INTEGRADO COM FRETE REAL + DOCUMENTAÇÃO ATUALIZADA ✅:**
     *   **Bling ERP API v3 (OAuth 2.0) — 100% Conectado e Homologado em Produção (`https://avasemlimites.com.br`):**

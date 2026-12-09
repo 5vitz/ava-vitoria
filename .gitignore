@@ -9,4 +9,5 @@ node_modules
 
 *.zip
 data/boardroom-docs/
+data/company-docs/
 docs/DOCS_EMPRESA/
