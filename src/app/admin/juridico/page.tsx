@@ -6,12 +6,21 @@ import AdminHeader from '../AdminHeader';
 import styles from '../admin-cockpit.module.css';
 import { WorkflowPersistentState } from '@/lib/workflowState';
 import type { CompanyDocumentsData } from '@/app/api/juridico/empresa/route';
-import {
-  CREDENTIAL_CATEGORIES,
-  type VaultFolder,
-  type VaultFileRecord,
-  type VaultCredentialView,
+import type {
+  VaultFolder,
+  VaultFileRecord,
+  VaultCredentialView,
 } from '@/lib/companyVault';
+
+const CREDENTIAL_CATEGORIES = [
+  'Redes Sociais',
+  'E-mails',
+  'Certificados & Fiscal',
+  'Bancos & Gateways',
+  'Infraestrutura & Domínio',
+  'Fornecedores',
+  'Outros',
+] as const;
 
 interface BlockchainArchiveEntry {
   id: string;
