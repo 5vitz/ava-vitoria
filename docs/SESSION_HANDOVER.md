@@ -4,7 +4,28 @@ Este documento é a nossa âncora de persistência para as sessões de planejame
 
 ---
 
-## 1. O que realizamos nesta sessão (Estado Atual — 09/12/2026 · Madrugada)
+## 1. O que realizamos nesta sessão (Estado Atual — 09/12/2026 · Tarde/Noite)
+
+*   **🔐 DEPTO 01 · JURÍDICO — COFRE UNIFICADO DA EMPRESA (SUBPASTAS DE ARQUIVOS + GERENCIADOR DE SENHAS AES-256 + SENHA MESTRA + AUTO-TRAVA 15 MIN) VALIDADO AO VIVO EM PRODUÇÃO ✅:**
+    *   **Motor Criptográfico & Persistência Privada ([`src/lib/companyVault.ts`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/lib/companyVault.ts) & [`.gitignore`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/.gitignore)):**
+        *   **Senha Mestra** com hash `scrypt` + salt aleatório (nunca armazenada em texto puro) + alteração de senha dentro do cofre.
+        *   **Sessão de Desbloqueio Temporária (15 minutos):** Cookie `HttpOnly` assinado via `HMAC-SHA256` (`ava_company_vault_unlock`) + cronômetro regressivo ao vivo + botão **`🔒 Trancar Cofre`**. Ao expirar ou trancar, o navegador limpa os dados da memória e o servidor bloqueia inclusive downloads diretos (`403 Forbidden`).
+        *   **Armazenamento Privado fora de `public/`:** Arquivos físicos salvos em `data/company-docs/<subpasta>/` (ignorado no Git) e servidos apenas com sessão admin + cookie de cofre destravado em [`/api/juridico/empresa/vault/[id]`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/api/juridico/empresa/vault/%5Bid%5D/route.ts).
+        *   **Criptografia `AES-256-GCM`** nativa em Node.js (`crypto`, zero dependências) para todas as senhas corporativas persistidas no PostgreSQL (`ava_company_vault_v1`).
+    *   **API & Interface no Card `Documentos da Empresa` ([`/api/juridico/empresa/vault`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/api/juridico/empresa/vault/route.ts) & [`src/app/admin/juridico/page.tsx`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/admin/juridico/page.tsx)):**
+        *   **Aba `📁 Arquivos em Subpastas`:** 6 subpastas padrão (`CNPJ & Contrato Social`, `Assinaturas & Certificados`, `INPI & Propriedade`, `Fiscal & Contábil`, `Bancário & Gateways`, `Outros Documentos`) + **`+ Nova Subpasta`**, upload de até 25 MB (`.pdf`, `.pfx`, `.p12`, imagens, Office, `.xml`, `.zip`), visualização (`Abrir ↗`), `⬇ Baixar` e `Excluir`.
+        *   **Aba `🔑 Senhas & Acessos`:** 7 categorias (`Redes Sociais`, `E-mails`, `Certificados & Fiscal`, `Bancos & Gateways`, `Infraestrutura & Domínio`, `Fornecedores`, `Outros`), campos de **Serviço**, **Login/Usuário** (`Copiar`), **Senha** (oculta `••••••••••` + `Mostrar/Ocultar` + `Copiar`), **URL** (`Abrir ↗`) e **Obs. / 2FA** (indicação de qual sócio/celular recebe o código de 2 fatores), com `Editar` e `Excluir`.
+        *   **Validado ao vivo pelo Genera em `https://avasemlimites.com.br/admin/juridico`:** Senha Mestra criada, arquivos reais carregados (`Assinaturas & Certificados` + `INPI & Propriedade`), ciclo trancar ➔ destravar e cronômetro 15 min 100% homologados.
+    *   **Validação Técnica:** `npx tsc --noEmit` aprovado com **0 erros TypeScript (`Exit code 0`)** e `npm run build` aprovado em produção na VPS Contabo.
+    *   **🎯 PRÓXIMAS TAREFAS (REFINO STUDIO + VIRADA OFICIAL DE PRODUÇÃO):**
+        1. **`AvaMockupStudio` — Multi-seleção livre de cores:** Permitir marcar/desmarcar 2 ou mais cores específicas (ex.: `Preto Estonado` + `Off-White`) sem ficar restrito a "apenas 1 cor" ou "todas".
+        2. **Subir `e-CNPJ A1 (.pfx)` novo no Bling** (após videoconferência do Gustavo) e anotar validade no `Depto 01 · Jurídico`.
+        3. **Gerar `MERCADOPAGO_ACCESS_TOKEN` (`APP_USR-...`)** assim que o Mercado Pago aprovar a conta PJ (e cadastrar Armando como Colaborador Administrador) ➔ colar no `.env` + rodar deploy.
+        4. **Teste E2E Real de Venda (R$ 1,00 / peça teste):** Vitrine (`CartDrawer` + Frete) ➔ Mercado Pago Checkout Pro (PIX) ➔ Webhook ➔ Esteira `Depto 02` ➔ Emissão real da 1ª NF-e no Bling ➔ `Depto 04` Dimona.
+
+---
+
+## 1.0-AAAAAAAAAAAAAA. Histórico da Sessão Anterior (09/12/2026 · Madrugada)
 
 *   **🎨 DEPTO 07 · MOTOR JSON VISUAL v2 (8 BLOCOS PUROS) + `AvaMockupStudio` MULTI-FORNECEDOR + 2ª CAMADA DE LOGO + ZOOM 400% RETINA ✅:**
     *   **Novo Motor `Prompt to Image` — JSON Visual v2 ([`src/lib/artworks.ts`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/lib/artworks.ts), [`src/app/api/atelier/magnific/route.ts`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/api/atelier/magnific/route.ts) & [`ProductBuilderCard.tsx`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/admin/marketing/ProductBuilderCard.tsx)):**

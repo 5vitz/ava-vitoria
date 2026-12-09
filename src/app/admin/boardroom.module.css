@@ -704,12 +704,6 @@
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.15) !important;
 }
 
-.recPillSelfDisabled {
-  opacity: 0.4;
-  cursor: not-allowed;
-  text-decoration: line-through;
-}
-
 .copyMeCheck {
   display: flex;
   align-items: center;
@@ -872,4 +866,3 @@
     display: none;
   }
 }
-

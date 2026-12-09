@@ -272,18 +272,10 @@
 }
 
 @media (max-width: 768px) {
-  .headerInner {
-    flex-direction: column;
-    gap: 15px;
-    align-items: flex-start;
-  }
   .navigation {
     width: 100%;
     justify-content: space-between;
     gap: 10px;
-  }
-  .navLink {
-    font-size: 16px;
   }
   .logoContainer {
     width: 100%;

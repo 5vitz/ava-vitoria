@@ -197,74 +197,6 @@
   text-decoration: line-through;
 }
 
-.colorButton {
-  background: transparent;
-  border: 1px solid rgba(0, 0, 0, 0.2);
-  color: #000000;
-  height: 45px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-family: var(--font-body);
-  font-size: 0.85rem;
-  font-weight: 400;
-  cursor: pointer;
-  transition: all 0.3s ease;
-  padding: 0 20px;
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
-}
-
-.colorButton:hover:not(.colorButtonActive):not(:disabled) {
-  border-color: #000000;
-  color: #000000;
-}
-
-.colorButtonActive {
-  background: #000000;
-  border-color: #000000;
-  color: #FFFFFF;
-  font-weight: 600;
-}
-
-.colorButton:disabled {
-  opacity: 0.25;
-  cursor: not-allowed;
-}
-
-.addToCartButton {
-  background: #000000;
-  color: #FFFFFF;
-  border: 1px solid #000000;
-  padding: 16px;
-  font-family: var(--font-body);
-  font-weight: 600;
-  font-size: 0.85rem;
-  text-transform: uppercase;
-  letter-spacing: 1.5px;
-  cursor: pointer;
-  transition: all 0.3s ease;
-  width: 100%;
-  margin-top: 15px;
-}
-
-.addToCartButton:hover:not(:disabled) {
-  background: transparent;
-  color: #000000;
-}
-
-.addToCartButton:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
-.stockAlert {
-  font-size: 0.75rem;
-  color: #FF4D1C;
-  margin-top: 5px;
-  font-weight: 400;
-}
-
 /* Botão Voltar ao Topo */
 .scrollToTopContainer {
   display: flex;
@@ -535,4 +467,3 @@
   font-weight: 600;
   color: #000000;
 }
-

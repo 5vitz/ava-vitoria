@@ -16,39 +16,9 @@
   z-index: 50;
 }
 
-.headerInner {
-  max-width: 1488px;
-  margin: 0 auto;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-}
-
 .navigation {
   display: flex;
   gap: 36px;
-}
-
-.navLink {
-  font-family: 'Exotc350', sans-serif;
-  font-size: 20px;
-  color: #8E8F96;
-  transition: color 0.3s ease;
-  background: transparent;
-  border: none;
-  cursor: pointer;
-  padding: 0;
-  text-decoration: none;
-}
-
-.navLink:hover {
-  color: #ffffff;
-}
-
-.navActive {
-  color: #ffffff;
-  border-bottom: 1px solid #ffffff;
-  padding-bottom: 2px;
 }
 
 .logoContainer {
@@ -280,18 +250,10 @@
 }
 
 @media (max-width: 768px) {
-  .headerInner {
-    flex-direction: column;
-    gap: 15px;
-    align-items: flex-start;
-  }
   .navigation {
     width: 100%;
     justify-content: space-between;
     gap: 10px;
-  }
-  .navLink {
-    font-size: 16px;
   }
   .logoContainer {
     width: 100%;

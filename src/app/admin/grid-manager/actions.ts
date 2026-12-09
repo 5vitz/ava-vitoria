@@ -157,11 +157,9 @@ export async function saveProductDetails(
 
   revalidatePath("/");
   revalidatePath("/admin/grid-manager");
-  revalidatePath("/admin/stock");
   return { success: true };
 }
 
-// 4b. Salvar estoque e configurações de variações (página dedicada /admin/stock)
 export async function saveProductStockAndVariants(
   productId: string,
   data: {
@@ -236,7 +234,6 @@ export async function saveProductStockAndVariants(
 
   revalidatePath("/");
   revalidatePath("/admin/grid-manager");
-  revalidatePath("/admin/stock");
   return { success: true };
 }
 
