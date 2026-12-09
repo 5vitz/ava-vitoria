@@ -3,7 +3,12 @@ import { execFile } from 'child_process';
 import { promisify } from 'util';
 import fs from 'fs';
 import path from 'path';
-import { DEFAULT_MATRIX_JAZZ_3D, WritingMatrix26 } from '@/lib/artworks';
+import {
+  DEFAULT_MATRIX_JAZZ_3D,
+  WritingMatrix26,
+  VisualPromptV2,
+  DEFAULT_VISUAL_PROMPT_V2,
+} from '@/lib/artworks';
 
 const execFileAsync = promisify(execFile);
 
@@ -208,19 +213,67 @@ Retorne APENAS um objeto JSON válido contendo exatamente estas 26 chaves preenc
   return null;
 }
 
-async function synthesizeMagnificEnglishPrompt(rawPrompt: string): Promise<string> {
+async function analyzeImageToVisualPromptV2(
+  imageBuffer: Buffer,
+  category: string,
+  focusText: string
+): Promise<VisualPromptV2 | null> {
   const apiKey = (process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || '').trim();
-  if (!apiKey || !rawPrompt.trim()) return rawPrompt;
+  if (!apiKey || !imageBuffer || imageBuffer.length === 0) return null;
 
-  const systemInstruction = `You are an expert prompt engineer for Magnific Mystic / Flux image generation models.
-Convert the structured Portuguese creative brief below into ONE single, dense, crystal-clear, affirmative English image prompt (90 to 150 words).
+  const mimeType = detectImageMimeType(imageBuffer);
+  const base64Data = imageBuffer.toString('base64');
 
-CRITICAL RULES:
-1. Lead IMMEDIATELY with the exact primary subject and visual style (e.g. "Symmetrical vector graphic illustration of a majestic golden peacock head with ornate flowing plumage...").
-2. Use ONLY positive, affirmative visual descriptions of what MUST appear in the image.
-3. STRICTLY FORBIDDEN: NEVER write negative words or forbidden subjects like "no humans", "zero human faces", "without people", "no text", "no frame" — diffusion models read those nouns and accidentally draw them! Simply omit anything that should not be there.
-4. Translate all photographic/cinematic details (camera angle, lighting, color palette, contrast, texture, isolated clean background for t-shirt screen printing) into idiomatic English photography/illustration terms.
-5. Output ONLY the final English prompt paragraph, with no quotes, no markdown, no bullets, and no explanations.`;
+  const prompt = `Você é um Diretor de Arte e Fotógrafo Técnico analisando esta imagem de referência para gerar um JSON de Leitura Visual puro e objetivo (em português do Brasil).
+REGRAS CRÍTICAS:
+1. Descreva APENAS o que está fisicamente visível nos pixels da imagem, de forma concreta, visual e direta.
+2. PROIBIDO usar palavras abstratas/poéticas ("atemporal", "conceito ontológico", "assinatura visual") e PROIBIDO mencionar camisetas, algodão, serigrafia, DPI ou gráfica.
+3. PROIBIDO escrever frases negativas como "sem pessoas", "sem texto" ou "zero humanos" — se não houver texto na imagem, deixe os campos de typography como string vazia "".
+4. Tipo de arte selecionado pelo usuário: ${category}.${focusText ? `\nContexto criativo (apenas referência, não invente o que não existe na imagem): ${focusText}` : ''}
+
+Retorne APENAS um objeto JSON válido com EXATAMENTE esta estrutura:
+{
+  "style_and_medium": {
+    "medium": "técnica visual exata observada (ex: fotografia editorial, ilustração vetorial limpa, gravura em bico de pena, pintura a óleo, render 3D)",
+    "art_movement": "estética ou movimento visual exato (ex: Op-Art geométrica, minimalismo gráfico, surrealismo, hiper-realismo)",
+    "rendering_quality": "acabamento técnico visual (ex: bordas nítidas vetoriais, grão fino de filme 35mm, superfícies polidas)"
+  },
+  "subject": {
+    "main_element": "o que é exatamente o sujeito principal (espécie, objeto, figura, forma geométrica)",
+    "pose_and_orientation": "postura, ação, direção do olhar ou orientação espacial exata",
+    "expression_or_mood": "expressão ou clima visual direto",
+    "distinctive_details": "detalhes físicos marcantes e específicos visíveis nos pixels"
+  },
+  "composition": {
+    "framing": "tipo de plano e enquadramento (close-up, plano médio, corpo inteiro, centralizado, silhueta aberta)",
+    "symmetry_and_balance": "simetria bilateral, radial ou equilíbrio assimétrico observado",
+    "negative_space": "proporção aproximada e posição do espaço vazio ao redor do sujeito"
+  },
+  "camera_and_optics": {
+    "viewpoint": "ângulo e perspectiva exatos (frontal plano 2D, nível dos olhos, contra-plongée, isométrico, vista superior)",
+    "lens_and_depth": "sensação de lente e profundidade de foco (nitidez total de ponta a ponta vs. bokeh/desfoque)"
+  },
+  "lighting": {
+    "direction_and_type": "direção e qualidade da luz (frontal suave, lateral dura, contraluz/rim light, iluminação plana gráfica)",
+    "shadows_and_contrast": "nível de contraste e comportamento das sombras e altas luzes"
+  },
+  "color_palette": {
+    "dominant_colors": "cores predominantes reais com nomes claros (e HEX aproximado quando útil)",
+    "accent_colors": "cores de acento pontuais (ou string vazia se monocromática)"
+  },
+  "textures_and_details": {
+    "surface_finish": "texturas reais visíveis na superfície do sujeito (pelagem, metal, tinta lisa, hachuras, papel)",
+    "line_precision": "qualidade de traços, contornos e definição das bordas"
+  },
+  "background": {
+    "type": "descrição exata do fundo/cenário e cor predominante do fundo"
+  },
+  "typography": {
+    "exact_text": "texto literalmente visível na imagem (ou string vazia se não houver texto)",
+    "lettering_style": "estilo da letra se houver texto (ou string vazia)",
+    "placement": "posição do texto se houver texto (ou string vazia)"
+  }
+}`;
 
   for (const model of GEMINI_VISION_MODELS) {
     try {
@@ -233,12 +286,118 @@ CRITICAL RULES:
             contents: [
               {
                 role: 'user',
-                parts: [{ text: `${systemInstruction}\n\nCREATIVE BRIEF:\n${rawPrompt}` }],
+                parts: [
+                  { inline_data: { mime_type: mimeType, data: base64Data } },
+                  { text: prompt },
+                ],
               },
             ],
             generationConfig: {
-              temperature: 0.2,
-              maxOutputTokens: 320,
+              temperature: 0.15,
+              responseMimeType: 'application/json',
+            },
+          }),
+        }
+      );
+
+      if (!res.ok) continue;
+      const data = await res.json();
+      const rawText =
+        data?.candidates?.[0]?.content?.parts
+          ?.map((p: any) => p?.text || '')
+          .join('')
+          .trim() || '';
+
+      if (!rawText) continue;
+      const cleanJson = rawText
+        .replace(/^```json\s*/i, '')
+        .replace(/^```\s*/i, '')
+        .replace(/```$/i, '')
+        .trim();
+      const parsed = JSON.parse(cleanJson);
+      if (parsed && typeof parsed === 'object' && parsed.subject?.main_element) {
+        return {
+          style_and_medium: {
+            medium: String(parsed.style_and_medium?.medium || ''),
+            art_movement: String(parsed.style_and_medium?.art_movement || ''),
+            rendering_quality: String(parsed.style_and_medium?.rendering_quality || ''),
+          },
+          subject: {
+            main_element: String(parsed.subject?.main_element || ''),
+            pose_and_orientation: String(parsed.subject?.pose_and_orientation || ''),
+            expression_or_mood: String(parsed.subject?.expression_or_mood || ''),
+            distinctive_details: String(parsed.subject?.distinctive_details || ''),
+          },
+          composition: {
+            framing: String(parsed.composition?.framing || ''),
+            symmetry_and_balance: String(parsed.composition?.symmetry_and_balance || ''),
+            negative_space: String(parsed.composition?.negative_space || ''),
+          },
+          camera_and_optics: {
+            viewpoint: String(parsed.camera_and_optics?.viewpoint || ''),
+            lens_and_depth: String(parsed.camera_and_optics?.lens_and_depth || ''),
+          },
+          lighting: {
+            direction_and_type: String(parsed.lighting?.direction_and_type || ''),
+            shadows_and_contrast: String(parsed.lighting?.shadows_and_contrast || ''),
+          },
+          color_palette: {
+            dominant_colors: String(parsed.color_palette?.dominant_colors || ''),
+            accent_colors: String(parsed.color_palette?.accent_colors || ''),
+          },
+          textures_and_details: {
+            surface_finish: String(parsed.textures_and_details?.surface_finish || ''),
+            line_precision: String(parsed.textures_and_details?.line_precision || ''),
+          },
+          background: {
+            type: String(parsed.background?.type || ''),
+          },
+          typography: {
+            exact_text: String(parsed.typography?.exact_text || ''),
+            lettering_style: String(parsed.typography?.lettering_style || ''),
+            placement: String(parsed.typography?.placement || ''),
+          },
+        };
+      }
+    } catch (err) {
+      console.warn(`Gemini Vision V2 (${model}) falhou na leitura da referência:`, err);
+    }
+  }
+  return null;
+}
+
+async function synthesizeMagnificEnglishPrompt(rawPrompt: string): Promise<string> {
+  const apiKey = (process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || '').trim();
+  if (!apiKey || !rawPrompt.trim()) return rawPrompt;
+
+  const systemInstruction = `You are a precision translator and prompt formatter for Magnific Mystic / Flux image generation models.
+Translate the structured Portuguese visual specification below into ONE faithful, crystal-clear, affirmative English image prompt.
+
+CRITICAL RULES:
+1. FAITHFUL 1-TO-1 TRANSLATION: Preserve EVERY concrete visual detail the user wrote across all provided blocks — DO NOT summarize away, generalize, or drop specific details, poses, angles, colors, hex codes, or textures.
+2. STRICT PRIORITY ORDER: Assemble the English sentences in this exact visual order:
+   [style_and_medium] -> [subject] -> [composition] -> [camera_and_optics] -> [lighting] -> [color_palette] -> [textures_and_details] -> [background] -> [typography (only if provided)] -> [extra_directives (only if provided)].
+3. STRICTLY AFFIRMATIVE: NEVER write negative phrases like "no humans", "without people", "no text", "no frame", "zero animals" — diffusion models accidentally render negated nouns. Omit anything absent; describe only what MUST be drawn.
+4. PURE ARTWORK ONLY: Never invent t-shirts, clothing mockups, fabric folds, or printing jargon unless explicitly requested inside [subject].
+5. Output ONLY the final English prompt text, with no quotes, no markdown, no bullets, no bracket tags, and no explanations.`;
+
+  for (const model of GEMINI_VISION_MODELS) {
+    try {
+      const res = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            contents: [
+              {
+                role: 'user',
+                parts: [{ text: `${systemInstruction}\n\nSTRUCTURED SPECIFICATION:\n${rawPrompt}` }],
+              },
+            ],
+            generationConfig: {
+              temperature: 0.15,
+              maxOutputTokens: 520,
             },
           }),
         }
@@ -427,6 +586,93 @@ export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
     const { action } = body;
+
+    // 0. MOTOR VISUAL JSON v2 (8 BLOCOS VISUAIS PUROS + TIPOGRAFIA OPCIONAL)
+    if (action === 'DECOMPOSE_REFERENCE_TO_VISUAL_V2') {
+      const {
+        referenceUrl,
+        referenceTitle = 'Obra de Referência',
+        subjectCategory = 'GEOMETRIC',
+        focusContext = '',
+      } = body;
+
+      if (!referenceUrl) {
+        return NextResponse.json(
+          { success: false, error: 'Informe a URL ou caminho da Imagem de Referência.' },
+          { status: 400 }
+        );
+      }
+
+      let refImageBuffer: Buffer | null = null;
+      let tempFileToClean: string | null = null;
+
+      try {
+        const downloaded = await downloadImageToTempOrBuffer(referenceUrl);
+        refImageBuffer = downloaded.buffer;
+        if (downloaded.localTempPath.includes('ref_temp_')) {
+          tempFileToClean = downloaded.localTempPath;
+        }
+      } catch (err) {
+        console.warn('Falha ao baixar referência para leitura V2:', err);
+      } finally {
+        if (tempFileToClean && fs.existsSync(tempFileToClean)) {
+          try {
+            fs.unlinkSync(tempFileToClean);
+          } catch {}
+        }
+      }
+
+      const cleanTitle = String(referenceTitle || 'Composição Visual')
+        .replace(/[^\w\sÀ-ÿ,-]/g, '')
+        .trim();
+
+      let visualPromptV2: VisualPromptV2 | null = null;
+      let visionSource: 'GEMINI_VISION' | 'FALLBACK_TEMPLATE' = 'FALLBACK_TEMPLATE';
+
+      if (refImageBuffer) {
+        visualPromptV2 = await analyzeImageToVisualPromptV2(
+          refImageBuffer,
+          String(subjectCategory),
+          String(focusContext || '')
+        );
+        if (visualPromptV2) {
+          visionSource = 'GEMINI_VISION';
+        }
+      }
+
+      if (!visualPromptV2) {
+        visualPromptV2 = {
+          ...DEFAULT_VISUAL_PROMPT_V2,
+          subject: {
+            ...DEFAULT_VISUAL_PROMPT_V2.subject,
+            main_element: cleanTitle || DEFAULT_VISUAL_PROMPT_V2.subject.main_element,
+          },
+          typography:
+            subjectCategory === 'TYPOGRAPHY'
+              ? {
+                  exact_text: cleanTitle,
+                  lettering_style: 'Tipografia editorial geométrica de alto contraste',
+                  placement: 'Centralizado em bloco limpo',
+                }
+              : { exact_text: '', lettering_style: '', placement: '' },
+        };
+      }
+
+      const hasVisibleText = Boolean(visualPromptV2.typography.exact_text.trim());
+      const recommendedDisabledBlocks =
+        subjectCategory === 'TYPOGRAPHY' || hasVisibleText ? [] : ['typography'];
+
+      return NextResponse.json({
+        success: true,
+        visionSource,
+        visualPromptV2,
+        recommendedDisabledBlocks,
+        message:
+          visionSource === 'GEMINI_VISION'
+            ? 'Leitura Visual v2 (8 blocos puros) concluída via Gemini Vision!'
+            : 'Leitura Visual v2 gerada em modo fallback limpo.',
+      });
+    }
 
     // 1. DECOMPOR IMAGEM DE REFERÊNCIA NA ÍNTEGRA -> GERA O "JSON DE LEITURA" GUIADO PELA DIRETRIZ HUMANA (ITEM 1) E PELAS 4 CATEGORIAS DE SUJEITO (ITEM 3)
     if (action === 'DECOMPOSE_REFERENCE_TO_MATRIX26') {

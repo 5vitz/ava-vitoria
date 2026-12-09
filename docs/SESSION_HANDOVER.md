@@ -4,7 +4,33 @@ Este documento é a nossa âncora de persistência para as sessões de planejame
 
 ---
 
-## 1. O que realizamos nesta sessão (Estado Atual — 07–08/12/2026)
+## 1. O que realizamos nesta sessão (Estado Atual — 08/12/2026 · Tarde/Noite)
+
+*   **⚡ BLING ERP v3 CONECTADO AO VIVO EM PRODUÇÃO + MERCADO PAGO CHECKOUT PRO INTEGRADO COM FRETE REAL + DOCUMENTAÇÃO ATUALIZADA ✅:**
+    *   **Bling ERP API v3 (OAuth 2.0) — 100% Conectado e Homologado em Produção (`https://avasemlimites.com.br`):**
+        *   Criada conta Bling da **AVA Sem Limites** (30 dias grátis · Plano Cobalto ~R$ 60/mês) configurada corretamente como **MEI (`CRT 4`)**, CNPJ `55.197.681/0001-11`, IE `084432438`, CNAE `4781400`, e-mail `avasemlimites@gmail.com` e logo oficial da AVA ([`public/imagens/LOGO-SEM-LIMITES-PRETO.svg`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/public/imagens/LOGO-SEM-LIMITES-PRETO.svg) ajustada para `400×400` preservando o vetor original).
+        *   Criado Aplicativo Privado **`AvaSemLimites`** no Bling com 8 escopos (`Clientes e Fornecedores` + Gerenciar, `Notas Fiscais` + Emissão NF-e, `Pedidos de Venda` + Gerenciar, `Produtos` + Gerenciar) e OAuth 2.0 conectado ao vivo em produção (`Bling Conectado` validado no painel!).
+        *   Implementado motor nativo [`src/lib/blingClient.ts`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/lib/blingClient.ts) (auto-refresh no PostgreSQL `ava_bling_oauth_v3`, retry em `401`, `/empresas/me/dados-basicos`, `/nfe`) e rotas [`/api/bling/auth`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/api/bling/auth/route.ts), [`/api/bling/callback`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/api/bling/callback/route.ts) (corrigido redirect público atrás do Nginx via `NEXTAUTH_URL`) e [`/api/bling/nfe`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/api/bling/nfe/route.ts) (puxando CPF/endereço real do checkout automaticamente).
+        *   **Divisão Societária Respeitada nos 3 Departamentos:**
+            *   **`Depto 03 · Arquitetura & TI` ([`EngenhariaClient.tsx`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/admin/engenharia/EngenhariaClient.tsx)):** Sub-card técnico `Integração Bling ERP v3 — OAuth 2.0` (`Conectar / Testar / Desconectar`) + sub-card `Gateway Mercado Pago (Checkout Pro)` com status ao vivo e botão `Testar Token Mercado Pago` ([`/api/mercadopago/status`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/api/mercadopago/status/route.ts)).
+            *   **`Depto 02 · Financeiro, Fiscal & ERP` ([`financeiro/page.tsx`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/admin/financeiro/page.tsx) — Titular: Flávio):** Novo **4º card retrátil** (nasce recolhido): **`Fiscal & NF-e (Bling ERP)`** — fila de pedidos aguardando NF-e (`Criar Rascunho NF-e` / `Emitir NF-e SEFAZ`) + tabela ao vivo de NF-es com links DANFE/XML.
+            *   **`Depto 04 · Produção` ([`producao/page.tsx`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/admin/producao/page.tsx) — Titular: Armando):** Status ao vivo do Bling no Card 3 + atalhos para `Depto 02` e `Depto 03`, e selo fiscal na Fase 1 da Esteira.
+    *   **Mercado Pago Checkout Pro (PIX + Cartão + Frete Real) — 100% Codificado (Aguardando Aprovação da Conta PJ):**
+        *   Decisão estratégica homologada: **Mercado Pago** no arranque (liquidez imediata para pagar a Dimona sem empatar capital de giro). Gustavo já enviou a documentação/KYC da conta PJ (análise de até 24h).
+        *   Implementado cliente nativo [`src/lib/mercadopagoClient.ts`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/lib/mercadopagoClient.ts) (`shipments.cost` + validação anti-fraude `/v1/payments/{id}`), webhook [`/api/webhooks/mercadopago`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/api/webhooks/mercadopago/route.ts) (marca pedido `paid` e injeta automaticamente na Esteira `1_AGUARDANDO_NFE`), página editorial [`/pedido/retorno`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/pedido/retorno/page.tsx) e upgrade do [`CartDrawer.tsx`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/components/CartDrawer.tsx) + [`/api/checkout`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/api/checkout/route.ts) com **CPF, WhatsApp, CEP ViaCEP + cotação real de frete (`/api/shipping/quote`) somada ao total**.
+        *   [`scripts/deploy.sh`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/scripts/deploy.sh) atualizado para sincronizar `BLING_CLIENT_ID`, `BLING_CLIENT_SECRET`, `BLING_REDIRECT_URI` e `MERCADOPAGO_ACCESS_TOKEN` com segurança para a VPS.
+    *   **Documentação & Alinhamento Jurídico:**
+        *   Reescrito [`docs/INTEGRACOES/HUB_ERP_BLING/README.md`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/docs/INTEGRACOES/HUB_ERP_BLING/README.md) para refletir a operação real de produção + mapa dos 5 prints salvos em `docs/INTEGRACOES/HUB_ERP_BLING/Menu_Bling/` (`DAS MEI`, `Logística Reversa`, `Margem por SKU`, etc.).
+        *   Auditado certificado existente `PJA1` (Certificavix, vence `23/12/2026`); Gustavo agendou videoconferência de renovação do novo **`e-CNPJ A1 (.pfx)`** para **09/12/2026 às 16:00h** (validade até dez/2027).
+        *   Nota de governança: usar sempre **Arquitetura** (não Engenharia) ao se referir ao `Depto 03 · Arquitetura & TI` (Armando é Arquiteto).
+    *   **🎯 PRÓXIMAS TAREFAS (09/12/2026 — VIRADA OFICIAL DE PRODUÇÃO):**
+        1. **Subir `e-CNPJ A1 (.pfx)` novo no Bling** (logo após videoconferência do Gustavo às 16:00h) e anotar validade no `Depto 01 · Jurídico`.
+        2. **Gerar `MERCADOPAGO_ACCESS_TOKEN` (`APP_USR-...`)** assim que o Mercado Pago aprovar a conta PJ (e cadastrar Armando como Colaborador Administrador) ➔ colar no `.env` + rodar deploy.
+        3. **Teste E2E Real de Venda (R$ 1,00 / peça teste):** Vitrine (`CartDrawer` + Frete) ➔ Mercado Pago Checkout Pro (PIX) ➔ Webhook ➔ Esteira `Depto 02` ➔ Emissão real da 1ª NF-e no Bling ➔ `Depto 04` Dimona.
+
+---
+
+## 1.0-AAAAAAAAAAAA. Histórico da Sessão Anterior (07–08/12/2026)
 
 *   **🏁 8 DE 8 DEPARTAMENTOS PADRONIZADOS + PRONTO PARA MODO DE PRODUÇÃO (DIMONA API v2 300 DPI + IMPORTADOR SEGURO DE SKUs + PÁGINA DE COMPRA PoD + HERO P&B HALFTONE + DESIGN SYSTEM NO ATELIER + DEPLOY ACELERADO) ✅:**
     *   **Migração Global da API Gemini (`gemini-2.5-flash` descontinuado ➔ `gemini-3.5-flash-lite`):**

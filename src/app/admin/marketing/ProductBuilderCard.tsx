@@ -4,10 +4,11 @@ import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import styles from '../admin-cockpit.module.css';
 import studioStyles from './marketing-studio.module.css';
 import {
-  WritingMatrix26,
-  MATRIX_26_KEYS_METADATA,
-  DEFAULT_MATRIX_JAZZ_3D,
-  compilePromptFromMatrix26,
+  VisualPromptV2,
+  VisualPromptBlockKey,
+  VISUAL_PROMPT_V2_BLOCKS,
+  DEFAULT_VISUAL_PROMPT_V2,
+  compileVisualPromptV2,
 } from '@/lib/artworks';
 import {
   PrimaryArtType,
@@ -36,12 +37,7 @@ interface ProductBuilderCardProps {
   onNotify?: (msg: string) => void;
 }
 
-type MatrixCategoryTab =
-  | 'CENA_SUJEITO'
-  | 'CAMERA_ENQUADRAMENTO'
-  | 'LUZ_COR_CONTRASTE'
-  | 'TRACO_TEXTURA_ESTAMPA'
-  | 'CUSTOM';
+type EditorTabKey = VisualPromptBlockKey | 'CUSTOM';
 
 interface CustomPromptKey {
   id: string;
@@ -49,63 +45,6 @@ interface CustomPromptKey {
   value: string;
   enabled: boolean;
 }
-
-interface CinePhotoKeySpec {
-  key: keyof WritingMatrix26;
-  category: Exclude<MatrixCategoryTab, 'CUSTOM'>;
-  label: string;
-}
-
-const MATRIX_CATEGORY_TABS: Array<{ id: MatrixCategoryTab; label: string }> = [
-  { id: 'CENA_SUJEITO', label: '1. Cena & Sujeito' },
-  { id: 'CAMERA_ENQUADRAMENTO', label: '2. Câmera & Enquadramento' },
-  { id: 'LUZ_COR_CONTRASTE', label: '3. Luz, Cor & Contraste' },
-  { id: 'TRACO_TEXTURA_ESTAMPA', label: '4. Traço, Textura & Estampa' },
-  { id: 'CUSTOM', label: '+ Extras' },
-];
-
-const CINE_PHOTO_KEYS: CinePhotoKeySpec[] = [
-  // 1. Cena & Sujeito
-  { key: '04_primary_subject', category: 'CENA_SUJEITO', label: 'Sujeito Principal' },
-  { key: '01_ontological_essence', category: 'CENA_SUJEITO', label: 'Conceito da Cena' },
-  { key: '03_emotional_gravity', category: 'CENA_SUJEITO', label: 'Clima / Atmosfera' },
-  { key: '02_archetypal_symbolism', category: 'CENA_SUJEITO', label: 'Simbolismo / Referência' },
-  { key: '05_satellite_elements', category: 'CENA_SUJEITO', label: 'Elementos Secundários' },
-  { key: '06_narrative_context', category: 'CENA_SUJEITO', label: 'Fundo / Isolamento' },
-  { key: '07_typography_and_epigraphy', category: 'CENA_SUJEITO', label: 'Tipografia (se houver)' },
-
-  // 2. Câmera & Enquadramento
-  { key: '09_compositional_geometry', category: 'CAMERA_ENQUADRAMENTO', label: 'Ângulo de Câmera & Perspectiva' },
-  { key: '23_framing_and_containment', category: 'CAMERA_ENQUADRAMENTO', label: 'Plano & Enquadramento (sem moldura)' },
-  { key: '10_focal_anchor_point', category: 'CAMERA_ENQUADRAMENTO', label: 'Ponto Focal' },
-  { key: '15_scale_and_proportions', category: 'CAMERA_ENQUADRAMENTO', label: 'Lente & Proporção' },
-  { key: '11_dynamic_force_vectors', category: 'CAMERA_ENQUADRAMENTO', label: 'Linhas de Força & Movimento' },
-  { key: '08_spatial_density_ratio', category: 'CAMERA_ENQUADRAMENTO', label: 'Espaço Negativo (Respiro na Malha)' },
-  { key: '16_visual_silence_level', category: 'CAMERA_ENQUADRAMENTO', label: 'Limpeza de Quadro' },
-
-  // 3. Luz, Cor & Contraste
-  { key: '12_lighting_source_and_angle', category: 'LUZ_COR_CONTRASTE', label: 'Direção e Tipo de Luz' },
-  { key: '13_chiaroscuro_depth', category: 'LUZ_COR_CONTRASTE', label: 'Contraste & Sombras' },
-  { key: '14_chromatic_hierarchy', category: 'LUZ_COR_CONTRASTE', label: 'Paleta de Cores' },
-  { key: '22_optical_effects', category: 'LUZ_COR_CONTRASTE', label: 'Efeitos Ópticos / Ilusão' },
-  { key: '19_mass_and_fill_treatment', category: 'LUZ_COR_CONTRASTE', label: 'Equilíbrio de Massa (Cheio × Vazio)' },
-
-  // 4. Traço, Textura & Estampa
-  { key: '17_linework_typology', category: 'TRACO_TEXTURA_ESTAMPA', label: 'Linguagem Visual / Traço' },
-  { key: '18_stroke_weight_and_pressure', category: 'TRACO_TEXTURA_ESTAMPA', label: 'Espessura de Linha' },
-  { key: '20_edge_definition', category: 'TRACO_TEXTURA_ESTAMPA', label: 'Recorte & Definição de Bordas' },
-  { key: '21_texture_and_surface_grain', category: 'TRACO_TEXTURA_ESTAMPA', label: 'Textura & Grão' },
-  { key: '24_medium_simulation', category: 'TRACO_TEXTURA_ESTAMPA', label: 'Acabamento & Gabarito 300 DPI' },
-  { key: '25_zonal_complexity_map', category: 'TRACO_TEXTURA_ESTAMPA', label: 'Mapa de Densidade na Peça' },
-  { key: '26_autonomous_signature_dna', category: 'TRACO_TEXTURA_ESTAMPA', label: 'Assinatura Visual AVA' },
-];
-
-const HUMAN_ANATOMY_KEYS: Array<keyof WritingMatrix26> = [
-  '10_focal_anchor_point',
-  '11_dynamic_force_vectors',
-  '12_lighting_source_and_angle',
-  '13_chiaroscuro_depth',
-];
 
 export default function ProductBuilderCard({
   collectionName,
@@ -133,16 +72,16 @@ export default function ProductBuilderCard({
   const [showRefResults, setShowRefResults] = useState<boolean>(false);
   const [selectedRef, setSelectedRef] = useState<MagnificRefItem | null>(null);
 
-  // Passo 4 & 5 · Prompt de Leitura x Prompt de Escrita (Categorias Fotográficas/Cinematográficas + Tela Cheia + Novas Chaves)
+  // Passo 4 & 5 · Motor Visual JSON v2 (8 Blocos Visuais Puros + Tipografia Opcional + Extras)
   const [decomposing, setDecomposing] = useState(false);
-  const [readingMatrix, setReadingMatrix] = useState<WritingMatrix26 | null>(null);
-  const [writingMatrix, setWritingMatrix] = useState<WritingMatrix26>({
-    ...DEFAULT_MATRIX_JAZZ_3D,
-  });
-  const [disabledKeys, setDisabledKeys] = useState<Set<keyof WritingMatrix26>>(
-    () => new Set(HUMAN_ANATOMY_KEYS)
+  const [readingPrompt, setReadingPrompt] = useState<VisualPromptV2 | null>(null);
+  const [writingPrompt, setWritingPrompt] = useState<VisualPromptV2>(() =>
+    structuredClone(DEFAULT_VISUAL_PROMPT_V2)
   );
-  const [activeCategory, setActiveCategory] = useState<MatrixCategoryTab>('CENA_SUJEITO');
+  const [disabledBlocks, setDisabledBlocks] = useState<Set<VisualPromptBlockKey>>(
+    () => new Set<VisualPromptBlockKey>(['typography'])
+  );
+  const [activeBlock, setActiveBlock] = useState<EditorTabKey>('style_and_medium');
   const [isMatrixFullscreen, setIsMatrixFullscreen] = useState(false);
   const [customKeys, setCustomKeys] = useState<CustomPromptKey[]>([]);
   const [newKeyLabel, setNewKeyLabel] = useState('');
@@ -181,24 +120,35 @@ export default function ProductBuilderCard({
   const [showAllSavedGrid, setShowAllSavedGrid] = useState(false);
   const [draftHydrated, setDraftHydrated] = useState(false);
 
-  const DRAFT_STORAGE_KEY = 'ava_product_builder_draft_v1';
+  const DRAFT_STORAGE_KEY = 'ava_product_builder_draft_v2';
 
-  // Restaura automaticamente o rascunho ao voltar para o Depto 07
+  // Restaura automaticamente o rascunho v2 (ou aproveita arte/título da v1 se for a 1ª vez)
   useEffect(() => {
     try {
-      const raw = window.localStorage.getItem(DRAFT_STORAGE_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw);
+      const rawV2 = window.localStorage.getItem(DRAFT_STORAGE_KEY);
+      if (rawV2) {
+        const parsed = JSON.parse(rawV2);
         if (parsed.artworkCode) setArtworkCode(parsed.artworkCode);
         if (parsed.artworkTitle) setArtworkTitle(parsed.artworkTitle);
         if (parsed.artType) setArtType(parsed.artType);
-        if (parsed.writingMatrix) setWritingMatrix(parsed.writingMatrix);
-        if (Array.isArray(parsed.disabledKeys)) setDisabledKeys(new Set(parsed.disabledKeys));
+        if (parsed.writingPrompt?.subject) setWritingPrompt(parsed.writingPrompt);
+        if (Array.isArray(parsed.disabledBlocks)) setDisabledBlocks(new Set(parsed.disabledBlocks));
         if (Array.isArray(parsed.customKeys)) setCustomKeys(parsed.customKeys);
         if (parsed.generatedArtUrl) setGeneratedArtUrl(parsed.generatedArtUrl);
         if (parsed.artSha256) setArtSha256(parsed.artSha256);
         if (parsed.juridicoStatus) setJuridicoStatus(parsed.juridicoStatus);
         if (parsed.promptSavedAt) setPromptSavedAt(parsed.promptSavedAt);
+      } else {
+        const rawV1 = window.localStorage.getItem('ava_product_builder_draft_v1');
+        if (rawV1) {
+          const parsed = JSON.parse(rawV1);
+          if (parsed.artworkCode) setArtworkCode(parsed.artworkCode);
+          if (parsed.artworkTitle) setArtworkTitle(parsed.artworkTitle);
+          if (parsed.artType) setArtType(parsed.artType);
+          if (parsed.generatedArtUrl) setGeneratedArtUrl(parsed.generatedArtUrl);
+          if (parsed.artSha256) setArtSha256(parsed.artSha256);
+          if (parsed.juridicoStatus) setJuridicoStatus(parsed.juridicoStatus);
+        }
       }
     } catch {
       // ignore
@@ -217,8 +167,8 @@ export default function ProductBuilderCard({
           artworkCode,
           artworkTitle,
           artType,
-          writingMatrix,
-          disabledKeys: Array.from(disabledKeys),
+          writingPrompt,
+          disabledBlocks: Array.from(disabledBlocks),
           customKeys,
           generatedArtUrl,
           artSha256,
@@ -234,8 +184,8 @@ export default function ProductBuilderCard({
     artworkCode,
     artworkTitle,
     artType,
-    writingMatrix,
-    disabledKeys,
+    writingPrompt,
+    disabledBlocks,
     customKeys,
     generatedArtUrl,
     artSha256,
@@ -277,19 +227,13 @@ export default function ProductBuilderCard({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [isMatrixFullscreen]);
 
-  // Recalcula o Prompt Compilado quando Matriz / Tipo de Arte / Chaves / Chaves Extras mudam
+  // Recalcula o Prompt Compilado (JSON Visual v2 -> texto estruturado em ordem de prioridade)
   const autoCompiledPrompt = useMemo(() => {
-    const basePrompt = compilePromptFromMatrix26(writingMatrix, artworkTitle, {
-      subjectCategory: artType,
-      disabledKeys,
+    return compileVisualPromptV2(writingPrompt, {
+      disabledBlocks,
+      customKeys,
     });
-    const activeExtras = customKeys.filter((k) => k.enabled && k.value.trim().length > 0);
-    if (activeExtras.length === 0) return basePrompt;
-    const extrasText = activeExtras
-      .map((k) => `• ${k.label}: ${k.value.trim()}`)
-      .join('\n');
-    return `${basePrompt}\n${extrasText}`;
-  }, [writingMatrix, artworkTitle, artType, disabledKeys, customKeys]);
+  }, [writingPrompt, disabledBlocks, customKeys]);
 
   useEffect(() => {
     if (!promptDirty) {
@@ -297,15 +241,15 @@ export default function ProductBuilderCard({
     }
   }, [autoCompiledPrompt, promptDirty]);
 
-  // Ao trocar Tipo de Arte, liga/desliga automaticamente chaves anatômicas humanas
+  // Ao trocar Tipo de Arte, liga/desliga automaticamente o bloco opcional de Tipografia
   const handleSelectArtType = (nextType: PrimaryArtType) => {
     setArtType(nextType);
-    setDisabledKeys((prev) => {
+    setDisabledBlocks((prev) => {
       const next = new Set(prev);
-      if (nextType === 'HUMAN') {
-        HUMAN_ANATOMY_KEYS.forEach((k) => next.delete(k));
-      } else {
-        HUMAN_ANATOMY_KEYS.forEach((k) => next.add(k));
+      if (nextType === 'TYPOGRAPHY') {
+        next.delete('typography');
+      } else if (!writingPrompt.typography.exact_text.trim()) {
+        next.add('typography');
       }
       return next;
     });
@@ -366,8 +310,8 @@ export default function ProductBuilderCard({
           artworkCode,
           artworkTitle,
           artType,
-          writingMatrix,
-          disabledKeys: Array.from(disabledKeys),
+          writingMatrix: writingPrompt,
+          disabledKeys: Array.from(disabledBlocks),
           customKeys,
           compiledPrompt: autoCompiledPrompt,
         }),
@@ -377,7 +321,7 @@ export default function ProductBuilderCard({
         throw new Error(data.error || 'Erro ao salvar Prompt de Escrita.');
       }
       setPromptSavedAt(data.savedAt || new Date().toISOString());
-      onNotify?.(data.message || 'Prompt de Escrita salvo no banco de dados.');
+      onNotify?.(data.message || 'Prompt de Escrita (JSON Visual v2) salvo no banco de dados.');
     } catch (err: any) {
       onNotify?.(err?.message || 'Erro ao salvar Prompt de Escrita.');
     } finally {
@@ -444,7 +388,7 @@ export default function ProductBuilderCard({
     reader.readAsDataURL(file);
   };
 
-  // Passo 4: Decompor Imagem de Referência -> Prompt de Leitura (MDV 26)
+  // Passo 4: Decompor Imagem de Referência -> Prompt de Leitura (JSON Visual v2 · 8 Blocos)
   const handleGenerateReadingPrompt = async () => {
     if (!selectedRef?.previewUrl) {
       onNotify?.('Escolha ou envie uma Imagem de Referência no Passo 3.');
@@ -462,21 +406,25 @@ export default function ProductBuilderCard({
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          action: 'DECOMPOSE_REFERENCE_TO_MATRIX26',
+          action: 'DECOMPOSE_REFERENCE_TO_VISUAL_V2',
           referenceUrl: selectedRef.previewUrl,
           referenceTitle: selectedRef.title,
-          hasHumanSubject: artType === 'HUMAN',
           subjectCategory: apiCategory,
-          humanReadingFocus: `${collectionTheme} — ${collectionConcept}`,
-          emphasisLevel: 'ALTO_REALCE',
+          focusContext: `${collectionTheme} — ${collectionConcept}`,
         }),
       });
       const data = await res.json();
-      if (data.success && data.readingMatrix26) {
-        setReadingMatrix(data.readingMatrix26);
-        setWritingMatrix(data.writingMatrix26 || data.readingMatrix26);
+      if (data.success && data.visualPromptV2) {
+        setReadingPrompt(data.visualPromptV2);
+        setWritingPrompt(structuredClone(data.visualPromptV2));
+        if (Array.isArray(data.recommendedDisabledBlocks)) {
+          setDisabledBlocks(new Set(data.recommendedDisabledBlocks));
+        }
         setPromptDirty(false);
-        onNotify?.('Prompt de Leitura gerado. Clique em "Expandir Tela Cheia" no Passo 5 para editar e salvar.');
+        onNotify?.(
+          data.message ||
+            'Leitura Visual v2 concluída. Clique em "Expandir Tela Cheia" no Passo 5 para editar e salvar.'
+        );
       } else {
         onNotify?.(data.error || 'Falha ao decompor imagem de referência.');
       }
@@ -487,13 +435,28 @@ export default function ProductBuilderCard({
     }
   };
 
-  const toggleMatrixKey = (key: keyof WritingMatrix26) => {
-    setDisabledKeys((prev) => {
+  const togglePromptBlock = (blockKey: VisualPromptBlockKey) => {
+    setDisabledBlocks((prev) => {
       const next = new Set(prev);
-      if (next.has(key)) next.delete(key);
-      else next.add(key);
+      if (next.has(blockKey)) next.delete(blockKey);
+      else next.add(blockKey);
       return next;
     });
+    setPromptDirty(false);
+  };
+
+  const updateBlockField = (
+    blockKey: VisualPromptBlockKey,
+    fieldKey: string,
+    nextValue: string
+  ) => {
+    setWritingPrompt((prev) => ({
+      ...prev,
+      [blockKey]: {
+        ...(prev[blockKey] as Record<string, string>),
+        [fieldKey]: nextValue,
+      },
+    }));
     setPromptDirty(false);
   };
 
@@ -617,7 +580,7 @@ export default function ProductBuilderCard({
     setJuridicoStatus('PENDING');
     setStep6Status(null);
     setSelectedRef(null);
-    setReadingMatrix(null);
+    setReadingPrompt(null);
     setShowAllSavedGrid(false);
 
     try {
@@ -631,23 +594,21 @@ export default function ProductBuilderCard({
     );
   };
 
-  // Passo 6: Gerar Arte via Magnific Mystic (Padrão Dimona)
+  // Passo 6: Gerar Arte via Magnific Mystic (JSON Visual v2 -> Tradução 1-para-1)
   const handleGenerateArt = async () => {
     if (!compiledPrompt.trim()) {
       onNotify?.('O Prompt de Escrita está vazio.');
       return;
     }
     setGeneratingArt(true);
-    setStep6Status('Gerando arte na Magnific Mystic API...');
+    setStep6Status('Traduzindo JSON Visual v2 e gerando arte na Magnific Mystic API...');
     try {
-      const dimonaPrompt = `${compiledPrompt}\n\nPRINT PRODUCTION SPEC: Clean isolated graphic print matrix for Dimona Silk HD 300 DPI (29x42cm A3 vertical proportion), razor-sharp edges, solid background easy to isolate, zero borders or frames.`;
-
       const res = await fetch('/api/atelier/magnific', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           action: 'GENERATE_MYSTIC_IMAGE',
-          prompt: dimonaPrompt,
+          prompt: compiledPrompt,
           aspectRatio: 'traditional_3_4',
           resolution: '2k',
         }),
@@ -758,7 +719,8 @@ export default function ProductBuilderCard({
           imageSha256: artSha256,
           imageUrl: generatedArtUrl,
           compiledPrompt,
-          writingMatrix26: writingMatrix,
+          visualPromptV2: writingPrompt,
+          disabledBlocks: Array.from(disabledBlocks),
           customKeys: customKeys.filter((k) => k.enabled),
           stampedAt: new Date().toISOString(),
         },
@@ -831,82 +793,98 @@ export default function ProductBuilderCard({
     }
   };
 
-  // Renderizador compartilhado do Editor por Categorias (funciona no Card e em Tela Cheia)
+  // Renderizador compartilhado do Editor JSON Visual v2 (8 Blocos Visuais + Tipografia Opcional + Extras)
   const renderMatrixCategoryEditor = () => {
-    const visibleCanonicalKeys =
-      activeCategory === 'CUSTOM'
-        ? []
-        : CINE_PHOTO_KEYS.filter((m) => m.category === activeCategory);
+    const activeBlockSpec =
+      activeBlock === 'CUSTOM'
+        ? null
+        : VISUAL_PROMPT_V2_BLOCKS.find((b) => b.id === activeBlock) || VISUAL_PROMPT_V2_BLOCKS[0];
+
+    const isCurrentBlockDisabled =
+      activeBlockSpec ? disabledBlocks.has(activeBlockSpec.id) : false;
+
+    const currentBlockValues = activeBlockSpec
+      ? (writingPrompt[activeBlockSpec.id] as Record<string, string>)
+      : {};
 
     return (
       <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-        {/* Menu de Categorias — exibe 1 categoria por vez */}
+        {/* Menu dos 8 Blocos Visuais + Tipografia (Opcional) + Extras */}
         <div className={studioStyles.categoryTabsBar}>
-          {MATRIX_CATEGORY_TABS.map((tab) => {
-            const countLabel =
-              tab.id === 'CUSTOM' && customKeys.length > 0
-                ? `${tab.label} (${customKeys.length})`
-                : tab.label;
+          {VISUAL_PROMPT_V2_BLOCKS.map((block) => {
+            const isOff = disabledBlocks.has(block.id);
             return (
               <button
-                key={tab.id}
+                key={block.id}
                 type="button"
-                onClick={() => setActiveCategory(tab.id)}
+                onClick={() => setActiveBlock(block.id)}
                 className={`${studioStyles.categoryTabBtn} ${
-                  activeCategory === tab.id ? studioStyles.categoryTabBtnActive : ''
+                  activeBlock === block.id ? studioStyles.categoryTabBtnActive : ''
                 }`}
+                style={isOff ? { opacity: 0.55 } : undefined}
+                title={isOff ? `${block.title} (Desligado)` : block.title}
               >
-                {countLabel}
+                {block.tabLabel}
               </button>
             );
           })}
+          <button
+            type="button"
+            onClick={() => setActiveBlock('CUSTOM')}
+            className={`${studioStyles.categoryTabBtn} ${
+              activeBlock === 'CUSTOM' ? studioStyles.categoryTabBtnActive : ''
+            }`}
+          >
+            {customKeys.length > 0 ? `+ Extras (${customKeys.length})` : '+ Extras'}
+          </button>
         </div>
 
-        {/* Chaves Fotográficas / Cinematográficas da Categoria Ativa */}
-        {activeCategory !== 'CUSTOM' && (
+        {/* Sub-campos objetivos do Bloco Visual Ativo */}
+        {activeBlockSpec && (
           <div className={studioStyles.matrixGrid}>
-            {visibleCanonicalKeys.map((meta) => {
-              const isDisabled = disabledKeys.has(meta.key);
-              return (
-                <div
-                  key={meta.key}
-                  className={`${studioStyles.matrixKeyCard} ${
-                    isDisabled ? studioStyles.matrixKeyCardDisabled : ''
-                  }`}
+            <div
+              className={`${studioStyles.matrixKeyCard} ${
+                isCurrentBlockDisabled ? studioStyles.matrixKeyCardDisabled : ''
+              }`}
+            >
+              <div className={studioStyles.matrixKeyTop}>
+                <span className={studioStyles.matrixKeyName}>
+                  {activeBlockSpec.title}
+                  {activeBlockSpec.optional ? ' · Liga apenas quando houver texto na arte' : ''}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => togglePromptBlock(activeBlockSpec.id)}
+                  className={studioStyles.miniActionBtn}
+                  style={{ flex: 'none', padding: '3px 10px' }}
                 >
-                  <div className={studioStyles.matrixKeyTop}>
-                    <span className={studioStyles.matrixKeyName}>{meta.label}</span>
-                    <button
-                      type="button"
-                      onClick={() => toggleMatrixKey(meta.key)}
-                      className={studioStyles.miniActionBtn}
-                      style={{ flex: 'none', padding: '3px 10px' }}
-                    >
-                      {isDisabled ? 'Desligada' : 'Ligada'}
-                    </button>
-                  </div>
+                  {isCurrentBlockDisabled ? 'Bloco Desligado' : 'Bloco Ligado'}
+                </button>
+              </div>
 
-                  <textarea
-                    rows={3}
-                    disabled={isDisabled}
-                    value={writingMatrix[meta.key]}
-                    onChange={(e) => {
-                      setWritingMatrix((prev) => ({
-                        ...prev,
-                        [meta.key]: e.target.value,
-                      }));
-                      setPromptDirty(false);
-                    }}
-                    className={styles.formTextarea}
-                  />
-                </div>
-              );
-            })}
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', marginTop: '6px' }}>
+                {activeBlockSpec.fields.map((f) => (
+                  <div key={f.field}>
+                    <label className={styles.formLabel}>{f.label}</label>
+                    <textarea
+                      rows={2}
+                      disabled={isCurrentBlockDisabled}
+                      value={currentBlockValues[f.field] || ''}
+                      placeholder={f.placeholder}
+                      onChange={(e) =>
+                        updateBlockField(activeBlockSpec.id, f.field, e.target.value)
+                      }
+                      className={styles.formTextarea}
+                    />
+                  </div>
+                ))}
+              </div>
+            </div>
           </div>
         )}
 
         {/* Aba + Extras: Inclusão e Edição de Novas Chaves */}
-        {activeCategory === 'CUSTOM' && (
+        {activeBlock === 'CUSTOM' && (
           <div className={studioStyles.matrixGrid}>
             <div className={studioStyles.newKeyBox}>
               <span className={studioStyles.matrixKeyName}>Incluir Nova Chave no Prompt</span>
@@ -1207,22 +1185,22 @@ export default function ProductBuilderCard({
             )}
           </div>
 
-          {/* PASSO 4 · CRIAÇÃO DO PROMPT DE LEITURA */}
+          {/* PASSO 4 · CRIAÇÃO DO PROMPT DE LEITURA (JSON VISUAL v2 · 8 BLOCOS) */}
           <div className={studioStyles.stepBlock}>
             <div className={studioStyles.stepHeader}>
-              <h3 className={studioStyles.stepTitle}>4 - Prompt de Leitura (MDV 26 Chaves)</h3>
+              <h3 className={studioStyles.stepTitle}>4 - Prompt de Leitura (JSON Visual · 8 Blocos)</h3>
               <button
                 type="button"
                 disabled={decomposing || !selectedRef}
                 onClick={handleGenerateReadingPrompt}
                 className={styles.btnPrimary}
               >
-                {decomposing ? 'Decompondo Referência...' : 'Gerar Prompt de Leitura'}
+                {decomposing ? 'Analisando Imagem...' : 'Gerar Prompt de Leitura'}
               </button>
             </div>
-            {readingMatrix ? (
+            {readingPrompt ? (
               <div className={studioStyles.stepMeta}>
-                Leitura concluída ({MATRIX_26_KEYS_METADATA.length} chaves extraídas · referência descartada da saída final).
+                Leitura Visual v2 concluída ({VISUAL_PROMPT_V2_BLOCKS.length - disabledBlocks.size} blocos ativos · zero termos de gráfica/tecido).
               </div>
             ) : (
               <div className={studioStyles.stepMeta}>
@@ -1234,17 +1212,15 @@ export default function ProductBuilderCard({
           {/* PASSO 5 · EDIÇÃO DO PROMPT DE LEITURA -> PROMPT DE ESCRITA */}
           <div className={studioStyles.stepBlock}>
             <div className={studioStyles.stepHeader}>
-              <h3 className={studioStyles.stepTitle}>5 - Prompt de Escrita</h3>
+              <h3 className={studioStyles.stepTitle}>5 - Prompt de Escrita (JSON Visual v2)</h3>
               <div className={styles.flexRowStart}>
-                {promptSavedAt && (
-                  <button
-                    type="button"
-                    onClick={() => setShowJsonPreview(true)}
-                    className={styles.btnSecondary}
-                  >
-                    Visualizar JSON
-                  </button>
-                )}
+                <button
+                  type="button"
+                  onClick={() => setShowJsonPreview(true)}
+                  className={styles.btnSecondary}
+                >
+                  Visualizar JSON
+                </button>
                 <button
                   type="button"
                   onClick={() => setIsMatrixFullscreen(true)}
@@ -1262,7 +1238,7 @@ export default function ProductBuilderCard({
             )}
           </div>
 
-          {/* MODO TELA CHEIA DO EDITOR DE CHAVES */}
+          {/* MODO TELA CHEIA DO EDITOR DE BLOCOS */}
           {isMatrixFullscreen && (
             <div
               className={studioStyles.matrixFullscreenBackdrop}
@@ -1274,7 +1250,7 @@ export default function ProductBuilderCard({
               >
                 <div className={studioStyles.matrixFullscreenHeader}>
                   <h3 className={styles.cardHeadingNoBorder}>
-                    5 - Prompt de Escrita · Editor por Categorias ({artworkTitle})
+                    5 - Prompt de Escrita · Editor JSON Visual v2 ({artworkTitle})
                   </h3>
                   <div className={styles.flexRowStart}>
                     <button
@@ -1285,15 +1261,13 @@ export default function ProductBuilderCard({
                     >
                       {savingPrompt ? 'Salvando...' : 'Salvar'}
                     </button>
-                    {promptSavedAt && (
-                      <button
-                        type="button"
-                        onClick={() => setShowJsonPreview(true)}
-                        className={styles.btnSecondary}
-                      >
-                        Visualizar JSON
-                      </button>
-                    )}
+                    <button
+                      type="button"
+                      onClick={() => setShowJsonPreview(true)}
+                      className={styles.btnSecondary}
+                    >
+                      Visualizar JSON
+                    </button>
                     <button
                       type="button"
                       onClick={() => setIsMatrixFullscreen(false)}
@@ -1311,7 +1285,7 @@ export default function ProductBuilderCard({
             </div>
           )}
 
-          {/* MODAL OPCIONAL: VISUALIZAR JSON DE ESCRITA EM TELA CHEIA */}
+          {/* MODAL OPCIONAL: VISUALIZAR JSON VISUAL v2 EM TELA CHEIA */}
           {showJsonPreview && (
             <div
               className={studioStyles.matrixFullscreenBackdrop}
@@ -1323,7 +1297,7 @@ export default function ProductBuilderCard({
               >
                 <div className={studioStyles.matrixFullscreenHeader}>
                   <h3 className={styles.cardHeadingNoBorder}>
-                    JSON de Escrita — {artworkCode} ({artworkTitle})
+                    JSON Visual v2 — {artworkCode} ({artworkTitle})
                   </h3>
                   <button
                     type="button"
@@ -1340,12 +1314,18 @@ export default function ProductBuilderCard({
                   >
                     {JSON.stringify(
                       {
+                        schema: 'AVA_VISUAL_PROMPT_V2',
                         artworkCode,
                         artworkTitle,
                         artType,
-                        writingMatrix,
-                        disabledKeys: Array.from(disabledKeys),
-                        customKeys: customKeys.filter((k) => k.enabled),
+                        prompt: Object.fromEntries(
+                          VISUAL_PROMPT_V2_BLOCKS.filter((b) => !disabledBlocks.has(b.id)).map(
+                            (b) => [b.id, writingPrompt[b.id]]
+                          )
+                        ),
+                        extra_directives: customKeys
+                          .filter((k) => k.enabled)
+                          .map((k) => ({ label: k.label, value: k.value })),
                         compiledPrompt,
                       },
                       null,

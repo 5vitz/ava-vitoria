@@ -545,3 +545,351 @@ export const DEFAULT_MATRIX_ALTINHA: WritingMatrix26 = {
   "25_zonal_complexity_map": "Distribuição harmônica entre os 4 movimentos com amplo respiro entre os atletas.",
   "26_autonomous_signature_dna": "Acrobacia Praiana Minimalista: captura vetorial da anatomia em suspensão."
 };
+
+// ============================================================================
+// MOTOR VISUAL JSON v2 — 8 BLOCOS VISUAIS PUROS + TIPOGRAFIA OPCIONAL
+// Zero termos de fábrica/tecido e zero telemetria abstrata no prompt final.
+// ============================================================================
+
+export type VisualPromptBlockKey =
+  | "style_and_medium"
+  | "subject"
+  | "composition"
+  | "camera_and_optics"
+  | "lighting"
+  | "color_palette"
+  | "textures_and_details"
+  | "background"
+  | "typography";
+
+export interface VisualPromptV2 {
+  style_and_medium: {
+    medium: string;
+    art_movement: string;
+    rendering_quality: string;
+  };
+  subject: {
+    main_element: string;
+    pose_and_orientation: string;
+    expression_or_mood: string;
+    distinctive_details: string;
+  };
+  composition: {
+    framing: string;
+    symmetry_and_balance: string;
+    negative_space: string;
+  };
+  camera_and_optics: {
+    viewpoint: string;
+    lens_and_depth: string;
+  };
+  lighting: {
+    direction_and_type: string;
+    shadows_and_contrast: string;
+  };
+  color_palette: {
+    dominant_colors: string;
+    accent_colors: string;
+  };
+  textures_and_details: {
+    surface_finish: string;
+    line_precision: string;
+  };
+  background: {
+    type: string;
+  };
+  typography: {
+    exact_text: string;
+    lettering_style: string;
+    placement: string;
+  };
+}
+
+export interface VisualPromptFieldSpec {
+  field: string;
+  label: string;
+  placeholder: string;
+}
+
+export interface VisualPromptBlockSpec {
+  id: VisualPromptBlockKey;
+  tabLabel: string;
+  title: string;
+  optional?: boolean;
+  fields: VisualPromptFieldSpec[];
+}
+
+export const VISUAL_PROMPT_V2_BLOCKS: VisualPromptBlockSpec[] = [
+  {
+    id: "style_and_medium",
+    tabLabel: "1. Estilo & Mídia",
+    title: "Estilo & Técnica Visual",
+    fields: [
+      {
+        field: "medium",
+        label: "Técnica / Mídia",
+        placeholder: "Ex: ilustração vetorial em alto contraste, gravura em bico de pena, fotografia editorial, render 3D...",
+      },
+      {
+        field: "art_movement",
+        label: "Estética / Movimento",
+        placeholder: "Ex: Op-Art geométrica minimalista, surrealismo editorial, cubismo gráfico...",
+      },
+      {
+        field: "rendering_quality",
+        label: "Qualidade de Acabamento",
+        placeholder: "Ex: bordas cirúrgicas limpas, acabamento gráfico plano, fotorrealismo de estúdio...",
+      },
+    ],
+  },
+  {
+    id: "subject",
+    tabLabel: "2. Sujeito",
+    title: "Sujeito Principal",
+    fields: [
+      {
+        field: "main_element",
+        label: "Elemento Principal (o que é)",
+        placeholder: "Descreva com exatidão o sujeito principal da obra...",
+      },
+      {
+        field: "pose_and_orientation",
+        label: "Pose, Ação & Orientação",
+        placeholder: "Ex: vista frontal simétrica, perfil 3/4 voltado à direita, em movimento diagonal...",
+      },
+      {
+        field: "expression_or_mood",
+        label: "Expressão & Atmosfera",
+        placeholder: "Ex: olhar penetrante sereno, tensão cinética hipnótica, elegância silenciosa...",
+      },
+      {
+        field: "distinctive_details",
+        label: "Detalhes Físicos Marcantes",
+        placeholder: "Detalhes específicos que a IA precisa desenhar fielmente...",
+      },
+    ],
+  },
+  {
+    id: "composition",
+    tabLabel: "3. Composição",
+    title: "Composição & Enquadramento",
+    fields: [
+      {
+        field: "framing",
+        label: "Plano & Enquadramento",
+        placeholder: "Ex: plano médio centralizado, close-up simétrico, silhueta aberta sem moldura...",
+      },
+      {
+        field: "symmetry_and_balance",
+        label: "Simetria & Equilíbrio",
+        placeholder: "Ex: simetria bilateral estrita no eixo vertical, equilíbrio assimétrico dinâmico...",
+      },
+      {
+        field: "negative_space",
+        label: "Espaço Negativo (Respiro)",
+        placeholder: "Ex: 55% de área limpa ao redor do sujeito central...",
+      },
+    ],
+  },
+  {
+    id: "camera_and_optics",
+    tabLabel: "4. Câmera",
+    title: "Câmera & Óptica",
+    fields: [
+      {
+        field: "viewpoint",
+        label: "Ângulo & Perspectiva",
+        placeholder: "Ex: projeção frontal plana 2D, vista isométrica, ângulo contra-plongée dramático...",
+      },
+      {
+        field: "lens_and_depth",
+        label: "Lente & Profundidade de Foco",
+        placeholder: "Ex: nitidez absoluta de ponta a ponta, lente 85mm com fundo suavemente desfocado...",
+      },
+    ],
+  },
+  {
+    id: "lighting",
+    tabLabel: "5. Luz",
+    title: "Iluminação & Contraste",
+    fields: [
+      {
+        field: "direction_and_type",
+        label: "Direção & Tipo de Luz",
+        placeholder: "Ex: luz frontal uniforme de estúdio, luz de recorte lateral (rim light), iluminação chapada...",
+      },
+      {
+        field: "shadows_and_contrast",
+        label: "Sombras & Contraste",
+        placeholder: "Ex: alto contraste preto absoluto e branco puro, degradê suave de volume 3D...",
+      },
+    ],
+  },
+  {
+    id: "color_palette",
+    tabLabel: "6. Cores",
+    title: "Paleta de Cores",
+    fields: [
+      {
+        field: "dominant_colors",
+        label: "Cores Dominantes",
+        placeholder: "Ex: preto profundo #000000 e branco puro #FFFFFF...",
+      },
+      {
+        field: "accent_colors",
+        label: "Cores de Acento",
+        placeholder: "Ex: ouro ocre #C89B3C nos olhos (ou deixe vazio se estritamente P&B)...",
+      },
+    ],
+  },
+  {
+    id: "textures_and_details",
+    tabLabel: "7. Textura",
+    title: "Texturas & Acabamento",
+    fields: [
+      {
+        field: "surface_finish",
+        label: "Acabamento de Superfície",
+        placeholder: "Ex: superfície gráfica limpa e lisa, leve granulação de gravura, brilho metálico escovado...",
+      },
+      {
+        field: "line_precision",
+        label: "Precisão de Traços & Bordas",
+        placeholder: "Ex: linhas paralelas contínuas de espessura uniforme e bordas ultra-nítidas...",
+      },
+    ],
+  },
+  {
+    id: "background",
+    tabLabel: "8. Fundo",
+    title: "Fundo & Isolamento",
+    fields: [
+      {
+        field: "type",
+        label: "Descrição do Fundo",
+        placeholder: "Ex: fundo sólido branco puro #FFFFFF totalmente isolado, sem elementos secundários...",
+      },
+    ],
+  },
+  {
+    id: "typography",
+    tabLabel: "9. Tipografia",
+    title: "Tipografia (Opcional)",
+    optional: true,
+    fields: [
+      {
+        field: "exact_text",
+        label: "Texto Exato na Arte",
+        placeholder: "Escreva exatamente a palavra ou frase que deve aparecer na imagem...",
+      },
+      {
+        field: "lettering_style",
+        label: "Estilo Tipográfico",
+        placeholder: "Ex: sans-serif geométrica brutalista em caixa alta, caligrafia gestual...",
+      },
+      {
+        field: "placement",
+        label: "Posicionamento",
+        placeholder: "Ex: centralizado em bloco limpo na parte superior...",
+      },
+    ],
+  },
+];
+
+export const DEFAULT_VISUAL_PROMPT_V2: VisualPromptV2 = {
+  style_and_medium: {
+    medium: "Ilustração vetorial gráfica de alto contraste",
+    art_movement: "Op-Art geométrica minimalista contemporânea",
+    rendering_quality: "Bordas cirúrgicas ultra-nítidas, acabamento limpo e preciso",
+  },
+  subject: {
+    main_element: "Estrutura geométrica óptica tridimensional formada por linhas paralelas moduladas",
+    pose_and_orientation: "Projeção frontal centralizada com efeito de relevo e profundidade central",
+    expression_or_mood: "Hipnose visual, precisão matemática e sofisticação silenciosa",
+    distinctive_details: "Curvaturas ópticas contínuas que criam ilusão de volume esférico e movimento",
+  },
+  composition: {
+    framing: "Enquadramento centralizado com silhueta aberta respirando nas bordas",
+    symmetry_and_balance: "Simetria radial e bilateral matematicamente equilibrada",
+    negative_space: "Aproximadamente 50% de área limpa ao redor da estrutura principal",
+  },
+  camera_and_optics: {
+    viewpoint: "Projeção frontal plana ortográfica, zero distorção de perspectiva lateral",
+    lens_and_depth: "Nitidez absoluta de ponta a ponta em toda a composição",
+  },
+  lighting: {
+    direction_and_type: "Sombreamento óptico suave integrado à modulação das linhas",
+    shadows_and_contrast: "Alto contraste rigoroso entre preto profundo e branco puro",
+  },
+  color_palette: {
+    dominant_colors: "Preto profundo (#000000) e branco puro (#FFFFFF)",
+    accent_colors: "",
+  },
+  textures_and_details: {
+    surface_finish: "Superfície gráfica vetorial limpa e uniforme",
+    line_precision: "Traços contínuos nítidos com variação progressiva de espessura",
+  },
+  background: {
+    type: "Fundo sólido branco puro (#FFFFFF), totalmente isolado e limpo",
+  },
+  typography: {
+    exact_text: "",
+    lettering_style: "",
+    placement: "",
+  },
+};
+
+export function compileVisualPromptV2(
+  schema: VisualPromptV2,
+  options?: {
+    disabledBlocks?: Set<VisualPromptBlockKey> | VisualPromptBlockKey[];
+    customKeys?: Array<{ label: string; value: string; enabled: boolean }>;
+  }
+): string {
+  const disabledSet =
+    options?.disabledBlocks instanceof Set
+      ? options.disabledBlocks
+      : new Set<VisualPromptBlockKey>(options?.disabledBlocks || []);
+
+  const orderedBlocks: VisualPromptBlockKey[] = [
+    "style_and_medium",
+    "subject",
+    "composition",
+    "camera_and_optics",
+    "lighting",
+    "color_palette",
+    "textures_and_details",
+    "background",
+    "typography",
+  ];
+
+  const sections: string[] = [];
+
+  for (const blockKey of orderedBlocks) {
+    if (disabledSet.has(blockKey)) continue;
+    const blockData = schema[blockKey] as Record<string, string> | undefined;
+    if (!blockData) continue;
+
+    const entries = Object.entries(blockData)
+      .map(([k, v]) => [k, String(v || "").trim()] as const)
+      .filter(([, v]) => v.length > 0);
+
+    if (entries.length === 0) continue;
+
+    const formatted = entries.map(([k, v]) => `${k}: ${v}`).join(" | ");
+    sections.push(`[${blockKey}] ${formatted}`);
+  }
+
+  const activeExtras = (options?.customKeys || []).filter(
+    (k) => k.enabled && k.label.trim().length > 0 && k.value.trim().length > 0
+  );
+  if (activeExtras.length > 0) {
+    const extrasLine = activeExtras
+      .map((k) => `${k.label.trim()}: ${k.value.trim()}`)
+      .join(" | ");
+    sections.push(`[extra_directives] ${extrasLine}`);
+  }
+
+  return sections.join("\n");
+}
+
