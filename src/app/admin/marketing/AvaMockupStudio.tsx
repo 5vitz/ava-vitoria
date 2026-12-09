@@ -43,9 +43,11 @@ interface LogoLayerState {
 
 type ActiveStudioLayer = 'art' | 'logo';
 
-// Dimensões lógicas do canvas do Studio (proporção 3:4)
+// Dimensões lógicas do canvas do Studio (proporção 3:4) + DPR 2x para nitidez até 400%
 const CANVAS_W = 600;
 const CANVAS_H = 740;
+const CANVAS_DPR = 2;
+const ZOOM_STEPS = [1, 1.6, 2.2, 2.8, 3.4, 4] as const;
 const OFFICIAL_AVA_LOGO_URL = '/imagens/LOGO-SEM-LIMITES-PRETO.svg';
 
 function drawGarmentBase(
@@ -796,12 +798,22 @@ export default function AvaMockupStudio({
     ]
   );
 
+  const stageScrollRef = useRef<HTMLDivElement | null>(null);
+
+  const renderToStageCanvas = useCallback(() => {
+    const ctx = canvasRef.current?.getContext('2d');
+    if (!ctx) return;
+    ctx.save();
+    ctx.setTransform(CANVAS_DPR, 0, 0, CANVAS_DPR, 0, 0);
+    drawScene(ctx, previewColor.hex, activeSide, showRedGuide);
+    ctx.restore();
+  }, [drawScene, previewColor.hex, activeSide, showRedGuide]);
+
   // Carrega a imagem da arte para o Canvas
   useEffect(() => {
     if (!artworkImageUrl) {
       loadedImgRef.current = null;
-      const ctx = canvasRef.current?.getContext('2d');
-      if (ctx) drawScene(ctx, previewColor.hex, activeSide, showRedGuide);
+      renderToStageCanvas();
       return;
     }
 
@@ -810,19 +822,28 @@ export default function AvaMockupStudio({
     img.onload = () => {
       loadedImgRef.current = img;
       processedArtCacheRef.current.clear();
-      const ctx = canvasRef.current?.getContext('2d');
-      if (ctx) drawScene(ctx, previewColor.hex, activeSide, showRedGuide);
+      renderToStageCanvas();
     };
     img.src = artworkImageUrl;
-  }, [artworkImageUrl, activeSide, drawScene, previewColor.hex, showRedGuide]);
+  }, [artworkImageUrl, renderToStageCanvas]);
 
   // Redesenha sempre que qualquer estado visual mudar
   useEffect(() => {
-    const ctx = canvasRef.current?.getContext('2d');
-    if (ctx) {
-      drawScene(ctx, previewColor.hex, activeSide, showRedGuide);
-    }
-  }, [previewColor.hex, activeSide, placement, logoLayers, activeLayer, showRedGuide, drawScene]);
+    renderToStageCanvas();
+  }, [placement, logoLayers, activeLayer, renderToStageCanvas]);
+
+  // Ao aumentar o zoom, centraliza o scroll na área do tracejado vermelho (peito)
+  useEffect(() => {
+    const scroller = stageScrollRef.current;
+    if (!scroller || zoomLevel <= 1) return;
+    const raf = window.requestAnimationFrame(() => {
+      const maxScrollX = Math.max(0, scroller.scrollWidth - scroller.clientWidth);
+      const maxScrollY = Math.max(0, scroller.scrollHeight - scroller.clientHeight);
+      scroller.scrollLeft = Math.round(maxScrollX * 0.5);
+      scroller.scrollTop = Math.round(maxScrollY * 0.32);
+    });
+    return () => window.cancelAnimationFrame(raf);
+  }, [zoomLevel]);
 
   const getCanvasCoords = (clientX: number, clientY: number) => {
     const canvas = canvasRef.current;
@@ -1349,10 +1370,10 @@ export default function AvaMockupStudio({
       <div
         className={studioStyles.studioLayout}
         style={{
-          gridTemplateColumns: `${Math.round(360 * zoomLevel)}px minmax(280px, 1fr)`,
+          gridTemplateColumns: `${Math.min(560, Math.round(360 * zoomLevel))}px minmax(280px, 1fr)`,
         }}
       >
-        {/* Palco Canvas com Retângulo Vermelho + Drag & Drop da Logo + Zoom 100-150% */}
+        {/* Palco Canvas com Retângulo Vermelho + Drag & Drop da Logo + Zoom 100% a 400% (passo 60%) */}
         <div
           className={studioStyles.studioCanvasStage}
           style={{
@@ -1362,9 +1383,11 @@ export default function AvaMockupStudio({
           }}
         >
           <div
+            ref={stageScrollRef}
             style={{
               width: '100%',
               maxWidth: '100%',
+              maxHeight: zoomLevel > 1 ? '600px' : undefined,
               overflow: 'auto',
               borderRadius: '2px',
               background: '#F7F7FA',
@@ -1373,8 +1396,8 @@ export default function AvaMockupStudio({
           >
             <canvas
               ref={canvasRef}
-              width={CANVAS_W}
-              height={CANVAS_H}
+              width={CANVAS_W * CANVAS_DPR}
+              height={CANVAS_H * CANVAS_DPR}
               tabIndex={0}
               className={studioStyles.studioCanvas}
               style={{
@@ -1455,14 +1478,18 @@ export default function AvaMockupStudio({
             <div className={styles.flexRowStart} style={{ gap: '4px' }}>
               <button
                 type="button"
-                disabled={zoomLevel <= 1}
+                disabled={zoomLevel <= ZOOM_STEPS[0]}
                 onClick={() => {
-                  setZoomLevel((prev) => Math.max(1, Number((prev - 0.1).toFixed(1))));
+                  setZoomLevel((prev) => {
+                    const idx = ZOOM_STEPS.findIndex((z) => z >= prev - 0.01);
+                    const nextIdx = Math.max(0, (idx === -1 ? ZOOM_STEPS.length - 1 : idx) - 1);
+                    return ZOOM_STEPS[nextIdx];
+                  });
                   canvasRef.current?.focus();
                 }}
                 className={styles.btnSecondary}
                 style={{ padding: '4px 9px', fontSize: '12px', fontWeight: 700 }}
-                title="Reduzir zoom em 10%"
+                title="Reduzir zoom em 60%"
               >
                 −
               </button>
@@ -1473,21 +1500,25 @@ export default function AvaMockupStudio({
                   canvasRef.current?.focus();
                 }}
                 className={styles.btnSecondary}
-                style={{ padding: '4px 8px', fontSize: '11px', minWidth: '50px' }}
-                title="Voltar para 100%"
+                style={{ padding: '4px 8px', fontSize: '11px', minWidth: '52px' }}
+                title="100% · 160% · 220% · 280% · 340% · 400% (clique para voltar a 100%)"
               >
                 {Math.round(zoomLevel * 100)}%
               </button>
               <button
                 type="button"
-                disabled={zoomLevel >= 1.5}
+                disabled={zoomLevel >= ZOOM_STEPS[ZOOM_STEPS.length - 1]}
                 onClick={() => {
-                  setZoomLevel((prev) => Math.min(1.5, Number((prev + 0.1).toFixed(1))));
+                  setZoomLevel((prev) => {
+                    const idx = ZOOM_STEPS.findIndex((z) => z >= prev - 0.01);
+                    const nextIdx = Math.min(ZOOM_STEPS.length - 1, (idx === -1 ? 0 : idx) + 1);
+                    return ZOOM_STEPS[nextIdx];
+                  });
                   canvasRef.current?.focus();
                 }}
                 className={styles.btnSecondary}
                 style={{ padding: '4px 9px', fontSize: '12px', fontWeight: 700 }}
-                title="Ampliar zoom em 10% (até 150%)"
+                title="Ampliar zoom em 60% (até 400%)"
               >
                 +
               </button>
