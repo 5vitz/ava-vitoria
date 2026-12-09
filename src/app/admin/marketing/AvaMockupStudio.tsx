@@ -1,0 +1,1978 @@
+'use client';
+
+import React, { useEffect, useRef, useState, useCallback } from 'react';
+import styles from '../admin-cockpit.module.css';
+import studioStyles from './marketing-studio.module.css';
+import { DIMONA_CATALOG_ITEMS } from '@/lib/workflowState';
+import {
+  DimonaColorOption,
+  getDimonaModelSpec,
+  buildDimonaSkuId,
+  buildAvaProductCode,
+} from '@/lib/dimonaSkuCatalog';
+import {
+  PrimaryArtType,
+  ProductGridItem,
+  StudioPlacementConfig,
+} from '@/lib/productGrid';
+import {
+  SUPPLIER_STUDIO_TEMPLATES,
+  getSupplierTemplateById,
+} from '@/lib/supplierTemplates';
+
+interface AvaMockupStudioProps {
+  collectionName: string;
+  artworkId: string;
+  artworkCode: string;
+  artworkTitle: string;
+  artType: PrimaryArtType;
+  artworkImageUrl: string;
+  sha256Hash: string;
+  juridicoStatus: 'PENDING' | 'SENT' | 'REGISTERED_OTS';
+  activeMixModelIds: string[];
+  onGridSaved: (items: ProductGridItem[], message: string) => void;
+}
+
+interface LogoLayerState {
+  src: string;
+  xPercent: number;
+  yPercent: number;
+  scalePercent: number;
+  autoContrast: boolean;
+}
+
+type ActiveStudioLayer = 'art' | 'logo';
+
+// Dimensões lógicas do canvas do Studio (proporção 3:4)
+const CANVAS_W = 600;
+const CANVAS_H = 740;
+const OFFICIAL_AVA_LOGO_URL = '/imagens/LOGO-SEM-LIMITES-PRETO.svg';
+
+function drawGarmentBase(
+  ctx: CanvasRenderingContext2D,
+  colorHex: string,
+  silhouette: 'tshirt' | 'cropped' | 'cap' | 'hoodie',
+  side: 'front' | 'back'
+) {
+  ctx.save();
+  ctx.clearRect(0, 0, CANVAS_W, CANVAS_H);
+
+  // Fundo neutro de estúdio
+  ctx.fillStyle = '#F7F7FA';
+  ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
+
+  ctx.beginPath();
+  if (silhouette === 'cap') {
+    ctx.moveTo(150, 380);
+    ctx.quadraticCurveTo(150, 195, 300, 190);
+    ctx.quadraticCurveTo(450, 195, 450, 380);
+    ctx.quadraticCurveTo(490, 420, 430, 445);
+    ctx.quadraticCurveTo(300, 465, 170, 445);
+    ctx.quadraticCurveTo(110, 420, 150, 380);
+  } else {
+    const hemY = silhouette === 'cropped' ? 495 : 675;
+    ctx.moveTo(235, 86);
+    if (side === 'front') {
+      ctx.quadraticCurveTo(300, 138, 365, 86);
+    } else {
+      ctx.quadraticCurveTo(300, 102, 365, 86);
+    }
+    ctx.lineTo(445, 112);
+    ctx.lineTo(548, 222);
+    ctx.lineTo(486, 286);
+    ctx.lineTo(445, 245);
+    ctx.lineTo(445, hemY);
+    ctx.lineTo(155, hemY);
+    ctx.lineTo(155, 245);
+    ctx.lineTo(114, 286);
+    ctx.lineTo(52, 222);
+    ctx.lineTo(155, 112);
+    ctx.closePath();
+  }
+
+  ctx.fillStyle = colorHex;
+  ctx.fill();
+
+  ctx.clip();
+  const grad = ctx.createLinearGradient(80, 90, 520, 680);
+  grad.addColorStop(0, 'rgba(255, 255, 255, 0.14)');
+  grad.addColorStop(0.45, 'rgba(0, 0, 0, 0.00)');
+  grad.addColorStop(1, 'rgba(0, 0, 0, 0.22)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
+
+  if (silhouette !== 'cap') {
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(235, 86);
+    ctx.quadraticCurveTo(300, side === 'front' ? 142 : 106, 365, 86);
+    ctx.stroke();
+  }
+
+  ctx.restore();
+
+  ctx.save();
+  ctx.strokeStyle = 'rgba(0, 0, 0, 0.25)';
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+  ctx.restore();
+}
+
+export default function AvaMockupStudio({
+  collectionName,
+  artworkId,
+  artworkCode,
+  artworkTitle,
+  artType,
+  artworkImageUrl,
+  sha256Hash,
+  juridicoStatus,
+  activeMixModelIds,
+  onGridSaved,
+}: AvaMockupStudioProps) {
+  // Template de Fornecedor (Altura, Largura, Resolução e Área Útil)
+  const [selectedSupplierId, setSelectedSupplierId] = useState<string>(
+    SUPPLIER_STUDIO_TEMPLATES[0].id
+  );
+  const supplierTemplate = getSupplierTemplateById(selectedSupplierId);
+
+  // Modelos disponíveis: prioriza os marcados no Pilar 4; se vazio, oferece os principais
+  const availableModels =
+    activeMixModelIds.length > 0
+      ? DIMONA_CATALOG_ITEMS.filter((m) => activeMixModelIds.includes(m.id))
+      : DIMONA_CATALOG_ITEMS.filter((m) =>
+          [
+            'estonada_prime_tshirt',
+            'dimona_prime_tshirt',
+            'dimona_oversized',
+            'cropped_quality',
+          ].includes(m.id)
+        );
+
+  const [selectedModelId, setSelectedModelId] = useState<string>(
+    availableModels[0]?.id || 'estonada_prime_tshirt'
+  );
+  const selectedModel =
+    DIMONA_CATALOG_ITEMS.find((m) => m.id === selectedModelId) || availableModels[0];
+  const modelSpec = getDimonaModelSpec(selectedModelId);
+
+  const [activeSide, setActiveSide] = useState<'front' | 'back'>('front');
+  const [activeLayer, setActiveLayer] = useState<ActiveStudioLayer>('art');
+  const [showRedGuide, setShowRedGuide] = useState<boolean>(true);
+  const [isDraggingFileOver, setIsDraggingFileOver] = useState<boolean>(false);
+  const [zoomLevel, setZoomLevel] = useState<number>(1);
+  const [previewColor, setPreviewColor] = useState<DimonaColorOption>(modelSpec.colors[0]);
+  const [selectedColorCodes, setSelectedColorCodes] = useState<string[]>([
+    modelSpec.colors[0]?.code || 'PRT',
+  ]);
+  const [selectedSizes, setSelectedSizes] = useState<string[]>(modelSpec.sizes);
+
+  // Camada 2 — Logo da Marca (independente para Frente e Costas)
+  const [logoLayers, setLogoLayers] = useState<{
+    front: LogoLayerState | null;
+    back: LogoLayerState | null;
+  }>({ front: null, back: null });
+  const logoImgRefs = useRef<{
+    front: HTMLImageElement | null;
+    back: HTMLImageElement | null;
+  }>({ front: null, back: null });
+  const [logoTick, setLogoTick] = useState(0);
+
+  // Variações Adaptativas da Arte: Fundo Claro | Fundo Escuro | Variante Especial
+  const [artVariantMode, setArtVariantMode] = useState<'AUTO' | 'LIGHT_BG' | 'DARK_BG' | 'SPECIAL'>('AUTO');
+  const [removeLightBg, setRemoveLightBg] = useState<boolean>(true);
+  const [invertDarkBgArt, setInvertDarkBgArt] = useState<boolean>(false);
+  const [specialArtDataUrl, setSpecialArtDataUrl] = useState<string | null>(null);
+  const specialArtImgRef = useRef<HTMLImageElement | null>(null);
+  const [specialArtTick, setSpecialArtTick] = useState(0);
+
+  const isHexDark = (hex: string): boolean => {
+    const clean = hex.replace('#', '');
+    if (clean.length !== 6) return false;
+    const r = parseInt(clean.slice(0, 2), 16);
+    const g = parseInt(clean.slice(2, 4), 16);
+    const b = parseInt(clean.slice(4, 6), 16);
+    return 0.299 * r + 0.587 * g + 0.114 * b < 140;
+  };
+
+  const resolveProfileForColor = useCallback(
+    (colorHex: string): 'LIGHT_BG' | 'DARK_BG' | 'SPECIAL' => {
+      if (artVariantMode === 'SPECIAL' && specialArtImgRef.current) return 'SPECIAL';
+      if (artVariantMode === 'LIGHT_BG') return 'LIGHT_BG';
+      if (artVariantMode === 'DARK_BG') return 'DARK_BG';
+      return isHexDark(colorHex) ? 'DARK_BG' : 'LIGHT_BG';
+    },
+    [artVariantMode]
+  );
+
+  const processedArtCacheRef = useRef<Map<string, HTMLCanvasElement>>(new Map());
+  const processedLogoCacheRef = useRef<Map<string, HTMLCanvasElement>>(new Map());
+
+  useEffect(() => {
+    processedArtCacheRef.current.clear();
+  }, [artworkImageUrl, removeLightBg, invertDarkBgArt, specialArtTick]);
+
+  useEffect(() => {
+    processedLogoCacheRef.current.clear();
+  }, [logoTick, logoLayers.front?.src, logoLayers.back?.src, logoLayers.front?.autoContrast, logoLayers.back?.autoContrast]);
+
+  // Processa a Camada 1 (Arte) com Auto-Trim + Suavização de Borda (Alpha Feathering & Decontamination)
+  const getProcessedArtSource = useCallback(
+    (profile: 'LIGHT_BG' | 'DARK_BG' | 'SPECIAL'): HTMLImageElement | HTMLCanvasElement | null => {
+      const baseImg =
+        profile === 'SPECIAL' && specialArtImgRef.current
+          ? specialArtImgRef.current
+          : loadedImgRef.current;
+      if (!baseImg || baseImg.naturalWidth === 0) return null;
+
+      const cacheKey = `${profile}_${removeLightBg ? 1 : 0}_${invertDarkBgArt ? 1 : 0}_${specialArtTick}`;
+      const cached = processedArtCacheRef.current.get(cacheKey);
+      if (cached) return cached;
+
+      const shouldInvert = profile === 'DARK_BG' && invertDarkBgArt;
+      const shouldKnockout = removeLightBg && profile !== 'SPECIAL';
+
+      try {
+        const w = Math.min(baseImg.naturalWidth, 1600);
+        const h = Math.round((baseImg.naturalHeight / baseImg.naturalWidth) * w);
+        const c = document.createElement('canvas');
+        c.width = w;
+        c.height = h;
+        const cCtx = c.getContext('2d');
+        if (!cCtx) return baseImg;
+        cCtx.drawImage(baseImg, 0, 0, w, h);
+        const imgData = cCtx.getImageData(0, 0, w, h);
+        const d = imgData.data;
+
+        const sampleCorner = (px: number, py: number) => {
+          const i = (py * w + px) * 4;
+          return [d[i], d[i + 1], d[i + 2], d[i + 3]];
+        };
+        const corners = [
+          sampleCorner(2, 2),
+          sampleCorner(Math.max(2, w - 3), 2),
+          sampleCorner(2, Math.max(2, h - 3)),
+          sampleCorner(Math.max(2, w - 3), Math.max(2, h - 3)),
+        ];
+        const avgR = corners.reduce((s, v) => s + v[0], 0) / 4;
+        const avgG = corners.reduce((s, v) => s + v[1], 0) / 4;
+        const avgB = corners.reduce((s, v) => s + v[2], 0) / 4;
+        const avgA = corners.reduce((s, v) => s + v[3], 0) / 4;
+        const hasLightSolidBg = avgA > 200 && avgR > 215 && avgG > 208 && avgB > 195;
+
+        let minX = w;
+        let minY = h;
+        let maxX = 0;
+        let maxY = 0;
+
+        for (let y = 0; y < h; y++) {
+          for (let x = 0; x < w; x++) {
+            const i = (y * w + x) * 4;
+            let a = d[i + 3];
+            if (a === 0) continue;
+            let r = d[i];
+            let g = d[i + 1];
+            let b = d[i + 2];
+
+            if (shouldKnockout && hasLightSolidBg) {
+              const dist = Math.abs(r - avgR) + Math.abs(g - avgG) + Math.abs(b - avgB);
+              if (dist <= 30) {
+                d[i + 3] = 0;
+                continue;
+              } else if (dist < 105) {
+                // Curva suave (smoothstep) + descontaminação de halo branco nas bordas
+                const t = (dist - 30) / 75;
+                const smoothAlpha = t * t * (3 - 2 * t);
+                a = Math.round(smoothAlpha * a);
+                d[i + 3] = a;
+                if (smoothAlpha > 0.12) {
+                  r = Math.max(0, Math.min(255, Math.round((r - avgR * (1 - smoothAlpha)) / smoothAlpha)));
+                  g = Math.max(0, Math.min(255, Math.round((g - avgG * (1 - smoothAlpha)) / smoothAlpha)));
+                  b = Math.max(0, Math.min(255, Math.round((b - avgB * (1 - smoothAlpha)) / smoothAlpha)));
+                  d[i] = r;
+                  d[i + 1] = g;
+                  d[i + 2] = b;
+                }
+              }
+            }
+
+            if (shouldInvert) {
+              d[i] = 255 - d[i];
+              d[i + 1] = 255 - d[i + 1];
+              d[i + 2] = 255 - d[i + 2];
+            }
+
+            if (a > 24) {
+              if (x < minX) minX = x;
+              if (x > maxX) maxX = x;
+              if (y < minY) minY = y;
+              if (y > maxY) maxY = y;
+            }
+          }
+        }
+
+        cCtx.putImageData(imgData, 0, 0);
+
+        const cropW = maxX - minX + 1;
+        const cropH = maxY - minY + 1;
+        if (cropW >= 16 && cropH >= 16 && (minX > 2 || minY > 2 || maxX < w - 3 || maxY < h - 3)) {
+          const pad = 2;
+          const sx = Math.max(0, minX - pad);
+          const sy = Math.max(0, minY - pad);
+          const sw = Math.min(w - sx, cropW + pad * 2);
+          const sh = Math.min(h - sy, cropH + pad * 2);
+          const trimmed = document.createElement('canvas');
+          trimmed.width = sw;
+          trimmed.height = sh;
+          const tCtx = trimmed.getContext('2d');
+          if (tCtx) {
+            tCtx.drawImage(c, sx, sy, sw, sh, 0, 0, sw, sh);
+            processedArtCacheRef.current.set(cacheKey, trimmed);
+            return trimmed;
+          }
+        }
+
+        processedArtCacheRef.current.set(cacheKey, c);
+        return c;
+      } catch {
+        return baseImg;
+      }
+    },
+    [invertDarkBgArt, removeLightBg, specialArtTick]
+  );
+
+  // Processa a Camada 2 (Logo da Marca): Auto-Trim + contraste automático Preto/Branco conforme cor da malha
+  const getProcessedLogoSource = useCallback(
+    (side: 'front' | 'back', colorHex: string): HTMLImageElement | HTMLCanvasElement | null => {
+      const cfg = logoLayers[side];
+      const baseImg = logoImgRefs.current[side];
+      if (!cfg || !baseImg || baseImg.naturalWidth === 0) return null;
+
+      const darkGarment = isHexDark(colorHex);
+      const cacheKey = `${side}_${cfg.src.slice(0, 40)}_${cfg.autoContrast ? (darkGarment ? 'W' : 'B') : 'ORIG'}_${logoTick}`;
+      const cached = processedLogoCacheRef.current.get(cacheKey);
+      if (cached) return cached;
+
+      try {
+        const w = Math.min(Math.max(baseImg.naturalWidth, 400), 1200);
+        const h = Math.round((baseImg.naturalHeight / baseImg.naturalWidth) * w);
+        const c = document.createElement('canvas');
+        c.width = w;
+        c.height = h;
+        const cCtx = c.getContext('2d');
+        if (!cCtx) return baseImg;
+        cCtx.clearRect(0, 0, w, h);
+        cCtx.drawImage(baseImg, 0, 0, w, h);
+
+        const imgData = cCtx.getImageData(0, 0, w, h);
+        const d = imgData.data;
+
+        // Se a logo vier com fundo branco sólido (JPG/PNG sem transparência), remove o fundo branco
+        const sampleCorner = (px: number, py: number) => {
+          const i = (py * w + px) * 4;
+          return [d[i], d[i + 1], d[i + 2], d[i + 3]];
+        };
+        const corners = [
+          sampleCorner(2, 2),
+          sampleCorner(Math.max(2, w - 3), 2),
+          sampleCorner(2, Math.max(2, h - 3)),
+          sampleCorner(Math.max(2, w - 3), Math.max(2, h - 3)),
+        ];
+        const avgR = corners.reduce((s, v) => s + v[0], 0) / 4;
+        const avgG = corners.reduce((s, v) => s + v[1], 0) / 4;
+        const avgB = corners.reduce((s, v) => s + v[2], 0) / 4;
+        const avgA = corners.reduce((s, v) => s + v[3], 0) / 4;
+        const hasWhiteBg = avgA > 200 && avgR > 220 && avgG > 220 && avgB > 220;
+
+        let minX = w;
+        let minY = h;
+        let maxX = 0;
+        let maxY = 0;
+
+        for (let y = 0; y < h; y++) {
+          for (let x = 0; x < w; x++) {
+            const i = (y * w + x) * 4;
+            let a = d[i + 3];
+            if (a === 0) continue;
+
+            if (hasWhiteBg) {
+              const dist = Math.abs(d[i] - avgR) + Math.abs(d[i + 1] - avgG) + Math.abs(d[i + 2] - avgB);
+              if (dist <= 35) {
+                d[i + 3] = 0;
+                continue;
+              } else if (dist < 95) {
+                const t = (dist - 35) / 60;
+                a = Math.round(t * a);
+                d[i + 3] = a;
+              }
+            }
+
+            if (cfg.autoContrast) {
+              if (darkGarment) {
+                d[i] = 255;
+                d[i + 1] = 255;
+                d[i + 2] = 255;
+              } else {
+                d[i] = 12;
+                d[i + 1] = 12;
+                d[i + 2] = 14;
+              }
+            }
+
+            if (a > 16) {
+              if (x < minX) minX = x;
+              if (x > maxX) maxX = x;
+              if (y < minY) minY = y;
+              if (y > maxY) maxY = y;
+            }
+          }
+        }
+
+        cCtx.putImageData(imgData, 0, 0);
+
+        const cropW = maxX - minX + 1;
+        const cropH = maxY - minY + 1;
+        if (cropW >= 8 && cropH >= 8 && (minX > 2 || minY > 2 || maxX < w - 3 || maxY < h - 3)) {
+          const pad = 2;
+          const sx = Math.max(0, minX - pad);
+          const sy = Math.max(0, minY - pad);
+          const sw = Math.min(w - sx, cropW + pad * 2);
+          const sh = Math.min(h - sy, cropH + pad * 2);
+          const trimmed = document.createElement('canvas');
+          trimmed.width = sw;
+          trimmed.height = sh;
+          const tCtx = trimmed.getContext('2d');
+          if (tCtx) {
+            tCtx.drawImage(c, sx, sy, sw, sh, 0, 0, sw, sh);
+            processedLogoCacheRef.current.set(cacheKey, trimmed);
+            return trimmed;
+          }
+        }
+
+        processedLogoCacheRef.current.set(cacheKey, c);
+        return c;
+      } catch {
+        return baseImg;
+      }
+    },
+    [logoLayers, logoTick]
+  );
+
+  // Carrega uma imagem de Logo na Camada 2 do lado ativo
+  const applyLogoToSide = useCallback(
+    (
+      side: 'front' | 'back',
+      src: string,
+      opts?: { xPercent?: number; yPercent?: number; scalePercent?: number; autoContrast?: boolean }
+    ) => {
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+      img.onload = () => {
+        logoImgRefs.current[side] = img;
+        setLogoLayers((prev) => ({
+          ...prev,
+          [side]: {
+            src,
+            xPercent: opts?.xPercent ?? (side === 'back' ? 50 : 28),
+            yPercent: opts?.yPercent ?? (side === 'back' ? 10 : 18),
+            scalePercent: opts?.scalePercent ?? 26,
+            autoContrast: opts?.autoContrast ?? true,
+          },
+        }));
+        setActiveLayer('logo');
+        setLogoTick((t) => t + 1);
+        setStatusMsg(`Logo da marca aplicada (${side === 'front' ? 'Frente' : 'Costas'}). Arraste ou ajuste pelos 4 cantos.`);
+        canvasRef.current?.focus();
+      };
+      img.src = src;
+    },
+    []
+  );
+
+  const handleLogoFile = useCallback(
+    (file: File, dropCoords?: { xPercent: number; yPercent: number }) => {
+      if (!file.type.startsWith('image/')) {
+        setStatusMsg('Envie um arquivo de imagem válido (.svg, .png, .webp ou .jpg) para a Logo.');
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = () => {
+        const dataUrl = String(reader.result || '');
+        if (!dataUrl) return;
+        applyLogoToSide(activeSide, dataUrl, {
+          xPercent: dropCoords?.xPercent,
+          yPercent: dropCoords?.yPercent,
+        });
+      };
+      reader.readAsDataURL(file);
+    },
+    [activeSide, applyLogoToSide]
+  );
+
+  const handleRemoveLogoFromActiveSide = useCallback(() => {
+    logoImgRefs.current[activeSide] = null;
+    setLogoLayers((prev) => ({ ...prev, [activeSide]: null }));
+    setActiveLayer('art');
+    setLogoTick((t) => t + 1);
+    setStatusMsg(`Logo removida (${activeSide === 'front' ? 'Frente' : 'Costas'}).`);
+  }, [activeSide]);
+
+  const [placement, setPlacement] = useState<StudioPlacementConfig>({
+    front: { xPercent: 50, yPercent: 34, scalePercent: 84, enabled: true },
+    back: { xPercent: 50, yPercent: 30, scalePercent: 84, enabled: false },
+  });
+
+  const [savingGrid, setSavingGrid] = useState(false);
+  const [statusMsg, setStatusMsg] = useState<string | null>(null);
+  const [canvasCursor, setCanvasCursor] = useState<string>('default');
+
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const loadedImgRef = useRef<HTMLImageElement | null>(null);
+  const baseFrontCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const baseBackCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const [baseLoadedTick, setBaseLoadedTick] = useState(0);
+  const interactionRef = useRef<{
+    mode: 'none' | 'move' | 'resize';
+    layer: ActiveStudioLayer;
+    corner?: 'nw' | 'ne' | 'sw' | 'se';
+    startCanvasX: number;
+    startCanvasY: number;
+    startXPercent: number;
+    startYPercent: number;
+    startScalePercent: number;
+    centerX: number;
+    centerY: number;
+    startDist: number;
+  }>({
+    mode: 'none',
+    layer: 'art',
+    startCanvasX: 0,
+    startCanvasY: 0,
+    startXPercent: 50,
+    startYPercent: 34,
+    startScalePercent: 84,
+    centerX: 300,
+    centerY: 300,
+    startDist: 100,
+  });
+
+  // Carrega os Moldes Mestres oficiais AVA (PNG 100% transparente)
+  useEffect(() => {
+    const drawTransparentMaster = (img: HTMLImageElement): HTMLCanvasElement | null => {
+      const c = document.createElement('canvas');
+      c.width = CANVAS_W;
+      c.height = CANVAS_H;
+      const ctx = c.getContext('2d');
+      if (!ctx) return null;
+      ctx.clearRect(0, 0, CANVAS_W, CANVAS_H);
+      ctx.drawImage(img, 0, 0, CANVAS_W, CANVAS_H);
+      return c;
+    };
+
+    const frontImg = new Image();
+    frontImg.crossOrigin = 'anonymous';
+    frontImg.onload = () => {
+      baseFrontCanvasRef.current = drawTransparentMaster(frontImg);
+      setBaseLoadedTick((t) => t + 1);
+    };
+    frontImg.src = '/imagens/mockups/tshirt_master_front.png';
+
+    const backImg = new Image();
+    backImg.crossOrigin = 'anonymous';
+    backImg.onload = () => {
+      baseBackCanvasRef.current = drawTransparentMaster(backImg);
+      setBaseLoadedTick((t) => t + 1);
+    };
+    backImg.src = '/imagens/mockups/tshirt_master_back.png';
+  }, []);
+
+  // Atualiza cores e tamanhos ao trocar o modelo
+  useEffect(() => {
+    const spec = getDimonaModelSpec(selectedModelId);
+    setPreviewColor(spec.colors[0]);
+    setSelectedColorCodes([spec.colors[0]?.code || 'PRT']);
+    setSelectedSizes(spec.sizes);
+  }, [selectedModelId]);
+
+  const getPrintBoxForSide = useCallback(
+    (side: 'front' | 'back') => {
+      if (modelSpec.garmentSilhouette === 'cap') return supplierTemplate.boxes.cap[side];
+      if (modelSpec.garmentSilhouette === 'cropped') return supplierTemplate.boxes.cropped[side];
+      return supplierTemplate.boxes.tshirt[side];
+    },
+    [modelSpec.garmentSilhouette, supplierTemplate]
+  );
+
+  const computeLayerRect = useCallback(
+    (
+      box: { x: number; y: number; w: number; h: number },
+      source: HTMLImageElement | HTMLCanvasElement,
+      cfg: { xPercent: number; yPercent: number; scalePercent: number }
+    ) => {
+      const srcW = source instanceof HTMLImageElement ? source.naturalWidth : source.width;
+      const srcH = source instanceof HTMLImageElement ? source.naturalHeight : source.height;
+      const targetW = (box.w * cfg.scalePercent) / 100;
+      const aspect = srcW > 0 ? srcH / srcW : 1;
+      let targetH = targetW * aspect;
+      let finalW = targetW;
+      if (targetH > box.h) {
+        targetH = box.h;
+        finalW = targetH / aspect;
+      }
+      const cx = box.x + (box.w * cfg.xPercent) / 100;
+      const cy = box.y + (box.h * cfg.yPercent) / 100;
+      const drawX = Math.max(box.x, Math.min(box.x + box.w - finalW, cx - finalW / 2));
+      const drawY = Math.max(box.y, Math.min(box.y + box.h - targetH, cy - targetH / 2));
+      return {
+        x: drawX,
+        y: drawY,
+        w: finalW,
+        h: targetH,
+        cx: drawX + finalW / 2,
+        cy: drawY + targetH / 2,
+      };
+    },
+    []
+  );
+
+  const drawSelectionHandles = (
+    ctx: CanvasRenderingContext2D,
+    rect: { x: number; y: number; w: number; h: number },
+    strokeColor: string,
+    isActive: boolean
+  ) => {
+    ctx.save();
+    ctx.strokeStyle = isActive ? strokeColor : 'rgba(113, 113, 122, 0.35)';
+    ctx.lineWidth = isActive ? 1.25 : 1;
+    ctx.setLineDash([4, 3]);
+    ctx.strokeRect(rect.x, rect.y, rect.w, rect.h);
+    ctx.setLineDash([]);
+
+    if (isActive) {
+      const handleSize = 10;
+      const half = handleSize / 2;
+      const corners = [
+        { x: rect.x, y: rect.y },
+        { x: rect.x + rect.w, y: rect.y },
+        { x: rect.x, y: rect.y + rect.h },
+        { x: rect.x + rect.w, y: rect.y + rect.h },
+      ];
+      for (const pt of corners) {
+        ctx.fillStyle = '#FFFFFF';
+        ctx.strokeStyle = strokeColor;
+        ctx.lineWidth = 2;
+        ctx.fillRect(pt.x - half, pt.y - half, handleSize, handleSize);
+        ctx.strokeRect(pt.x - half, pt.y - half, handleSize, handleSize);
+      }
+    }
+    ctx.restore();
+  };
+
+  const drawScene = useCallback(
+    (
+      targetCtx: CanvasRenderingContext2D,
+      colorHex: string,
+      side: 'front' | 'back',
+      renderRedGuide: boolean
+    ) => {
+      const cutoutBase =
+        modelSpec.garmentSilhouette === 'tshirt'
+          ? side === 'front'
+            ? baseFrontCanvasRef.current
+            : baseBackCanvasRef.current
+          : null;
+
+      if (cutoutBase) {
+        targetCtx.save();
+        targetCtx.clearRect(0, 0, CANVAS_W, CANVAS_H);
+        targetCtx.fillStyle = '#F7F7FA';
+        targetCtx.fillRect(0, 0, CANVAS_W, CANVAS_H);
+
+        const off = document.createElement('canvas');
+        off.width = CANVAS_W;
+        off.height = CANVAS_H;
+        const offCtx = off.getContext('2d');
+        if (offCtx) {
+          offCtx.drawImage(cutoutBase, 0, 0);
+          offCtx.globalCompositeOperation = 'source-in';
+          offCtx.fillStyle = colorHex;
+          offCtx.fillRect(0, 0, CANVAS_W, CANVAS_H);
+
+          offCtx.globalCompositeOperation = 'multiply';
+          offCtx.drawImage(cutoutBase, 0, 0);
+
+          if (isHexDark(colorHex)) {
+            offCtx.globalCompositeOperation = 'screen';
+            offCtx.globalAlpha = 0.14;
+            offCtx.drawImage(cutoutBase, 0, 0);
+            offCtx.globalAlpha = 1;
+          }
+
+          offCtx.globalCompositeOperation = 'source-over';
+          targetCtx.drawImage(off, 0, 0);
+        } else {
+          targetCtx.drawImage(cutoutBase, 0, 0);
+        }
+        targetCtx.restore();
+      } else {
+        drawGarmentBase(targetCtx, colorHex, modelSpec.garmentSilhouette, side);
+      }
+
+      const box = getPrintBoxForSide(side);
+      const sideCfg = placement[side];
+
+      // Camada 1: Arte Principal
+      const profile = resolveProfileForColor(colorHex);
+      const artSource = getProcessedArtSource(profile);
+      let drawnArtRect: { x: number; y: number; w: number; h: number } | null = null;
+
+      targetCtx.save();
+      targetCtx.beginPath();
+      targetCtx.rect(box.x, box.y, box.w, box.h);
+      targetCtx.clip();
+
+      if (artSource && sideCfg.enabled) {
+        const r = computeLayerRect(box, artSource, sideCfg);
+        drawnArtRect = r;
+        targetCtx.drawImage(artSource, r.x, r.y, r.w, r.h);
+      }
+
+      // Camada 2: Logo da Marca
+      const logoCfg = logoLayers[side];
+      const logoSource = getProcessedLogoSource(side, colorHex);
+      let drawnLogoRect: { x: number; y: number; w: number; h: number } | null = null;
+
+      if (logoCfg && logoSource) {
+        const r = computeLayerRect(box, logoSource, logoCfg);
+        drawnLogoRect = r;
+        targetCtx.drawImage(logoSource, r.x, r.y, r.w, r.h);
+      }
+
+      targetCtx.restore();
+
+      // Retângulo Vermelho Tracejado (Área Útil do Template do Fornecedor) + Alças
+      if (renderRedGuide) {
+        targetCtx.save();
+        if (isDraggingFileOver) {
+          targetCtx.fillStyle = 'rgba(220, 38, 38, 0.10)';
+          targetCtx.fillRect(box.x, box.y, box.w, box.h);
+        }
+        targetCtx.strokeStyle = '#DC2626';
+        targetCtx.lineWidth = isDraggingFileOver ? 3 : 2;
+        targetCtx.setLineDash([7, 5]);
+        targetCtx.strokeRect(box.x, box.y, box.w, box.h);
+        targetCtx.setLineDash([]);
+        targetCtx.fillStyle = 'rgba(220, 38, 38, 0.90)';
+        targetCtx.font = '600 11px sans-serif';
+        targetCtx.fillText(
+          `${supplierTemplate.shortName} ${supplierTemplate.printWidthCm}×${supplierTemplate.printHeightCm}cm (${side === 'front' ? 'Frente' : 'Costas'})`,
+          box.x + 6,
+          box.y - 6
+        );
+
+        if (drawnArtRect) {
+          drawSelectionHandles(targetCtx, drawnArtRect, '#DC2626', activeLayer === 'art');
+        }
+        if (drawnLogoRect) {
+          drawSelectionHandles(targetCtx, drawnLogoRect, '#2563EB', activeLayer === 'logo');
+        }
+        targetCtx.restore();
+      }
+    },
+    [
+      getPrintBoxForSide,
+      modelSpec.garmentSilhouette,
+      placement,
+      baseLoadedTick,
+      resolveProfileForColor,
+      getProcessedArtSource,
+      logoLayers,
+      getProcessedLogoSource,
+      computeLayerRect,
+      supplierTemplate,
+      activeLayer,
+      isDraggingFileOver,
+    ]
+  );
+
+  // Carrega a imagem da arte para o Canvas
+  useEffect(() => {
+    if (!artworkImageUrl) {
+      loadedImgRef.current = null;
+      const ctx = canvasRef.current?.getContext('2d');
+      if (ctx) drawScene(ctx, previewColor.hex, activeSide, showRedGuide);
+      return;
+    }
+
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => {
+      loadedImgRef.current = img;
+      processedArtCacheRef.current.clear();
+      const ctx = canvasRef.current?.getContext('2d');
+      if (ctx) drawScene(ctx, previewColor.hex, activeSide, showRedGuide);
+    };
+    img.src = artworkImageUrl;
+  }, [artworkImageUrl, activeSide, drawScene, previewColor.hex, showRedGuide]);
+
+  // Redesenha sempre que qualquer estado visual mudar
+  useEffect(() => {
+    const ctx = canvasRef.current?.getContext('2d');
+    if (ctx) {
+      drawScene(ctx, previewColor.hex, activeSide, showRedGuide);
+    }
+  }, [previewColor.hex, activeSide, placement, logoLayers, activeLayer, showRedGuide, drawScene]);
+
+  const getCanvasCoords = (clientX: number, clientY: number) => {
+    const canvas = canvasRef.current;
+    if (!canvas) return null;
+    const rect = canvas.getBoundingClientRect();
+    return {
+      x: (clientX - rect.left) * (CANVAS_W / rect.width),
+      y: (clientY - rect.top) * (CANVAS_H / rect.height),
+    };
+  };
+
+  const getLayerRectsOnActiveSide = () => {
+    const box = getPrintBoxForSide(activeSide);
+    const sideCfg = placement[activeSide];
+    const profile = resolveProfileForColor(previewColor.hex);
+    const artSource = getProcessedArtSource(profile);
+    const artRect =
+      artSource && sideCfg.enabled ? computeLayerRect(box, artSource, sideCfg) : null;
+
+    const logoCfg = logoLayers[activeSide];
+    const logoSource = getProcessedLogoSource(activeSide, previewColor.hex);
+    const logoRect =
+      logoCfg && logoSource ? computeLayerRect(box, logoSource, logoCfg) : null;
+
+    return { box, artRect, logoRect };
+  };
+
+  const hitTestRect = (
+    canvasX: number,
+    canvasY: number,
+    rect: { x: number; y: number; w: number; h: number } | null
+  ): { target: 'none' | 'move' | 'resize'; corner?: 'nw' | 'ne' | 'sw' | 'se' } => {
+    if (!rect) return { target: 'none' };
+    const hitRadius = 15;
+    const corners: Array<{ key: 'nw' | 'ne' | 'sw' | 'se'; x: number; y: number }> = [
+      { key: 'nw', x: rect.x, y: rect.y },
+      { key: 'ne', x: rect.x + rect.w, y: rect.y },
+      { key: 'sw', x: rect.x, y: rect.y + rect.h },
+      { key: 'se', x: rect.x + rect.w, y: rect.y + rect.h },
+    ];
+    for (const c of corners) {
+      if (Math.abs(canvasX - c.x) <= hitRadius && Math.abs(canvasY - c.y) <= hitRadius) {
+        return { target: 'resize', corner: c.key };
+      }
+    }
+    if (
+      canvasX >= rect.x &&
+      canvasX <= rect.x + rect.w &&
+      canvasY >= rect.y &&
+      canvasY <= rect.y + rect.h
+    ) {
+      return { target: 'move' };
+    }
+    return { target: 'none' };
+  };
+
+  const detectHitTarget = (
+    canvasX: number,
+    canvasY: number
+  ): {
+    layer: ActiveStudioLayer;
+    target: 'none' | 'move' | 'resize';
+    corner?: 'nw' | 'ne' | 'sw' | 'se';
+    rect: { x: number; y: number; w: number; h: number; cx: number; cy: number } | null;
+  } => {
+    const { artRect, logoRect } = getLayerRectsOnActiveSide();
+    // Prioridade para Camada 2 (Logo, por estar acima da Arte)
+    const logoHit = hitTestRect(canvasX, canvasY, logoRect);
+    if (logoHit.target !== 'none' && logoRect) {
+      return { layer: 'logo', ...logoHit, rect: logoRect };
+    }
+    const artHit = hitTestRect(canvasX, canvasY, artRect);
+    if (artHit.target !== 'none' && artRect) {
+      return { layer: 'art', ...artHit, rect: artRect };
+    }
+    return { layer: activeLayer, target: 'none', rect: null };
+  };
+
+  const handleCanvasPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    e.currentTarget.focus();
+    const pt = getCanvasCoords(e.clientX, e.clientY);
+    if (!pt) return;
+
+    const hit = detectHitTarget(pt.x, pt.y);
+
+    if (hit.target !== 'none' && hit.rect) {
+      setActiveLayer(hit.layer);
+      const cur =
+        hit.layer === 'logo'
+          ? logoLayers[activeSide]!
+          : placement[activeSide];
+
+      if (hit.target === 'resize') {
+        const startDist = Math.max(12, Math.hypot(pt.x - hit.rect.cx, pt.y - hit.rect.cy));
+        interactionRef.current = {
+          mode: 'resize',
+          layer: hit.layer,
+          corner: hit.corner,
+          startCanvasX: pt.x,
+          startCanvasY: pt.y,
+          startXPercent: cur.xPercent,
+          startYPercent: cur.yPercent,
+          startScalePercent: cur.scalePercent,
+          centerX: hit.rect.cx,
+          centerY: hit.rect.cy,
+          startDist,
+        };
+        setCanvasCursor(hit.corner === 'nw' || hit.corner === 'se' ? 'nwse-resize' : 'nesw-resize');
+        e.currentTarget.setPointerCapture(e.pointerId);
+        return;
+      }
+
+      interactionRef.current = {
+        mode: 'move',
+        layer: hit.layer,
+        startCanvasX: pt.x,
+        startCanvasY: pt.y,
+        startXPercent: cur.xPercent,
+        startYPercent: cur.yPercent,
+        startScalePercent: cur.scalePercent,
+        centerX: hit.rect.cx,
+        centerY: hit.rect.cy,
+        startDist: 100,
+      };
+      setCanvasCursor('grabbing');
+      e.currentTarget.setPointerCapture(e.pointerId);
+      return;
+    }
+
+    // Clique em área vazia dentro do tracejado vermelho move a camada ativa para aquele ponto
+    const box = getPrintBoxForSide(activeSide);
+    if (pt.x >= box.x && pt.x <= box.x + box.w && pt.y >= box.y && pt.y <= box.y + box.h) {
+      const relX = Math.max(0, Math.min(100, ((pt.x - box.x) / box.w) * 100));
+      const relY = Math.max(0, Math.min(100, ((pt.y - box.y) / box.h) * 100));
+      const targetLayer: ActiveStudioLayer =
+        activeLayer === 'logo' && logoLayers[activeSide] ? 'logo' : 'art';
+
+      if (targetLayer === 'logo') {
+        setLogoLayers((prev) => {
+          const curLogo = prev[activeSide];
+          if (!curLogo) return prev;
+          return {
+            ...prev,
+            [activeSide]: { ...curLogo, xPercent: Math.round(relX), yPercent: Math.round(relY) },
+          };
+        });
+      } else {
+        setPlacement((prev) => ({
+          ...prev,
+          [activeSide]: {
+            ...prev[activeSide],
+            enabled: true,
+            xPercent: Math.round(relX),
+            yPercent: Math.round(relY),
+          },
+        }));
+      }
+
+      const startScale =
+        targetLayer === 'logo'
+          ? logoLayers[activeSide]?.scalePercent ?? 26
+          : placement[activeSide].scalePercent;
+
+      interactionRef.current = {
+        mode: 'move',
+        layer: targetLayer,
+        startCanvasX: pt.x,
+        startCanvasY: pt.y,
+        startXPercent: Math.round(relX),
+        startYPercent: Math.round(relY),
+        startScalePercent: startScale,
+        centerX: pt.x,
+        centerY: pt.y,
+        startDist: 100,
+      };
+      setCanvasCursor('grabbing');
+      e.currentTarget.setPointerCapture(e.pointerId);
+    }
+  };
+
+  const handleCanvasPointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const pt = getCanvasCoords(e.clientX, e.clientY);
+    if (!pt) return;
+
+    const inter = interactionRef.current;
+    if (inter.mode === 'resize') {
+      const curDist = Math.max(8, Math.hypot(pt.x - inter.centerX, pt.y - inter.centerY));
+      const ratio = curDist / inter.startDist;
+      const minScale = inter.layer === 'logo' ? 8 : 12;
+      const nextScale = Math.max(minScale, Math.min(100, Math.round(inter.startScalePercent * ratio)));
+
+      if (inter.layer === 'logo') {
+        setLogoLayers((prev) => {
+          const cur = prev[activeSide];
+          if (!cur) return prev;
+          return { ...prev, [activeSide]: { ...cur, scalePercent: nextScale } };
+        });
+      } else {
+        setPlacement((prev) => ({
+          ...prev,
+          [activeSide]: { ...prev[activeSide], enabled: true, scalePercent: nextScale },
+        }));
+      }
+      return;
+    }
+
+    if (inter.mode === 'move') {
+      const box = getPrintBoxForSide(activeSide);
+      const dxPct = ((pt.x - inter.startCanvasX) / box.w) * 100;
+      const dyPct = ((pt.y - inter.startCanvasY) / box.h) * 100;
+      const nextX = Math.max(0, Math.min(100, Number((inter.startXPercent + dxPct).toFixed(1))));
+      const nextY = Math.max(0, Math.min(100, Number((inter.startYPercent + dyPct).toFixed(1))));
+
+      if (inter.layer === 'logo') {
+        setLogoLayers((prev) => {
+          const cur = prev[activeSide];
+          if (!cur) return prev;
+          return { ...prev, [activeSide]: { ...cur, xPercent: nextX, yPercent: nextY } };
+        });
+      } else {
+        setPlacement((prev) => ({
+          ...prev,
+          [activeSide]: { ...prev[activeSide], enabled: true, xPercent: nextX, yPercent: nextY },
+        }));
+      }
+      return;
+    }
+
+    const hit = detectHitTarget(pt.x, pt.y);
+    if (hit.target === 'resize') {
+      setCanvasCursor(hit.corner === 'nw' || hit.corner === 'se' ? 'nwse-resize' : 'nesw-resize');
+    } else if (hit.target === 'move') {
+      setCanvasCursor('grab');
+    } else {
+      setCanvasCursor('default');
+    }
+  };
+
+  const handleCanvasPointerUp = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (interactionRef.current.mode !== 'none') {
+      interactionRef.current.mode = 'none';
+      try {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      } catch {
+        // Silencioso
+      }
+      setCanvasCursor('grab');
+    }
+  };
+
+  // Drag & Drop de arquivo de Logo direto para dentro do tracejado vermelho
+  const handleCanvasDragOver = (e: React.DragEvent<HTMLCanvasElement>) => {
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'copy';
+    if (!isDraggingFileOver) setIsDraggingFileOver(true);
+  };
+
+  const handleCanvasDragLeave = () => {
+    if (isDraggingFileOver) setIsDraggingFileOver(false);
+  };
+
+  const handleCanvasDrop = (e: React.DragEvent<HTMLCanvasElement>) => {
+    e.preventDefault();
+    setIsDraggingFileOver(false);
+    const file = e.dataTransfer.files?.[0];
+    if (!file) return;
+
+    const pt = getCanvasCoords(e.clientX, e.clientY);
+    const box = getPrintBoxForSide(activeSide);
+    let dropCoords: { xPercent: number; yPercent: number } | undefined;
+    if (pt) {
+      const relX = Math.max(8, Math.min(92, Math.round(((pt.x - box.x) / box.w) * 100)));
+      const relY = Math.max(8, Math.min(92, Math.round(((pt.y - box.y) / box.h) * 100)));
+      dropCoords = { xPercent: relX, yPercent: relY };
+    }
+    handleLogoFile(file, dropCoords);
+  };
+
+  const selectColorSwatch = (color: DimonaColorOption) => {
+    setPreviewColor(color);
+    setSelectedColorCodes([color.code]);
+    setStatusMsg(null);
+  };
+
+  const handleResetForNewColor = () => {
+    const currentIdx = modelSpec.colors.findIndex((c) => c.code === previewColor.code);
+    const nextColor =
+      modelSpec.colors.length > 1
+        ? modelSpec.colors[(currentIdx + 1) % modelSpec.colors.length]
+        : modelSpec.colors[0];
+
+    setPreviewColor(nextColor);
+    setSelectedColorCodes([nextColor.code]);
+    setActiveSide('front');
+    setActiveLayer('art');
+    setZoomLevel(1);
+    setShowRedGuide(true);
+    setArtVariantMode('AUTO');
+    setPlacement({
+      front: { xPercent: 50, yPercent: 34, scalePercent: 84, enabled: true },
+      back: { xPercent: 50, yPercent: 30, scalePercent: 84, enabled: false },
+    });
+    setStatusMsg(`Palco limpo e pronto para a cor ${nextColor.name}.`);
+  };
+
+  const toggleSizeSelection = (size: string) => {
+    setSelectedSizes((prev) =>
+      prev.includes(size)
+        ? prev.length > 1
+          ? prev.filter((s) => s !== size)
+          : prev
+        : [...prev, size]
+    );
+  };
+
+  // Gera PNG transparente 300 DPI unificado (Camada 1 + Camada 2 Logo) no gabarito do Fornecedor selecionado
+  const renderDesignPngDataUrl = (
+    side: 'front' | 'back',
+    profile: 'LIGHT_BG' | 'DARK_BG' | 'SPECIAL',
+    colorHex: string
+  ): string | null => {
+    const artSource = getProcessedArtSource(profile);
+    const sideCfg = placement[side];
+    const hasArt = Boolean(artSource && sideCfg.enabled);
+
+    const logoCfg = logoLayers[side];
+    const logoSource = getProcessedLogoSource(side, colorHex);
+    const hasLogo = Boolean(logoCfg && logoSource);
+
+    if (!hasArt && !hasLogo) return null;
+
+    const outCanvas = document.createElement('canvas');
+    const outW = supplierTemplate.exportWidthPx || modelSpec.printWidthPx || 3508;
+    const outH = supplierTemplate.exportHeightPx || modelSpec.printHeightPx || 4961;
+    outCanvas.width = outW;
+    outCanvas.height = outH;
+    const outCtx = outCanvas.getContext('2d');
+    if (!outCtx) return null;
+
+    outCtx.clearRect(0, 0, outW, outH);
+    const fullBox = { x: 0, y: 0, w: outW, h: outH };
+
+    if (hasArt && artSource) {
+      const r = computeLayerRect(fullBox, artSource, sideCfg);
+      outCtx.drawImage(artSource, r.x, r.y, r.w, r.h);
+    }
+
+    if (hasLogo && logoSource && logoCfg) {
+      const r = computeLayerRect(fullBox, logoSource, logoCfg);
+      outCtx.drawImage(logoSource, r.x, r.y, r.w, r.h);
+    }
+
+    return outCanvas.toDataURL('image/png');
+  };
+
+  const renderMockupPngDataUrl = (colorHex: string, side: 'front' | 'back'): string => {
+    const outCanvas = document.createElement('canvas');
+    outCanvas.width = CANVAS_W;
+    outCanvas.height = CANVAS_H;
+    const outCtx = outCanvas.getContext('2d');
+    if (!outCtx) return '';
+    drawScene(outCtx, colorHex, side, false);
+    return outCanvas.toDataURL('image/png');
+  };
+
+  const uploadMediaPng = async (dataUrl: string, prefix: string): Promise<string> => {
+    const res = await fetch('/api/admin/product-grid', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'UPLOAD_MEDIA', dataUrl, prefix }),
+    });
+    const data = await res.json();
+    if (!data.success || !data.url) {
+      throw new Error(data.error || 'Falha ao salvar mídia pública.');
+    }
+    return data.url;
+  };
+
+  const handleApplyToMixAndSaveGrid = async () => {
+    const hasFrontAnything = Boolean((artworkImageUrl && placement.front.enabled) || logoLayers.front);
+    const hasBackAnything = Boolean((artworkImageUrl && placement.back.enabled) || logoLayers.back);
+    if (!hasFrontAnything && !hasBackAnything) {
+      setStatusMsg('Carregue uma arte no Passo 6 ou adicione a Logo da marca antes de gerar a Grade.');
+      return;
+    }
+
+    setSavingGrid(true);
+    setStatusMsg(
+      `Exportando gabarito ${supplierTemplate.shortName} ${supplierTemplate.dpi} DPI (${supplierTemplate.exportWidthPx}×${supplierTemplate.exportHeightPx} px) + Mockups...`
+    );
+
+    try {
+      const designCache = new Map<string, { front: string; back?: string }>();
+
+      const getUploadedDesignsForProfile = async (
+        profile: 'LIGHT_BG' | 'DARK_BG' | 'SPECIAL',
+        colorHex: string
+      ) => {
+        const darkTag = isHexDark(colorHex) ? 'dark' : 'light';
+        const cacheKey = `${profile}_${darkTag}`;
+        const cached = designCache.get(cacheKey);
+        if (cached) return cached;
+
+        const frontDesignDataUrl = renderDesignPngDataUrl('front', profile, colorHex);
+        const backDesignDataUrl = renderDesignPngDataUrl('back', profile, colorHex);
+
+        const front = frontDesignDataUrl
+          ? await uploadMediaPng(frontDesignDataUrl, `design_front_${artworkCode}_${cacheKey.toLowerCase()}`)
+          : artworkImageUrl;
+        const back = backDesignDataUrl
+          ? await uploadMediaPng(backDesignDataUrl, `design_back_${artworkCode}_${cacheKey.toLowerCase()}`)
+          : undefined;
+
+        const pair = { front, back };
+        designCache.set(cacheKey, pair);
+        return pair;
+      };
+
+      const chosenColors = modelSpec.colors.filter((c) => selectedColorCodes.includes(c.code));
+      const newGridItems: ProductGridItem[] = [];
+      const now = new Date().toISOString();
+
+      for (const color of chosenColors) {
+        const profile = resolveProfileForColor(color.hex);
+        const designs = await getUploadedDesignsForProfile(profile, color.hex);
+
+        const mockFrontData = renderMockupPngDataUrl(color.hex, 'front');
+        const mockupFrontUrl = await uploadMediaPng(
+          mockFrontData,
+          `mock_front_${artworkCode}_${color.code}`
+        );
+
+        let mockupBackUrl: string | undefined;
+        if (hasBackAnything) {
+          const mockBackData = renderMockupPngDataUrl(color.hex, 'back');
+          mockupBackUrl = await uploadMediaPng(
+            mockBackData,
+            `mock_back_${artworkCode}_${color.code}`
+          );
+        }
+
+        for (const size of selectedSizes) {
+          const dimonaSkuId = buildDimonaSkuId(selectedModelId, color, size);
+          const avaCode = buildAvaProductCode(
+            artworkCode,
+            selectedModel?.prefix || 'MOD',
+            color.code,
+            size
+          );
+
+          newGridItems.push({
+            id: `grid-${avaCode}`,
+            collectionName,
+            artworkId,
+            artworkCode,
+            artworkTitle,
+            artType,
+            productModelId: selectedModelId,
+            productName: selectedModel?.label || selectedModelId,
+            productPrefix: selectedModel?.prefix || 'MOD',
+            colorCode: color.code,
+            colorName: color.name,
+            colorHex: color.hex,
+            size,
+            dimonaSkuId,
+            avaCode,
+            designFrontUrl: designs.front,
+            designBackUrl: designs.back,
+            mockupFrontUrl,
+            mockupBackUrl,
+            artVariantProfile: profile,
+            sha256Hash,
+            juridicoStatus,
+            placement,
+            unitCostBrl: hasBackAnything
+              ? selectedModel?.priceFrontBack || 73
+              : selectedModel?.priceSinglePrint || 55,
+            createdAt: now,
+            updatedAt: now,
+          });
+        }
+      }
+
+      const saveRes = await fetch('/api/admin/product-grid', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'UPSERT_GRID_ITEMS',
+          items: newGridItems,
+        }),
+      });
+      const saveData = await saveRes.json();
+      if (!saveData.success) {
+        throw new Error(saveData.error || 'Erro ao gravar Grade no banco.');
+      }
+
+      const msg = `${newGridItems.length} card(s) gerados na Grade (${chosenColors.length} cor(es) × ${selectedSizes.length} tamanho(s)) no template ${supplierTemplate.shortName} ${supplierTemplate.dpi} DPI.`;
+      setStatusMsg(msg);
+      onGridSaved(saveData.items || [], msg);
+    } catch (err: any) {
+      setStatusMsg(err?.message || 'Erro ao gerar Mockups e Grade.');
+    } finally {
+      setSavingGrid(false);
+    }
+  };
+
+  const currentSideCfg = placement[activeSide];
+  const currentLogoCfg = logoLayers[activeSide];
+  const isEditingLogo = activeLayer === 'logo' && Boolean(currentLogoCfg);
+  const activeScalePercent = isEditingLogo
+    ? currentLogoCfg!.scalePercent
+    : currentSideCfg.scalePercent;
+  const totalVariationsPreview = selectedColorCodes.length * selectedSizes.length;
+
+  return (
+    <div className={studioStyles.stepBlock}>
+      <div className={studioStyles.stepHeader}>
+        <h3 className={studioStyles.stepTitle}>
+          7 - AvaMockupStudio · Gabarito Técnico &amp; Logo da Marca
+        </h3>
+        <span className={studioStyles.stepMeta}>{supplierTemplate.label}</span>
+      </div>
+
+      <div
+        className={studioStyles.studioLayout}
+        style={{
+          gridTemplateColumns: `${Math.round(360 * zoomLevel)}px minmax(280px, 1fr)`,
+        }}
+      >
+        {/* Palco Canvas com Retângulo Vermelho + Drag & Drop da Logo + Zoom 100-150% */}
+        <div
+          className={studioStyles.studioCanvasStage}
+          style={{
+            width: '100%',
+            maxWidth: '100%',
+            overflowX: 'auto',
+          }}
+        >
+          <div
+            style={{
+              width: '100%',
+              maxWidth: '100%',
+              overflow: 'auto',
+              borderRadius: '2px',
+              background: '#F7F7FA',
+            }}
+            title="Clique na Arte ou na Logo e use as setas do teclado para ajuste fino. Arraste uma Logo para dentro do tracejado vermelho."
+          >
+            <canvas
+              ref={canvasRef}
+              width={CANVAS_W}
+              height={CANVAS_H}
+              tabIndex={0}
+              className={studioStyles.studioCanvas}
+              style={{
+                width: `${Math.round(340 * zoomLevel)}px`,
+                maxWidth: 'none',
+                height: 'auto',
+                outline: 'none',
+                margin: '0 auto',
+                cursor: canvasCursor,
+              }}
+              onPointerDown={handleCanvasPointerDown}
+              onPointerMove={handleCanvasPointerMove}
+              onPointerUp={handleCanvasPointerUp}
+              onPointerCancel={handleCanvasPointerUp}
+              onDragOver={handleCanvasDragOver}
+              onDragLeave={handleCanvasDragLeave}
+              onDrop={handleCanvasDrop}
+              onKeyDown={(e) => {
+                if ((e.key === 'Delete' || e.key === 'Backspace') && isEditingLogo) {
+                  e.preventDefault();
+                  handleRemoveLogoFromActiveSide();
+                  return;
+                }
+                if (
+                  e.key !== 'ArrowLeft' &&
+                  e.key !== 'ArrowRight' &&
+                  e.key !== 'ArrowUp' &&
+                  e.key !== 'ArrowDown'
+                ) {
+                  return;
+                }
+                e.preventDefault();
+                const step = e.shiftKey ? 2 : 0.5;
+                if (isEditingLogo) {
+                  setLogoLayers((prev) => {
+                    const cur = prev[activeSide];
+                    if (!cur) return prev;
+                    let nextX = cur.xPercent;
+                    let nextY = cur.yPercent;
+                    if (e.key === 'ArrowLeft') nextX = Math.max(0, Number((cur.xPercent - step).toFixed(2)));
+                    if (e.key === 'ArrowRight') nextX = Math.min(100, Number((cur.xPercent + step).toFixed(2)));
+                    if (e.key === 'ArrowUp') nextY = Math.max(0, Number((cur.yPercent - step).toFixed(2)));
+                    if (e.key === 'ArrowDown') nextY = Math.min(100, Number((cur.yPercent + step).toFixed(2)));
+                    return { ...prev, [activeSide]: { ...cur, xPercent: nextX, yPercent: nextY } };
+                  });
+                } else {
+                  setPlacement((prev) => {
+                    const cur = prev[activeSide];
+                    let nextX = cur.xPercent;
+                    let nextY = cur.yPercent;
+                    if (e.key === 'ArrowLeft') nextX = Math.max(0, Number((cur.xPercent - step).toFixed(2)));
+                    if (e.key === 'ArrowRight') nextX = Math.min(100, Number((cur.xPercent + step).toFixed(2)));
+                    if (e.key === 'ArrowUp') nextY = Math.max(0, Number((cur.yPercent - step).toFixed(2)));
+                    if (e.key === 'ArrowDown') nextY = Math.min(100, Number((cur.yPercent + step).toFixed(2)));
+                    return {
+                      ...prev,
+                      [activeSide]: { ...cur, enabled: true, xPercent: nextX, yPercent: nextY },
+                    };
+                  });
+                }
+              }}
+            />
+          </div>
+
+          <div className={styles.flexRowBetween} style={{ width: '100%', gap: '6px' }}>
+            <button
+              type="button"
+              onClick={() => {
+                setShowRedGuide((v) => !v);
+                canvasRef.current?.focus();
+              }}
+              className={styles.btnSecondary}
+              style={{ padding: '4px 9px', fontSize: '11px' }}
+            >
+              {showRedGuide ? 'Ocultar Tracejado' : 'Exibir Tracejado'}
+            </button>
+
+            <div className={styles.flexRowStart} style={{ gap: '4px' }}>
+              <button
+                type="button"
+                disabled={zoomLevel <= 1}
+                onClick={() => {
+                  setZoomLevel((prev) => Math.max(1, Number((prev - 0.1).toFixed(1))));
+                  canvasRef.current?.focus();
+                }}
+                className={styles.btnSecondary}
+                style={{ padding: '4px 9px', fontSize: '12px', fontWeight: 700 }}
+                title="Reduzir zoom em 10%"
+              >
+                −
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setZoomLevel(1);
+                  canvasRef.current?.focus();
+                }}
+                className={styles.btnSecondary}
+                style={{ padding: '4px 8px', fontSize: '11px', minWidth: '50px' }}
+                title="Voltar para 100%"
+              >
+                {Math.round(zoomLevel * 100)}%
+              </button>
+              <button
+                type="button"
+                disabled={zoomLevel >= 1.5}
+                onClick={() => {
+                  setZoomLevel((prev) => Math.min(1.5, Number((prev + 0.1).toFixed(1))));
+                  canvasRef.current?.focus();
+                }}
+                className={styles.btnSecondary}
+                style={{ padding: '4px 9px', fontSize: '12px', fontWeight: 700 }}
+                title="Ampliar zoom em 10% (até 150%)"
+              >
+                +
+              </button>
+            </div>
+          </div>
+
+          <span className={studioStyles.stepMeta}>
+            Arraste a Arte ou solte a Logo AVA dentro do tracejado · 4 cantos redimensionam · Setas (← → ↑ ↓)
+          </span>
+        </div>
+
+        {/* Controles do AvaMockupStudio */}
+        <div className={studioStyles.studioControls}>
+          {/* Template do Fornecedor + Modelo do Mix */}
+          <div className={styles.autoGridSmall}>
+            <div>
+              <label className={styles.formLabel}>Template do Fornecedor</label>
+              <select
+                value={selectedSupplierId}
+                onChange={(e) => setSelectedSupplierId(e.target.value)}
+                className={styles.formSelect}
+              >
+                {SUPPLIER_STUDIO_TEMPLATES.map((tpl) => (
+                  <option key={tpl.id} value={tpl.id}>
+                    {tpl.name} ({tpl.printWidthCm}×{tpl.printHeightCm}cm · {tpl.dpi} DPI)
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className={styles.formLabel}>Modelo do Mix</label>
+              <select
+                value={selectedModelId}
+                onChange={(e) => setSelectedModelId(e.target.value)}
+                className={styles.formSelect}
+              >
+                {availableModels.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.label} — R$ {m.priceSinglePrint.toFixed(2).replace('.', ',')}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          {/* Lado Frente / Costas */}
+          <div>
+            <label className={styles.formLabel}>Lado da Estampa</label>
+            <div className={studioStyles.artTypeBar}>
+              <button
+                type="button"
+                onClick={() => setActiveSide('front')}
+                className={`${studioStyles.artTypeBtn} ${
+                  activeSide === 'front' ? studioStyles.artTypeBtnActive : ''
+                }`}
+              >
+                Frente {placement.front.enabled || logoLayers.front ? '✓' : ''}
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveSide('back')}
+                className={`${studioStyles.artTypeBtn} ${
+                  activeSide === 'back' ? studioStyles.artTypeBtnActive : ''
+                }`}
+              >
+                Costas {placement.back.enabled || logoLayers.back ? '✓' : '(Opcional)'}
+              </button>
+              {activeSide === 'back' && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setPlacement((prev) => ({
+                      ...prev,
+                      back: { ...prev.back, enabled: !prev.back.enabled },
+                    }))
+                  }
+                  className={styles.btnSecondary}
+                >
+                  {placement.back.enabled ? 'Ocultar Arte nas Costas' : '+ Exibir Arte nas Costas'}
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* Camada 2: Logo da Marca (Frente & Costas independentes) */}
+          <div>
+            <label className={styles.formLabel}>
+              Logo da Marca — 2ª Camada ({activeSide === 'front' ? 'Frente' : 'Costas'})
+              {currentLogoCfg ? (isEditingLogo ? ' · Selecionada' : ' · Ativa') : ' · Arraste no tracejado ou clique'}
+            </label>
+            <div className={studioStyles.variantBar}>
+              <button
+                type="button"
+                onClick={() => applyLogoToSide(activeSide, OFFICIAL_AVA_LOGO_URL)}
+                className={`${studioStyles.artTypeBtn} ${
+                  isEditingLogo ? studioStyles.artTypeBtnActive : ''
+                }`}
+                title="Aplica a Logo oficial AVA Sem Limites na 2ª camada"
+              >
+                + Logo AVA
+              </button>
+
+              <label
+                className={studioStyles.artTypeBtn}
+                style={{ cursor: 'pointer' }}
+                title="Enviar outro arquivo de Logo (.svg, .png, .webp)"
+              >
+                Subir Logo
+                <input
+                  type="file"
+                  accept="image/svg+xml,image/png,image/webp,image/jpeg"
+                  style={{ display: 'none' }}
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (file) handleLogoFile(file);
+                    e.currentTarget.value = '';
+                  }}
+                />
+              </label>
+
+              {currentLogoCfg && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setActiveLayer(isEditingLogo ? 'art' : 'logo')}
+                    className={styles.btnSecondary}
+                    style={{ padding: '4px 9px', fontSize: '11px' }}
+                  >
+                    {isEditingLogo ? 'Editar Arte (1ª)' : 'Selecionar Logo (2ª)'}
+                  </button>
+
+                  <label
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '4px',
+                      fontSize: '11px',
+                      color: '#3F3F46',
+                      cursor: 'pointer',
+                    }}
+                    title="Pinta a logo de Preto em malha clara e Branco em malha escura"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={currentLogoCfg.autoContrast}
+                      onChange={(e) =>
+                        setLogoLayers((prev) => {
+                          const cur = prev[activeSide];
+                          if (!cur) return prev;
+                          return {
+                            ...prev,
+                            [activeSide]: { ...cur, autoContrast: e.target.checked },
+                          };
+                        })
+                      }
+                    />
+                    Preto/Branco auto
+                  </label>
+
+                  <button
+                    type="button"
+                    onClick={handleRemoveLogoFromActiveSide}
+                    className={styles.btnSecondary}
+                    style={{ padding: '4px 9px', fontSize: '11px' }}
+                  >
+                    Remover Logo
+                  </button>
+                </>
+              )}
+            </div>
+          </div>
+
+          {/* Variações Adaptativas da Arte (1ª Camada) */}
+          <div>
+            <label className={styles.formLabel}>
+              Variação Adaptativa da Arte ({resolveProfileForColor(previewColor.hex) === 'LIGHT_BG' ? 'Fundo Claro' : resolveProfileForColor(previewColor.hex) === 'DARK_BG' ? 'Fundo Escuro' : 'Especial'})
+            </label>
+            <div className={studioStyles.variantBar}>
+              <button
+                type="button"
+                onClick={() => setArtVariantMode('AUTO')}
+                className={`${studioStyles.artTypeBtn} ${
+                  artVariantMode === 'AUTO' ? studioStyles.artTypeBtnActive : ''
+                }`}
+              >
+                Auto
+              </button>
+              <button
+                type="button"
+                onClick={() => setArtVariantMode('LIGHT_BG')}
+                className={`${studioStyles.artTypeBtn} ${
+                  artVariantMode === 'LIGHT_BG' ? studioStyles.artTypeBtnActive : ''
+                }`}
+              >
+                Fundo Claro
+              </button>
+              <button
+                type="button"
+                onClick={() => setArtVariantMode('DARK_BG')}
+                className={`${studioStyles.artTypeBtn} ${
+                  artVariantMode === 'DARK_BG' ? studioStyles.artTypeBtnActive : ''
+                }`}
+              >
+                Fundo Escuro
+              </button>
+              <label
+                className={`${studioStyles.artTypeBtn} ${
+                  artVariantMode === 'SPECIAL' ? studioStyles.artTypeBtnActive : ''
+                }`}
+                style={{ cursor: 'pointer' }}
+              >
+                {specialArtDataUrl ? 'Especial ✓' : '+ Variante Especial'}
+                <input
+                  type="file"
+                  accept="image/png,image/webp,image/jpeg"
+                  style={{ display: 'none' }}
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (!file) return;
+                    const reader = new FileReader();
+                    reader.onload = () => {
+                      const dataUrl = String(reader.result || '');
+                      setSpecialArtDataUrl(dataUrl);
+                      const img = new Image();
+                      img.onload = () => {
+                        specialArtImgRef.current = img;
+                        setArtVariantMode('SPECIAL');
+                        setSpecialArtTick((t) => t + 1);
+                      };
+                      img.src = dataUrl;
+                    };
+                    reader.readAsDataURL(file);
+                  }}
+                />
+              </label>
+
+              <label
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '4px',
+                  fontSize: '11px',
+                  color: '#3F3F46',
+                  marginLeft: '4px',
+                  cursor: 'pointer',
+                }}
+              >
+                <input
+                  type="checkbox"
+                  checked={removeLightBg}
+                  onChange={(e) => setRemoveLightBg(e.target.checked)}
+                />
+                Remover fundo claro
+              </label>
+
+              <label
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '4px',
+                  fontSize: '11px',
+                  color: '#3F3F46',
+                  cursor: 'pointer',
+                }}
+              >
+                <input
+                  type="checkbox"
+                  checked={invertDarkBgArt}
+                  onChange={(e) => setInvertDarkBgArt(e.target.checked)}
+                />
+                Inverter P&amp;B no escuro
+              </label>
+            </div>
+          </div>
+
+          {/* Escala e Atalhos (atua na camada selecionada: Arte ou Logo) */}
+          <div>
+            <label className={styles.formLabel}>
+              Tamanho ({isEditingLogo ? '2ª Camada · Logo' : '1ª Camada · Arte'}): {activeScalePercent}%
+            </label>
+            <input
+              type="range"
+              min={isEditingLogo ? 8 : 15}
+              max={100}
+              value={activeScalePercent}
+              onChange={(e) => {
+                const nextScale = Number(e.target.value);
+                if (isEditingLogo) {
+                  setLogoLayers((prev) => {
+                    const cur = prev[activeSide];
+                    if (!cur) return prev;
+                    return { ...prev, [activeSide]: { ...cur, scalePercent: nextScale } };
+                  });
+                } else {
+                  setPlacement((prev) => ({
+                    ...prev,
+                    [activeSide]: { ...prev[activeSide], enabled: true, scalePercent: nextScale },
+                  }));
+                }
+              }}
+              className={styles.rangeSlider}
+            />
+            <div className={studioStyles.artTypeBar} style={{ marginTop: '6px' }}>
+              <button
+                type="button"
+                onClick={() => {
+                  if (isEditingLogo) {
+                    setLogoLayers((prev) => {
+                      const cur = prev[activeSide];
+                      if (!cur) return prev;
+                      return { ...prev, [activeSide]: { ...cur, xPercent: 50 } };
+                    });
+                  } else {
+                    setPlacement((prev) => ({
+                      ...prev,
+                      [activeSide]: { ...prev[activeSide], xPercent: 50 },
+                    }));
+                  }
+                }}
+                className={styles.btnSecondary}
+              >
+                Centralizar
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (isEditingLogo) {
+                    setLogoLayers((prev) => {
+                      const cur = prev[activeSide];
+                      if (!cur) return prev;
+                      return {
+                        ...prev,
+                        [activeSide]: {
+                          ...cur,
+                          xPercent: activeSide === 'back' ? 50 : 28,
+                          yPercent: activeSide === 'back' ? 8 : 18,
+                          scalePercent: 24,
+                        },
+                      };
+                    });
+                  } else {
+                    setPlacement((prev) => ({
+                      ...prev,
+                      [activeSide]: {
+                        ...prev[activeSide],
+                        enabled: true,
+                        xPercent: 72,
+                        yPercent: 20,
+                        scalePercent: 32,
+                      },
+                    }));
+                  }
+                }}
+                className={styles.btnSecondary}
+              >
+                {isEditingLogo && activeSide === 'back' ? 'Nuca / Gola' : 'Peito / Logo'}
+              </button>
+              {!isEditingLogo && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setPlacement((prev) => ({
+                      ...prev,
+                      [activeSide]: {
+                        ...prev[activeSide],
+                        enabled: true,
+                        xPercent: 50,
+                        yPercent: 38,
+                        scalePercent: 92,
+                      },
+                    }))
+                  }
+                  className={styles.btnSecondary}
+                >
+                  Full {supplierTemplate.shortName}
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* Cores da Malha */}
+          <div>
+            <div className={styles.flexRowBetween} style={{ marginBottom: '6px' }}>
+              <label className={styles.formLabel} style={{ margin: 0 }}>
+                Cor da Camiseta no Palco: <strong>{previewColor.name}</strong> ({selectedColorCodes.length} selecionada(s))
+              </label>
+              <button
+                type="button"
+                onClick={() =>
+                  setSelectedColorCodes(
+                    selectedColorCodes.length === modelSpec.colors.length
+                      ? [previewColor.code]
+                      : modelSpec.colors.map((c) => c.code)
+                  )
+                }
+                className={styles.btnSecondary}
+                style={{ padding: '2px 8px', fontSize: '10.5px' }}
+              >
+                {selectedColorCodes.length === modelSpec.colors.length
+                  ? 'Usar só cor atual'
+                  : `Selecionar todas (${modelSpec.colors.length})`}
+              </button>
+            </div>
+            <div className={studioStyles.colorSwatchesRow}>
+              {modelSpec.colors.map((color) => {
+                const isSelected = selectedColorCodes.includes(color.code);
+                const isActivePreview = previewColor.code === color.code;
+                return (
+                  <button
+                    key={color.code}
+                    type="button"
+                    onClick={() => selectColorSwatch(color)}
+                    className={`${studioStyles.colorSwatchBtn} ${
+                      isSelected || isActivePreview ? studioStyles.colorSwatchBtnActive : ''
+                    }`}
+                    title={`Clique para vestir a camiseta na cor ${color.name}`}
+                  >
+                    <span
+                      className={studioStyles.colorDot}
+                      style={{
+                        backgroundColor: color.hex,
+                        width: '15px',
+                        height: '15px',
+                        boxShadow: isActivePreview ? '0 0 0 2px #991B1B' : undefined,
+                      }}
+                    />
+                    {color.name}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Grade de Tamanhos */}
+          <div>
+            <label className={styles.formLabel}>
+              Tamanhos disponíveis no modelo ({selectedSizes.length} selecionado(s))
+            </label>
+            <div className={studioStyles.sizeChipsRow}>
+              {modelSpec.sizes.map((size) => {
+                const isSelected = selectedSizes.includes(size);
+                return (
+                  <button
+                    key={size}
+                    type="button"
+                    onClick={() => toggleSizeSelection(size)}
+                    className={`${studioStyles.sizeChipBtn} ${
+                      isSelected ? studioStyles.sizeChipBtnActive : ''
+                    }`}
+                  >
+                    {size}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Botões: Aplicar na Grade + Limpar / Nova Cor */}
+          <div className={styles.flexRowStart} style={{ marginTop: '4px', gap: '8px' }}>
+            <button
+              type="button"
+              disabled={savingGrid || (!artworkImageUrl && !logoLayers.front && !logoLayers.back)}
+              onClick={handleApplyToMixAndSaveGrid}
+              className={styles.btnPrimary}
+            >
+              {savingGrid
+                ? 'Gerando Mockups & Gravando Grade...'
+                : `Aplicar no Mix & Gerar Grade (${totalVariationsPreview} variações)`}
+            </button>
+
+            <button
+              type="button"
+              disabled={savingGrid}
+              onClick={handleResetForNewColor}
+              className={styles.btnSecondary}
+              title="Limpa o palco e avança para configurar uma nova cor de camiseta"
+            >
+              Limpar / Nova Cor
+            </button>
+          </div>
+
+          {statusMsg && <div className={studioStyles.stepMeta}>{statusMsg}</div>}
+        </div>
+      </div>
+    </div>
+  );
+}

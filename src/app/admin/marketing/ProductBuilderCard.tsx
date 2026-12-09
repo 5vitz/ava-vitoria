@@ -16,7 +16,7 @@ import {
   ProductGridItem,
 } from '@/lib/productGrid';
 import { setRuntimeDimonaSkuTable } from '@/lib/dimonaSkuCatalog';
-import DimonaMockupStudio from './DimonaMockupStudio';
+import AvaMockupStudio from './AvaMockupStudio';
 import ProductGridGallery from './ProductGridGallery';
 
 interface MagnificRefItem {
@@ -1508,8 +1508,8 @@ export default function ProductBuilderCard({
             </div>
           </div>
 
-          {/* PASSO 7 · STUDIO DE MOCKUPS NATIVO AVA (RETÂNGULO VERMELHO A3 DIMONA) */}
-          <DimonaMockupStudio
+          {/* PASSO 7 · AVAMOCKUPSTUDIO (TEMPLATES POR FORNECEDOR + 2ª CAMADA LOGO) */}
+          <AvaMockupStudio
             key={`studio-${artworkCode}`}
             collectionName={collectionName}
             artworkId={`art-${artworkCode}`}
