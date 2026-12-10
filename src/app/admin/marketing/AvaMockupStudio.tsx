@@ -45,7 +45,20 @@ interface LogoLayerState {
   colorTint?: LayerColorTint;
 }
 
-type ActiveStudioLayer = 'art' | 'logo';
+type ActiveStudioLayer = 'art' | 'logo' | 'both';
+
+function computeUnionRect(
+  a: { x: number; y: number; w: number; h: number; cx: number; cy: number },
+  b: { x: number; y: number; w: number; h: number; cx: number; cy: number }
+) {
+  const minX = Math.min(a.x, b.x);
+  const minY = Math.min(a.y, b.y);
+  const maxX = Math.max(a.x + a.w, b.x + b.w);
+  const maxY = Math.max(a.y + a.h, b.y + b.h);
+  const w = maxX - minX;
+  const h = maxY - minY;
+  return { x: minX, y: minY, w, h, cx: minX + w / 2, cy: minY + h / 2 };
+}
 
 // Converte HSL (h: 0-360, s: 0-1, l: 0-1) para RGB (0-255) — zero dependências
 function hslToRgb(h: number, s: number, l: number): [number, number, number] {
@@ -691,6 +704,16 @@ export default function AvaMockupStudio({
     anchorX: number;
     anchorY: number;
     aspect: number;
+    groupInit?: {
+      artCx: number;
+      artCy: number;
+      artW: number;
+      logoCx: number;
+      logoCy: number;
+      logoW: number;
+      unionW: number;
+      unionH: number;
+    };
   }>({
     mode: 'none',
     layer: 'art',
@@ -976,11 +999,21 @@ export default function AvaMockupStudio({
           box.y - 6
         );
 
-        if (drawnArtRect) {
-          drawSelectionHandles(targetCtx, drawnArtRect, '#DC2626', activeLayer === 'art');
-        }
-        if (drawnLogoRect) {
-          drawSelectionHandles(targetCtx, drawnLogoRect, '#2563EB', activeLayer === 'logo');
+        if (drawnArtRect && drawnLogoRect && activeLayer === 'both') {
+          drawSelectionHandles(targetCtx, drawnArtRect, '#DC2626', false);
+          drawSelectionHandles(targetCtx, drawnLogoRect, '#2563EB', false);
+          const union = computeUnionRect(
+            { ...drawnArtRect, cx: drawnArtRect.x + drawnArtRect.w / 2, cy: drawnArtRect.y + drawnArtRect.h / 2 },
+            { ...drawnLogoRect, cx: drawnLogoRect.x + drawnLogoRect.w / 2, cy: drawnLogoRect.y + drawnLogoRect.h / 2 }
+          );
+          drawSelectionHandles(targetCtx, union, '#7C3AED', true);
+        } else {
+          if (drawnArtRect) {
+            drawSelectionHandles(targetCtx, drawnArtRect, '#DC2626', activeLayer === 'art');
+          }
+          if (drawnLogoRect) {
+            drawSelectionHandles(targetCtx, drawnLogoRect, '#2563EB', activeLayer === 'logo');
+          }
         }
         targetCtx.restore();
       }
@@ -1127,6 +1160,16 @@ export default function AvaMockupStudio({
   } => {
     const { artRect, logoRect } = getLayerRectsOnActiveSide();
 
+    // 0. Se ambos estiverem agrupados ('both'), testa primeiro os 4 cantos e o corpo do grupo unificado
+    if (activeLayer === 'both' && artRect && logoRect) {
+      const union = computeUnionRect(artRect, logoRect);
+      const corner = hitTestHandlesOnly(canvasX, canvasY, union);
+      if (corner) return { layer: 'both', target: 'resize', corner, rect: union };
+      if (isInsideRect(canvasX, canvasY, union)) {
+        return { layer: 'both', target: 'move', rect: union };
+      }
+    }
+
     // 1. Prioridade absoluta: alças de redimensionamento da camada ATIVA (só ela exibe quadradinhos)
     if (activeLayer === 'logo' && logoRect) {
       const corner = hitTestHandlesOnly(canvasX, canvasY, logoRect);
@@ -1154,11 +1197,37 @@ export default function AvaMockupStudio({
     const pt = getCanvasCoords(e.clientX, e.clientY);
     if (!pt) return;
 
-    const box = getPrintBoxForSide(activeSide);
-    const hit = detectHitTarget(pt.x, pt.y);
+    const { box, artRect, logoRect } = getLayerRectsOnActiveSide();
+    let hit = detectHitTarget(pt.x, pt.y);
+
+    // Shift + Clique na Arte ou na Logo (padrão Photoshop) seleciona e agrupa AMBAS as camadas juntas!
+    if (e.shiftKey && hit.target !== 'none' && artRect && logoRect) {
+      const union = computeUnionRect(artRect, logoRect);
+      hit = { layer: 'both', target: 'move', rect: union };
+      setActiveLayer('both');
+      setStatusMsg('Arte + Logo agrupadas (Shift+Clique)! Arraste, redimensione ou use as setas para mover juntas.');
+    } else if (hit.target === 'none' && activeLayer === 'both') {
+      // Clicar fora do grupo desagrupa de volta para a Arte
+      setActiveLayer('art');
+      return;
+    }
 
     if (hit.target !== 'none' && hit.rect) {
       setActiveLayer(hit.layer);
+
+      const groupInit =
+        hit.layer === 'both' && artRect && logoRect
+          ? {
+              artCx: artRect.cx,
+              artCy: artRect.cy,
+              artW: artRect.w,
+              logoCx: logoRect.cx,
+              logoCy: logoRect.cy,
+              logoW: logoRect.w,
+              unionW: hit.rect.w,
+              unionH: hit.rect.h,
+            }
+          : undefined;
 
       // Posição central REAL desenhada (elimina 100% de zona morta nas bordas!)
       const realXPercent = ((hit.rect.cx - box.x) / box.w) * 100;
@@ -1185,6 +1254,7 @@ export default function AvaMockupStudio({
           anchorX,
           anchorY,
           aspect,
+          groupInit,
         };
         setCanvasCursor(hit.corner === 'nw' || hit.corner === 'se' ? 'nwse-resize' : 'nesw-resize');
         e.currentTarget.setPointerCapture(e.pointerId);
@@ -1203,6 +1273,7 @@ export default function AvaMockupStudio({
         anchorX: hit.rect.cx,
         anchorY: hit.rect.cy,
         aspect: hit.rect.w > 0 ? hit.rect.h / hit.rect.w : 1,
+        groupInit,
       };
       setCanvasCursor('grabbing');
       e.currentTarget.setPointerCapture(e.pointerId);
@@ -1237,14 +1308,57 @@ export default function AvaMockupStudio({
       const nextW = Math.max(minW, Math.min(maxW, candidateW));
       const nextH = nextW * aspect;
 
+      snapGuideXRef.current = false;
+
+      // Redimensionamento proporcional em GRUPO (Arte + Logo juntas como 1 única imagem!)
+      if (inter.layer === 'both' && inter.groupInit && inter.groupInit.unionW > 0) {
+        const g = inter.groupInit;
+        const ratio = nextW / g.unionW;
+
+        const nextArtCx = inter.anchorX + (g.artCx - inter.anchorX) * ratio;
+        const nextArtCy = inter.anchorY + (g.artCy - inter.anchorY) * ratio;
+        const nextArtScale = Math.max(8, Math.min(100, Number(((g.artW * ratio) / box.w * 100).toFixed(1))));
+        const nextArtX = Number((((nextArtCx - box.x) / box.w) * 100).toFixed(1));
+        const nextArtY = Number((((nextArtCy - box.y) / box.h) * 100).toFixed(1));
+
+        const nextLogoCx = inter.anchorX + (g.logoCx - inter.anchorX) * ratio;
+        const nextLogoCy = inter.anchorY + (g.logoCy - inter.anchorY) * ratio;
+        const nextLogoScale = Math.max(6, Math.min(100, Number(((g.logoW * ratio) / box.w * 100).toFixed(1))));
+        const nextLogoX = Number((((nextLogoCx - box.x) / box.w) * 100).toFixed(1));
+        const nextLogoY = Number((((nextLogoCy - box.y) / box.h) * 100).toFixed(1));
+
+        setPlacement((prev) => ({
+          ...prev,
+          [activeSide]: {
+            ...prev[activeSide],
+            enabled: true,
+            scalePercent: nextArtScale,
+            xPercent: nextArtX,
+            yPercent: nextArtY,
+          },
+        }));
+        setLogoLayers((prev) => {
+          const cur = prev[activeSide];
+          if (!cur) return prev;
+          return {
+            ...prev,
+            [activeSide]: {
+              ...cur,
+              scalePercent: nextLogoScale,
+              xPercent: nextLogoX,
+              yPercent: nextLogoY,
+            },
+          };
+        });
+        return;
+      }
+
       const nextCx = inter.anchorX + signX * (nextW / 2);
       const nextCy = inter.anchorY + signY * (nextH / 2);
 
       const nextScale = Number(((nextW / box.w) * 100).toFixed(1));
       const nextX = Number((((nextCx - box.x) / box.w) * 100).toFixed(1));
       const nextY = Number((((nextCy - box.y) / box.h) * 100).toFixed(1));
-
-      snapGuideXRef.current = false;
 
       if (inter.layer === 'logo') {
         setLogoLayers((prev) => {
@@ -1274,7 +1388,7 @@ export default function AvaMockupStudio({
       const dxPct = ((pt.x - inter.startCanvasX) / box.w) * 100;
       const dyPct = ((pt.y - inter.startCanvasY) / box.h) * 100;
 
-      // Clamp exato nos limites físicos onde o retângulo cabe (zero zona morta!)
+      // Clamp exato nos limites físicos onde o retângulo (ou grupo) cabe (zero zona morta!)
       const halfWPct = ((inter.rectW / 2) / box.w) * 100;
       const halfHPct = ((inter.rectH / 2) / box.h) * 100;
       const minX = Math.min(50, halfWPct);
@@ -1285,12 +1399,35 @@ export default function AvaMockupStudio({
       let nextX = Math.max(minX, Math.min(maxX, inter.startXPercent + dxPct));
       const nextY = Math.max(minY, Math.min(maxY, inter.startYPercent + dyPct));
 
-      // Imã suave no centro horizontal (50%) — segure Shift para desativar o imã
-      if (!e.shiftKey && Math.abs(nextX - 50) <= 1.4) {
+      // Imã suave no centro horizontal (50%) — segure Shift para desativar o imã quando não estiver agrupando
+      if ((!e.shiftKey || inter.layer === 'both') && Math.abs(nextX - 50) <= 1.4) {
         nextX = 50;
         snapGuideXRef.current = true;
       } else {
         snapGuideXRef.current = false;
+      }
+
+      // Movimento em GRUPO (Arte + Logo juntas preservando distância relativa exata!)
+      if (inter.layer === 'both' && inter.groupInit) {
+        const g = inter.groupInit;
+        const appliedDxPx = ((nextX - inter.startXPercent) / 100) * box.w;
+        const appliedDyPx = ((nextY - inter.startYPercent) / 100) * box.h;
+
+        const nextArtX = Number((((g.artCx + appliedDxPx - box.x) / box.w) * 100).toFixed(1));
+        const nextArtY = Number((((g.artCy + appliedDyPx - box.y) / box.h) * 100).toFixed(1));
+        const nextLogoX = Number((((g.logoCx + appliedDxPx - box.x) / box.w) * 100).toFixed(1));
+        const nextLogoY = Number((((g.logoCy + appliedDyPx - box.y) / box.h) * 100).toFixed(1));
+
+        setPlacement((prev) => ({
+          ...prev,
+          [activeSide]: { ...prev[activeSide], enabled: true, xPercent: nextArtX, yPercent: nextArtY },
+        }));
+        setLogoLayers((prev) => {
+          const cur = prev[activeSide];
+          if (!cur) return prev;
+          return { ...prev, [activeSide]: { ...cur, xPercent: nextLogoX, yPercent: nextLogoY } };
+        });
+        return;
       }
 
       const roundedX = Number(nextX.toFixed(1));
@@ -1847,7 +1984,10 @@ export default function AvaMockupStudio({
                 }
                 e.preventDefault();
                 const step = e.shiftKey ? 2 : 0.5;
-                if (isEditingLogo) {
+                const moveArt = activeLayer === 'art' || activeLayer === 'both';
+                const moveLogo = (activeLayer === 'logo' || activeLayer === 'both') && Boolean(currentLogoCfg);
+
+                if (moveLogo) {
                   setLogoLayers((prev) => {
                     const cur = prev[activeSide];
                     if (!cur) return prev;
@@ -1859,7 +1999,8 @@ export default function AvaMockupStudio({
                     if (e.key === 'ArrowDown') nextY = Math.min(100, Number((cur.yPercent + step).toFixed(2)));
                     return { ...prev, [activeSide]: { ...cur, xPercent: nextX, yPercent: nextY } };
                   });
-                } else {
+                }
+                if (moveArt) {
                   setPlacement((prev) => {
                     const cur = prev[activeSide];
                     let nextX = cur.xPercent;
@@ -2065,6 +2206,27 @@ export default function AvaMockupStudio({
                     style={{ padding: '4px 9px', fontSize: '11px' }}
                   >
                     {isEditingLogo ? 'Editar Arte (1ª)' : 'Selecionar Logo (2ª)'}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const next = activeLayer === 'both' ? 'art' : 'both';
+                      setActiveLayer(next);
+                      setStatusMsg(
+                        next === 'both'
+                          ? 'Arte + Logo agrupadas! Arraste, redimensione ou use as setas para mover juntas.'
+                          : 'Camadas desagrupadas.'
+                      );
+                      canvasRef.current?.focus();
+                    }}
+                    className={`${studioStyles.artTypeBtn} ${
+                      activeLayer === 'both' ? studioStyles.artTypeBtnActive : ''
+                    }`}
+                    style={{ padding: '4px 9px', fontSize: '11px' }}
+                    title="Agrupa Arte + Logo (ou segure Shift + Clique no palco) para mover e redimensionar juntas"
+                  >
+                    {activeLayer === 'both' ? 'Agrupadas ✓ (Desagrupar)' : 'Agrupar Arte + Logo (Shift)'}
                   </button>
 
                   <label
