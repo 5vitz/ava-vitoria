@@ -783,8 +783,8 @@ export default function ProductBuilderCard({
       });
 
       setJuridicoStatus('REGISTERED_OTS');
-      setStep6Status('Par SHA-256 + Imagem Correspondente ancorado no Depto 01 · Jurídico e salvo em Arquivados > Artes.');
-      onNotify?.('Par SHA-256 + Imagem registrado no Jurídico e salvo em Arquivados > Artes!');
+      setStep6Status('Par SHA-256 + Imagem Correspondente ancorado no Depto 01 · Jurídico e salvo na Central de Arquivos > Artes.');
+      onNotify?.('Par SHA-256 + Imagem registrado no Jurídico e salvo na Central de Arquivos > Artes!');
       loadGridItems();
     } catch (err: any) {
       onNotify?.(err?.message || 'Erro ao enviar para o Jurídico.');
@@ -1362,7 +1362,7 @@ export default function ProductBuilderCard({
                         onNotify?.(`Arte "${friendly}" recuperada para o Palco e Studio!`);
                       }}
                       className={studioStyles.refLimitSelect}
-                      title="Recuperar uma arte já gerada e salva no servidor (máx. 10; excedentes vão para Arquivados)"
+                      title="Recuperar uma arte já gerada e salva no servidor (máx. 10; excedentes vão para Central de Arquivos)"
                     >
                       <option value="">Recuperar Arte Salva ({savedArts.length}/10)</option>
                       {savedArts.map((a) => {

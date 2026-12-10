@@ -9,15 +9,69 @@ export const dynamic = 'force-dynamic';
 
 const PRODUCT_GRID_KEY = 'ava_collection_product_grid_v1';
 const SAVED_ARTS_META_KEY = 'ava_saved_arts_meta_v1';
+const SAVED_MOCKUPS_KEY = 'ava_studio_saved_mockups_v1';
 const MEDIA_DIR = path.join(process.cwd(), 'data', 'media-uploads');
 
 const MAX_ACTIVE_SAVED_ARTS = 10;
+const MAX_ACTIVE_SAVED_MOCKUPS = 10;
 
 interface SavedArtMeta {
   label?: string;
   artworkCode?: string;
   updatedAt?: string;
   archived?: boolean;
+}
+
+export interface SavedAppliedMockup {
+  id: string;
+  name: string;
+  artworkId: string;
+  artworkCode: string;
+  artworkTitle: string;
+  artworkImageUrl: string;
+  supplierId: string;
+  modelId: string;
+  modelLabel: string;
+  previewColorCode: string;
+  previewColorName: string;
+  selectedColorCodes: string[];
+  selectedSizes: string[];
+  activeSide: 'front' | 'back';
+  placement: {
+    front: { xPercent: number; yPercent: number; scalePercent: number; enabled: boolean };
+    back: { xPercent: number; yPercent: number; scalePercent: number; enabled: boolean };
+  };
+  logoLayers: {
+    front: { src: string; xPercent: number; yPercent: number; scalePercent: number; autoContrast: boolean } | null;
+    back: { src: string; xPercent: number; yPercent: number; scalePercent: number; autoContrast: boolean } | null;
+  };
+  artVariantMode: 'AUTO' | 'LIGHT_BG' | 'DARK_BG' | 'SPECIAL';
+  removeLightBg: boolean;
+  invertDarkBgArt: boolean;
+  previewThumbUrl?: string;
+  savedAt: string;
+}
+
+async function readSavedMockups(): Promise<SavedAppliedMockup[]> {
+  try {
+    const row = await prisma.siteSettings.findUnique({
+      where: { config_key: SAVED_MOCKUPS_KEY },
+    });
+    if (Array.isArray(row?.config_value)) {
+      return row.config_value as unknown as SavedAppliedMockup[];
+    }
+    return [];
+  } catch {
+    return [];
+  }
+}
+
+async function writeSavedMockups(list: SavedAppliedMockup[]): Promise<void> {
+  await prisma.siteSettings.upsert({
+    where: { config_key: SAVED_MOCKUPS_KEY },
+    update: { config_value: list as any },
+    create: { config_key: SAVED_MOCKUPS_KEY, config_value: list as any },
+  });
 }
 
 function ensureMediaDir() {
@@ -109,7 +163,7 @@ async function rotateOverflowSavedArtsToArchive(
           author_username: 'tripoint',
           author_name: 'Tripoint — Depto 07 · Marketing de Produto',
           subject: `[📁 ARTES] ${label} (${code}) — Arquivada automaticamente (limite 10)`,
-          content: `Arte "${label}" (${code}) movida automaticamente da lista "Recuperar Arte Salva" para o cofre Arquivados > Artes ao atingir o limite de ${MAX_ACTIVE_SAVED_ARTS} itens ativos.`,
+          content: `Arte "${label}" (${code}) movida automaticamente da lista "Recuperar Arte Salva" para a Central de Arquivos > Artes ao atingir o limite de ${MAX_ACTIVE_SAVED_ARTS} itens ativos.`,
           recipients: ['TODOS'],
           copy_sender: true,
           attachment_name: niceFileName,
@@ -189,8 +243,9 @@ export async function GET() {
     const rawMetaMap = await readSavedArtsMeta();
     const metaMap = await rotateOverflowSavedArtsToArchive(rawMetaMap);
     const savedArts = listSavedArtsFromDisk(metaMap);
+    const savedMockups = await readSavedMockups();
 
-    return NextResponse.json({ success: true, items, savedArts });
+    return NextResponse.json({ success: true, items, savedArts, savedMockups });
   } catch (err: any) {
     return NextResponse.json(
       { success: false, error: err?.message || 'Erro ao carregar Grade de Produtos.' },
@@ -497,6 +552,120 @@ export async function POST(req: NextRequest) {
         sha256,
         savedAt: payload.savedAt,
         message: `Prompt de Escrita (${artworkCode}) salvo no banco de dados.`,
+      });
+    }
+
+    // 7. Salvar Arte Aplicada (Camisa completa do AvaMockupStudio — limite 10 ativas + auto-arquivamento)
+    if (action === 'SAVE_APPLIED_MOCKUP') {
+      const preset = body?.preset;
+      if (!preset || typeof preset !== 'object') {
+        return NextResponse.json({ success: false, error: 'Dados da Arte Aplicada inválidos.' }, { status: 400 });
+      }
+
+      let previewThumbUrl: string | undefined =
+        typeof preset.previewThumbUrl === 'string' ? preset.previewThumbUrl : undefined;
+
+      const thumbDataUrl = typeof body?.previewThumbDataUrl === 'string' ? body.previewThumbDataUrl : '';
+      if (thumbDataUrl.startsWith('data:image/')) {
+        const match = thumbDataUrl.match(/^data:image\/([a-zA-Z0-9+.-]+);base64,(.+)$/);
+        if (match) {
+          ensureMediaDir();
+          const buf = Buffer.from(match[2], 'base64');
+          const shortHash = crypto.createHash('sha256').update(buf).digest('hex').slice(0, 10);
+          const codeSlug = String(preset.artworkCode || 'AVA')
+            .toLowerCase()
+            .replace(/[^a-z0-9_-]/g, '')
+            .slice(0, 16);
+          const filename = `applied_${codeSlug}_${Date.now()}_${shortHash}.png`;
+          fs.writeFileSync(path.join(MEDIA_DIR, filename), buf);
+          previewThumbUrl = `/api/media/${encodeURIComponent(filename)}`;
+        }
+      }
+
+      const now = new Date().toISOString();
+      const newEntry: SavedAppliedMockup = {
+        id: String(preset.id || `mockup-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`),
+        name: String(preset.name || `${preset.artworkTitle || 'Camisa'} · ${preset.previewColorName || ''}`).trim().slice(0, 100),
+        artworkId: String(preset.artworkId || ''),
+        artworkCode: String(preset.artworkCode || 'OP01'),
+        artworkTitle: String(preset.artworkTitle || 'Arte AVA'),
+        artworkImageUrl: String(preset.artworkImageUrl || ''),
+        supplierId: String(preset.supplierId || 'dimona_a3'),
+        modelId: String(preset.modelId || 'estonada_prime_tshirt'),
+        modelLabel: String(preset.modelLabel || 'Estonada Prime'),
+        previewColorCode: String(preset.previewColorCode || 'PRT'),
+        previewColorName: String(preset.previewColorName || 'Preto'),
+        selectedColorCodes: Array.isArray(preset.selectedColorCodes) ? preset.selectedColorCodes : ['PRT'],
+        selectedSizes: Array.isArray(preset.selectedSizes) ? preset.selectedSizes : ['P', 'M', 'G', 'GG'],
+        activeSide: preset.activeSide === 'back' ? 'back' : 'front',
+        placement: preset.placement,
+        logoLayers: preset.logoLayers || { front: null, back: null },
+        artVariantMode: preset.artVariantMode || 'AUTO',
+        removeLightBg: Boolean(preset.removeLightBg),
+        invertDarkBgArt: Boolean(preset.invertDarkBgArt),
+        previewThumbUrl,
+        savedAt: now,
+      };
+
+      const current = await readSavedMockups();
+      // Se já existir com mesmo nome exato, atualiza no topo; caso contrário adiciona no topo
+      const withoutDup = current.filter(
+        (m) => m.id !== newEntry.id && m.name.toLowerCase() !== newEntry.name.toLowerCase()
+      );
+      const merged = [newEntry, ...withoutDup];
+
+      let archivedCount = 0;
+      const activeList = merged.slice(0, MAX_ACTIVE_SAVED_MOCKUPS);
+      const overflow = merged.slice(MAX_ACTIVE_SAVED_MOCKUPS);
+
+      for (const oldMock of overflow) {
+        archivedCount++;
+        try {
+          await prisma.boardChatMessage.create({
+            data: {
+              pauta_id: 'rotacao-artes-depto07',
+              author_username: 'tripoint',
+              author_name: 'Tripoint — Depto 07 · Marketing de Produto',
+              subject: `[📁 ARTES] Camisa Aplicada: ${oldMock.name} (${oldMock.artworkCode}) — Arquivada (limite 10)`,
+              content: `Camisa aplicada "${oldMock.name}" (${oldMock.modelLabel} · ${oldMock.previewColorName}) arquivada automaticamente ao atingir o limite de ${MAX_ACTIVE_SAVED_MOCKUPS} camisas ativas no Studio.`,
+              recipients: ['TODOS'],
+              copy_sender: true,
+              attachment_name: oldMock.previewThumbUrl ? `${oldMock.artworkCode}_${oldMock.previewColorCode}.png` : undefined,
+              attachment_url: oldMock.previewThumbUrl || undefined,
+              attachment_mime: oldMock.previewThumbUrl ? 'image/png' : undefined,
+              is_system_porteiro: false,
+            },
+          });
+        } catch (archErr) {
+          console.warn('[SAVE_APPLIED_MOCKUP] Aviso ao arquivar camisa excedente:', archErr);
+        }
+      }
+
+      await writeSavedMockups(activeList);
+
+      return NextResponse.json({
+        success: true,
+        savedMockup: newEntry,
+        savedMockups: activeList,
+        archivedCount,
+        message:
+          archivedCount > 0
+            ? `Arte Aplicada "${newEntry.name}" salva (${activeList.length}/${MAX_ACTIVE_SAVED_MOCKUPS}). ${archivedCount} mais antiga enviada para Central de Arquivos > Artes.`
+            : `Arte Aplicada "${newEntry.name}" salva (${activeList.length}/${MAX_ACTIVE_SAVED_MOCKUPS}).`,
+      });
+    }
+
+    // 8. Excluir Arte Aplicada da lista do Studio
+    if (action === 'DELETE_APPLIED_MOCKUP') {
+      const id = String(body?.id || '').trim();
+      const current = await readSavedMockups();
+      const target = current.find((m) => m.id === id);
+      const next = current.filter((m) => m.id !== id);
+      await writeSavedMockups(next);
+      return NextResponse.json({
+        success: true,
+        savedMockups: next,
+        message: target ? `Camisa "${target.name}" removida da lista.` : 'Item removido.',
       });
     }
 

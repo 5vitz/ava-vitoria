@@ -416,7 +416,7 @@ export async function POST(req: Request) {
         success: true,
         message: isNowClosed
           ? archivedCountNow > 0
-            ? `Votação encerrada (4/4)! Pauta mais antiga arquivada automaticamente em Arquivados > Pautas.`
+            ? `Votação encerrada (4/4)! Pauta mais antiga arquivada automaticamente em Central de Arquivos > Pautas.`
             : `Votação encerrada com os 4 votos registrados!`
           : `Voto de ${pKey} registrado com sucesso.`,
         state,

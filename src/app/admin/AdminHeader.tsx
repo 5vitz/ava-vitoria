@@ -238,7 +238,7 @@ export default function AdminHeader() {
                   onClick={() => setIsArchiveMailboxOpen((prev) => !prev)}
                   title="Cofre central de arquivos organizados em pastas (Pedidos, Amostras, NF-e, Recibos, Artes, Jurídico e Geral)"
                 >
-                  Arquivados{archiveCount > 0 ? ` (${archiveCount})` : ''}
+                  Central de Arquivos{archiveCount > 0 ? ` (${archiveCount})` : ''}
                 </button>
               </div>
             </div>

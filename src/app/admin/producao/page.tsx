@@ -687,7 +687,7 @@ export default function ProducaoPage() {
                   <div className={styles.innerRowItem}>
                     <span className={styles.textMutedSmall}>Amostras Homologadas</span>
                     <Link href="/admin/diretoria" className={styles.textPrimaryBold}>
-                      Lote #755-460-927 em Arquivados ↗
+                      Lote #755-460-927 na Central de Arquivos ↗
                     </Link>
                   </div>
                 </div>

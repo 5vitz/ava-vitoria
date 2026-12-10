@@ -361,7 +361,7 @@ export default function DepartmentInboxTray({
                 setLiveAlertToast(null);
               }}
             >
-              🗄️ Abrir Arquivados
+              🗄️ Abrir Central de Arquivos
             </button>
             <button
               type="button"
@@ -379,7 +379,7 @@ export default function DepartmentInboxTray({
           <div className={styles.flexRowBetween} style={{ marginBottom: '10px' }}>
             <div>
               <strong style={{ fontSize: '13px', color: '#1D1D1F', textTransform: 'uppercase' }}>
-                🗄️ ARQUIVADOS ({totalItemsCount})
+                🗄️ CENTRAL DE ARQUIVOS ({totalItemsCount})
               </strong>
               <div style={{ fontSize: '11px', color: '#424245', marginTop: '2px' }}>
                 Arquivo único organizado por pastas — sem duplicação de arquivos no servidor.

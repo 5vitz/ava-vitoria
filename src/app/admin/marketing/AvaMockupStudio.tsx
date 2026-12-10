@@ -19,6 +19,7 @@ import {
   SUPPLIER_STUDIO_TEMPLATES,
   getSupplierTemplateById,
 } from '@/lib/supplierTemplates';
+import type { SavedAppliedMockup } from '@/app/api/admin/product-grid/route';
 
 interface AvaMockupStudioProps {
   collectionName: string;
@@ -593,8 +594,40 @@ export default function AvaMockupStudio({
     backImg.src = '/imagens/mockups/tshirt_master_back.png';
   }, []);
 
-  // Atualiza cores e tamanhos ao trocar o modelo
+  // Lista de Camisas / Artes Aplicadas Salvas (limite 10 ativas + busca rápida)
+  const [effectiveArtworkImageUrl, setEffectiveArtworkImageUrl] = useState<string>(artworkImageUrl);
+  const [savedMockups, setSavedMockups] = useState<SavedAppliedMockup[]>([]);
+  const [savedMockupName, setSavedMockupName] = useState<string>('');
+  const [selectedSavedMockupId, setSelectedSavedMockupId] = useState<string>('');
+  const [savedMockupSearch, setSavedMockupSearch] = useState<string>('');
+  const [savingAppliedMockup, setSavingAppliedMockup] = useState<boolean>(false);
+  const skipNextModelResetRef = useRef<boolean>(false);
+
   useEffect(() => {
+    setEffectiveArtworkImageUrl(artworkImageUrl);
+  }, [artworkImageUrl]);
+
+  useEffect(() => {
+    let active = true;
+    fetch('/api/admin/product-grid', { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (active && d?.success && Array.isArray(d.savedMockups)) {
+          setSavedMockups(d.savedMockups);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Atualiza cores e tamanhos ao trocar o modelo (exceto quando restaurando uma Camisa Salva)
+  useEffect(() => {
+    if (skipNextModelResetRef.current) {
+      skipNextModelResetRef.current = false;
+      return;
+    }
     const spec = getDimonaModelSpec(selectedModelId);
     setPreviewColor(spec.colors[0]);
     setSelectedColorCodes([spec.colors[0]?.code || 'PRT']);
@@ -839,9 +872,9 @@ export default function AvaMockupStudio({
     ctx.restore();
   }, [drawScene, previewColor.hex, activeSide, showRedGuide]);
 
-  // Carrega a imagem da arte para o Canvas
+  // Carrega a imagem da arte para o Canvas (suporta também restauração de Camisa Salva)
   useEffect(() => {
-    if (!artworkImageUrl) {
+    if (!effectiveArtworkImageUrl) {
       loadedImgRef.current = null;
       renderToStageCanvas();
       return;
@@ -854,8 +887,8 @@ export default function AvaMockupStudio({
       processedArtCacheRef.current.clear();
       renderToStageCanvas();
     };
-    img.src = artworkImageUrl;
-  }, [artworkImageUrl, renderToStageCanvas]);
+    img.src = effectiveArtworkImageUrl;
+  }, [effectiveArtworkImageUrl, renderToStageCanvas]);
 
   // Redesenha sempre que qualquer estado visual mudar
   useEffect(() => {
@@ -1205,10 +1238,163 @@ export default function AvaMockupStudio({
     handleLogoFile(file, dropCoords);
   };
 
+  // Multi-seleção livre de cores: clique marca/desmarca mantendo ao menos 1 cor ativa + veste no palco
   const selectColorSwatch = (color: DimonaColorOption) => {
-    setPreviewColor(color);
-    setSelectedColorCodes([color.code]);
+    setSelectedColorCodes((prev) => {
+      if (prev.includes(color.code)) {
+        if (prev.length <= 1) {
+          setPreviewColor(color);
+          return prev;
+        }
+        const remaining = prev.filter((c) => c !== color.code);
+        if (previewColor.code === color.code) {
+          const fallback = modelSpec.colors.find((c) => c.code === remaining[0]) || modelSpec.colors[0];
+          if (fallback) setPreviewColor(fallback);
+        }
+        return remaining;
+      }
+      setPreviewColor(color);
+      return [...prev, color.code];
+    });
     setStatusMsg(null);
+  };
+
+  const handleSaveAppliedMockup = async () => {
+    if (!effectiveArtworkImageUrl && !logoLayers.front && !logoLayers.back) {
+      setStatusMsg('Aplique uma arte ou a Logo da marca antes de salvar a Arte Aplicada.');
+      return;
+    }
+    setSavingAppliedMockup(true);
+    try {
+      const defaultName = `${artworkTitle || artworkCode} · ${previewColor.name}`;
+      const finalName = savedMockupName.trim() || defaultName;
+      const previewThumbDataUrl = renderMockupPngDataUrl(previewColor.hex, activeSide);
+
+      const res = await fetch('/api/admin/product-grid', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'SAVE_APPLIED_MOCKUP',
+          previewThumbDataUrl,
+          preset: {
+            name: finalName,
+            artworkId,
+            artworkCode,
+            artworkTitle,
+            artworkImageUrl: effectiveArtworkImageUrl,
+            supplierId: selectedSupplierId,
+            modelId: selectedModelId,
+            modelLabel: selectedModel?.label || selectedModelId,
+            previewColorCode: previewColor.code,
+            previewColorName: previewColor.name,
+            selectedColorCodes,
+            selectedSizes,
+            activeSide,
+            placement,
+            logoLayers,
+            artVariantMode,
+            removeLightBg,
+            invertDarkBgArt,
+          },
+        }),
+      });
+      const data = await res.json();
+      if (data.success && Array.isArray(data.savedMockups)) {
+        setSavedMockups(data.savedMockups);
+        if (data.savedMockup?.id) setSelectedSavedMockupId(data.savedMockup.id);
+        setSavedMockupName(finalName);
+        setStatusMsg(data.message || `Arte Aplicada "${finalName}" salva.`);
+      } else {
+        setStatusMsg(data.error || 'Erro ao salvar Arte Aplicada.');
+      }
+    } catch {
+      setStatusMsg('Erro de conexão ao salvar Arte Aplicada.');
+    } finally {
+      setSavingAppliedMockup(false);
+    }
+  };
+
+  const handleRestoreAppliedMockup = (mockupId: string) => {
+    setSelectedSavedMockupId(mockupId);
+    const target = savedMockups.find((m) => m.id === mockupId);
+    if (!target) return;
+
+    setSelectedSupplierId(target.supplierId || SUPPLIER_STUDIO_TEMPLATES[0].id);
+
+    const spec = getDimonaModelSpec(target.modelId);
+    if (target.modelId !== selectedModelId) {
+      skipNextModelResetRef.current = true;
+      setSelectedModelId(target.modelId);
+    }
+
+    const restoredPreviewColor =
+      spec.colors.find((c) => c.code === target.previewColorCode) || spec.colors[0];
+    if (restoredPreviewColor) setPreviewColor(restoredPreviewColor);
+
+    const validColorCodes = (target.selectedColorCodes || []).filter((code) =>
+      spec.colors.some((c) => c.code === code)
+    );
+    setSelectedColorCodes(
+      validColorCodes.length > 0 ? validColorCodes : [restoredPreviewColor?.code || 'PRT']
+    );
+
+    const validSizes = (target.selectedSizes || []).filter((s) => spec.sizes.includes(s));
+    setSelectedSizes(validSizes.length > 0 ? validSizes : spec.sizes);
+
+    setActiveSide(target.activeSide || 'front');
+    setArtVariantMode(target.artVariantMode || 'AUTO');
+    setRemoveLightBg(Boolean(target.removeLightBg));
+    setInvertDarkBgArt(Boolean(target.invertDarkBgArt));
+
+    if (target.artworkImageUrl) {
+      setEffectiveArtworkImageUrl(target.artworkImageUrl);
+    }
+    if (target.placement) {
+      setPlacement(target.placement);
+    }
+
+    // Restaura Camada 2 (Logos Frente e Costas) recarregando as imagens em memória
+    const restoredLogos = target.logoLayers || { front: null, back: null };
+    setLogoLayers(restoredLogos);
+    (['front', 'back'] as const).forEach((side) => {
+      const cfg = restoredLogos[side];
+      if (!cfg?.src) {
+        logoImgRefs.current[side] = null;
+        return;
+      }
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+      img.onload = () => {
+        logoImgRefs.current[side] = img;
+        setLogoTick((t) => t + 1);
+      };
+      img.src = cfg.src;
+    });
+
+    setSavedMockupName(target.name);
+    setActiveLayer(restoredLogos[target.activeSide || 'front'] ? 'logo' : 'art');
+    setStatusMsg(`Camisa "${target.name}" restaurada no palco (Arte + Logo + Cores).`);
+  };
+
+  const handleDeleteAppliedMockup = async (mockupId: string) => {
+    const target = savedMockups.find((m) => m.id === mockupId);
+    if (!target) return;
+    if (!window.confirm(`Excluir "${target.name}" da lista de Camisas Salvas?`)) return;
+    try {
+      const res = await fetch('/api/admin/product-grid', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'DELETE_APPLIED_MOCKUP', id: mockupId }),
+      });
+      const data = await res.json();
+      if (data.success && Array.isArray(data.savedMockups)) {
+        setSavedMockups(data.savedMockups);
+        if (selectedSavedMockupId === mockupId) setSelectedSavedMockupId('');
+        setStatusMsg(data.message || 'Camisa removida.');
+      }
+    } catch {
+      setStatusMsg('Erro ao excluir camisa salva.');
+    }
   };
 
   const handleResetForNewColor = () => {
@@ -2020,7 +2206,11 @@ export default function AvaMockupStudio({
                     className={`${studioStyles.colorSwatchBtn} ${
                       isSelected || isActivePreview ? studioStyles.colorSwatchBtnActive : ''
                     }`}
-                    title={`Clique para vestir a camiseta na cor ${color.name}`}
+                    title={
+                      isSelected
+                        ? `Clique para desmarcar ${color.name} (mantém ao menos 1 cor)`
+                        : `Clique para incluir e vestir ${color.name}`
+                    }
                   >
                     <span
                       className={studioStyles.colorDot}
@@ -2062,11 +2252,116 @@ export default function AvaMockupStudio({
             </div>
           </div>
 
+          {/* Salvar Arte Aplicada + Recuperar Camisa Salva (limite 10 + busca) */}
+          {(() => {
+            const q = savedMockupSearch.trim().toLowerCase();
+            const filteredMockups = q
+              ? savedMockups.filter(
+                  (m) =>
+                    m.name.toLowerCase().includes(q) ||
+                    m.artworkCode.toLowerCase().includes(q) ||
+                    m.modelLabel.toLowerCase().includes(q) ||
+                    m.previewColorName.toLowerCase().includes(q)
+                )
+              : savedMockups;
+
+            return (
+              <div
+                style={{
+                  border: '1px solid rgba(0,0,0,0.10)',
+                  borderRadius: '4px',
+                  padding: '8px 10px',
+                  background: '#FAFAFC',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '7px',
+                }}
+              >
+                <div className={styles.flexRowBetween} style={{ gap: '6px', flexWrap: 'wrap' }}>
+                  <span style={{ fontSize: '11px', fontWeight: 600, color: '#1D1D1F' }}>
+                    Camisas Salvas ({savedMockups.length}/10 · acima de 10 arquiva automaticamente)
+                  </span>
+                </div>
+
+                {/* Linha 1: Salvar Arte Aplicada */}
+                <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center' }}>
+                  <input
+                    type="text"
+                    value={savedMockupName}
+                    onChange={(e) => setSavedMockupName(e.target.value)}
+                    placeholder={`Nome da camisa (ex.: ${artworkTitle || artworkCode} · ${previewColor.name})`}
+                    className={styles.inputField}
+                    style={{ flex: 1, minWidth: '180px', fontSize: '11.5px', padding: '5px 8px' }}
+                  />
+                  <button
+                    type="button"
+                    disabled={
+                      savingAppliedMockup ||
+                      (!effectiveArtworkImageUrl && !logoLayers.front && !logoLayers.back)
+                    }
+                    onClick={handleSaveAppliedMockup}
+                    className={styles.btnSecondary}
+                    style={{ fontSize: '11px', whiteSpace: 'nowrap' }}
+                    title="Salva a camiseta atual (Arte + Logo + Cores + Posição) na lista para recuperar depois"
+                  >
+                    {savingAppliedMockup ? 'Salvando...' : 'Salvar Arte Aplicada'}
+                  </button>
+                </div>
+
+                {/* Linha 2: Buscar + Recuperar Camisa Salva */}
+                {savedMockups.length > 0 && (
+                  <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center' }}>
+                    <input
+                      type="text"
+                      value={savedMockupSearch}
+                      onChange={(e) => setSavedMockupSearch(e.target.value)}
+                      placeholder="Buscar por nome, código ou cor..."
+                      className={styles.inputField}
+                      style={{ width: '165px', fontSize: '11px', padding: '4px 7px' }}
+                    />
+                    <select
+                      value={selectedSavedMockupId}
+                      onChange={(e) => handleRestoreAppliedMockup(e.target.value)}
+                      className={styles.inputField}
+                      style={{ flex: 1, minWidth: '170px', fontSize: '11.5px', padding: '4px 7px' }}
+                    >
+                      <option value="">
+                        Recuperar Camisa Salva ({filteredMockups.length})...
+                      </option>
+                      {filteredMockups.map((m) => (
+                        <option key={m.id} value={m.id}>
+                          {m.name} ({m.artworkCode}) —{' '}
+                          {new Date(m.savedAt).toLocaleString('pt-BR', {
+                            day: '2-digit',
+                            month: '2-digit',
+                            hour: '2-digit',
+                            minute: '2-digit',
+                          })}
+                        </option>
+                      ))}
+                    </select>
+                    {selectedSavedMockupId && (
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteAppliedMockup(selectedSavedMockupId)}
+                        className={styles.btnSecondary}
+                        style={{ fontSize: '11px', color: '#991B1B', padding: '4px 8px' }}
+                        title="Excluir a camisa selecionada da lista"
+                      >
+                        Excluir
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+            );
+          })()}
+
           {/* Botões: Aplicar na Grade + Limpar / Nova Cor */}
           <div className={styles.flexRowStart} style={{ marginTop: '4px', gap: '8px' }}>
             <button
               type="button"
-              disabled={savingGrid || (!artworkImageUrl && !logoLayers.front && !logoLayers.back)}
+              disabled={savingGrid || (!effectiveArtworkImageUrl && !logoLayers.front && !logoLayers.back)}
               onClick={handleApplyToMixAndSaveGrid}
               className={styles.btnPrimary}
             >
