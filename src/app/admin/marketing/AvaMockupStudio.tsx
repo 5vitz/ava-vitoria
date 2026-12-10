@@ -34,15 +34,52 @@ interface AvaMockupStudioProps {
   onGridSaved: (items: ProductGridItem[], message: string) => void;
 }
 
+type LayerColorTint = null | 'WHITE' | 'BLACK' | number;
+
 interface LogoLayerState {
   src: string;
   xPercent: number;
   yPercent: number;
   scalePercent: number;
   autoContrast: boolean;
+  colorTint?: LayerColorTint;
 }
 
 type ActiveStudioLayer = 'art' | 'logo';
+
+// Converte HSL (h: 0-360, s: 0-1, l: 0-1) para RGB (0-255) — zero dependências
+function hslToRgb(h: number, s: number, l: number): [number, number, number] {
+  const hue = ((h % 360) + 360) % 360;
+  const c = (1 - Math.abs(2 * l - 1)) * s;
+  const x = c * (1 - Math.abs(((hue / 60) % 2) - 1));
+  const m = l - c / 2;
+  let r1 = 0;
+  let g1 = 0;
+  let b1 = 0;
+  if (hue < 60) [r1, g1, b1] = [c, x, 0];
+  else if (hue < 120) [r1, g1, b1] = [x, c, 0];
+  else if (hue < 180) [r1, g1, b1] = [0, c, x];
+  else if (hue < 240) [r1, g1, b1] = [0, x, c];
+  else if (hue < 300) [r1, g1, b1] = [x, 0, c];
+  else [r1, g1, b1] = [c, 0, x];
+  return [
+    Math.round((r1 + m) * 255),
+    Math.round((g1 + m) * 255),
+    Math.round((b1 + m) * 255),
+  ];
+}
+
+function getSpectrumBandName(hue: number): string {
+  const h = ((hue % 360) + 360) % 360;
+  if (h < 18 || h >= 345) return 'Vermelho';
+  if (h < 45) return 'Laranja';
+  if (h < 72) return 'Amarelo / Ouro';
+  if (h < 155) return 'Verde';
+  if (h < 198) return 'Ciano / Turquesa';
+  if (h < 252) return 'Azul';
+  if (h < 292) return 'Índigo / Violeta';
+  return 'Magenta / Rosa';
+}
 
 // Dimensões lógicas do canvas do Studio (proporção 3:4) + DPR 3x (1800×2220) para nitidez até 400%
 const CANVAS_W = 600;
@@ -182,8 +219,9 @@ export default function AvaMockupStudio({
   }>({ front: null, back: null });
   const [logoTick, setLogoTick] = useState(0);
 
-  // Variações Adaptativas da Arte: Fundo Claro | Fundo Escuro | Variante Especial
+  // Variações Adaptativas da Arte: Fundo Claro | Fundo Escuro | Variante Especial + Espectro Total
   const [artVariantMode, setArtVariantMode] = useState<'AUTO' | 'LIGHT_BG' | 'DARK_BG' | 'SPECIAL'>('AUTO');
+  const [artColorTint, setArtColorTint] = useState<LayerColorTint>(null);
   const [removeLightBg, setRemoveLightBg] = useState<boolean>(true);
   const [invertDarkBgArt, setInvertDarkBgArt] = useState<boolean>(false);
   const [specialArtDataUrl, setSpecialArtDataUrl] = useState<string | null>(null);
@@ -210,15 +248,72 @@ export default function AvaMockupStudio({
   );
 
   const processedArtCacheRef = useRef<Map<string, HTMLCanvasElement>>(new Map());
+  const tintedArtCacheRef = useRef<{ key: string; canvas: HTMLCanvasElement } | null>(null);
   const processedLogoCacheRef = useRef<Map<string, HTMLCanvasElement>>(new Map());
 
   useEffect(() => {
     processedArtCacheRef.current.clear();
+    tintedArtCacheRef.current = null;
   }, [artworkImageUrl, removeLightBg, invertDarkBgArt, specialArtTick]);
 
   useEffect(() => {
     processedLogoCacheRef.current.clear();
-  }, [logoTick, logoLayers.front?.src, logoLayers.back?.src, logoLayers.front?.autoContrast, logoLayers.back?.autoContrast]);
+  }, [
+    logoTick,
+    logoLayers.front?.src,
+    logoLayers.back?.src,
+    logoLayers.front?.autoContrast,
+    logoLayers.back?.autoContrast,
+    logoLayers.front?.colorTint,
+    logoLayers.back?.colorTint,
+  ]);
+
+  // Aplica tingimento do Espectro Total (preservando luzes, sombras e penas) sobre o canvas já recortado
+  const applyArtTintOnCanvas = useCallback(
+    (source: HTMLCanvasElement, baseKey: string, tint: LayerColorTint): HTMLCanvasElement => {
+      if (tint === null) return source;
+      const tintKey = `${baseKey}__tint_${tint}`;
+      if (tintedArtCacheRef.current?.key === tintKey) {
+        return tintedArtCacheRef.current.canvas;
+      }
+      const out = document.createElement('canvas');
+      out.width = source.width;
+      out.height = source.height;
+      const ctx = out.getContext('2d');
+      if (!ctx) return source;
+      ctx.drawImage(source, 0, 0);
+      const imgData = ctx.getImageData(0, 0, out.width, out.height);
+      const d = imgData.data;
+
+      for (let i = 0; i < d.length; i += 4) {
+        const a = d[i + 3];
+        if (a === 0) continue;
+        const lum = (0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]) / 255;
+        if (tint === 'WHITE') {
+          const v = Math.round(205 + lum * 50);
+          d[i] = v;
+          d[i + 1] = v;
+          d[i + 2] = v;
+        } else if (tint === 'BLACK') {
+          const v = Math.round(12 + lum * 80);
+          d[i] = v;
+          d[i + 1] = v;
+          d[i + 2] = v;
+        } else {
+          // Preserva volume/sombras da pintura na nova faixa do espectro
+          const l = Math.max(0.14, Math.min(0.88, lum));
+          const [nr, ng, nb] = hslToRgb(tint, 0.85, l);
+          d[i] = nr;
+          d[i + 1] = ng;
+          d[i + 2] = nb;
+        }
+      }
+      ctx.putImageData(imgData, 0, 0);
+      tintedArtCacheRef.current = { key: tintKey, canvas: out };
+      return out;
+    },
+    []
+  );
 
   // Processa a Camada 1 (Arte) com Auto-Trim + Suavização de Borda (Alpha Feathering & Decontamination)
   const getProcessedArtSource = useCallback(
@@ -231,7 +326,7 @@ export default function AvaMockupStudio({
 
       const cacheKey = `${profile}_${removeLightBg ? 1 : 0}_${invertDarkBgArt ? 1 : 0}_${specialArtTick}`;
       const cached = processedArtCacheRef.current.get(cacheKey);
-      if (cached) return cached;
+      if (cached) return applyArtTintOnCanvas(cached, cacheKey, artColorTint);
 
       const shouldInvert = profile === 'DARK_BG' && invertDarkBgArt;
       const shouldKnockout = removeLightBg && profile !== 'SPECIAL';
@@ -371,20 +466,20 @@ export default function AvaMockupStudio({
           if (tCtx) {
             tCtx.drawImage(c, sx, sy, sw, sh, 0, 0, sw, sh);
             processedArtCacheRef.current.set(cacheKey, trimmed);
-            return trimmed;
+            return applyArtTintOnCanvas(trimmed, cacheKey, artColorTint);
           }
         }
 
         processedArtCacheRef.current.set(cacheKey, c);
-        return c;
+        return applyArtTintOnCanvas(c, cacheKey, artColorTint);
       } catch {
         return baseImg;
       }
     },
-    [invertDarkBgArt, removeLightBg, specialArtTick]
+    [invertDarkBgArt, removeLightBg, specialArtTick, artColorTint, applyArtTintOnCanvas]
   );
 
-  // Processa a Camada 2 (Logo da Marca): Auto-Trim + contraste automático Preto/Branco conforme cor da malha
+  // Processa a Camada 2 (Logo da Marca): Auto-Trim + Espectro Total ou contraste automático Preto/Branco
   const getProcessedLogoSource = useCallback(
     (side: 'front' | 'back', colorHex: string): HTMLImageElement | HTMLCanvasElement | null => {
       const cfg = logoLayers[side];
@@ -392,7 +487,8 @@ export default function AvaMockupStudio({
       if (!cfg || !baseImg || baseImg.naturalWidth === 0) return null;
 
       const darkGarment = isHexDark(colorHex);
-      const cacheKey = `${side}_${cfg.src.slice(0, 40)}_${cfg.autoContrast ? (darkGarment ? 'W' : 'B') : 'ORIG'}_${logoTick}`;
+      const tintTag = cfg.colorTint !== undefined && cfg.colorTint !== null ? `T${cfg.colorTint}` : 'NONE';
+      const cacheKey = `${side}_${cfg.src.slice(0, 40)}_${tintTag}_${cfg.autoContrast ? (darkGarment ? 'W' : 'B') : 'ORIG'}_${logoTick}`;
       const cached = processedLogoCacheRef.current.get(cacheKey);
       if (cached) return cached;
 
@@ -427,6 +523,18 @@ export default function AvaMockupStudio({
         const avgA = corners.reduce((s, v) => s + v[3], 0) / 4;
         const hasWhiteBg = avgA > 200 && avgR > 220 && avgG > 220 && avgB > 220;
 
+        // Cor sólida alvo da Logo (se escolhida no Espectro Total / Branco / Preto)
+        let solidRgb: [number, number, number] | null = null;
+        if (cfg.colorTint === 'WHITE') {
+          solidRgb = [255, 255, 255];
+        } else if (cfg.colorTint === 'BLACK') {
+          solidRgb = [12, 12, 14];
+        } else if (typeof cfg.colorTint === 'number') {
+          solidRgb = hslToRgb(cfg.colorTint, 0.9, 0.56);
+        } else if (cfg.autoContrast) {
+          solidRgb = darkGarment ? [255, 255, 255] : [12, 12, 14];
+        }
+
         let minX = w;
         let minY = h;
         let maxX = 0;
@@ -450,16 +558,10 @@ export default function AvaMockupStudio({
               }
             }
 
-            if (cfg.autoContrast) {
-              if (darkGarment) {
-                d[i] = 255;
-                d[i + 1] = 255;
-                d[i + 2] = 255;
-              } else {
-                d[i] = 12;
-                d[i + 1] = 12;
-                d[i + 2] = 14;
-              }
+            if (solidRgb) {
+              d[i] = solidRgb[0];
+              d[i + 1] = solidRgb[1];
+              d[i + 2] = solidRgb[2];
             }
 
             if (a > 16) {
@@ -1334,6 +1436,7 @@ export default function AvaMockupStudio({
             placement,
             logoLayers,
             artVariantMode,
+            artColorTint,
             removeLightBg,
             invertDarkBgArt,
           },
@@ -1384,6 +1487,7 @@ export default function AvaMockupStudio({
 
     setActiveSide(target.activeSide || 'front');
     setArtVariantMode(target.artVariantMode || 'AUTO');
+    setArtColorTint(target.artColorTint ?? null);
     setRemoveLightBg(Boolean(target.removeLightBg));
     setInvertDarkBgArt(Boolean(target.invertDarkBgArt));
 
@@ -2106,6 +2210,130 @@ export default function AvaMockupStudio({
               </label>
             </div>
           </div>
+
+          {/* Espectro Total de Cores (0° Vermelho -> 360° Violeta + Original / Branco / Preto) */}
+          {(() => {
+            const activeTint: LayerColorTint = isEditingLogo
+              ? currentLogoCfg?.colorTint ?? null
+              : artColorTint;
+            const sliderHue = typeof activeTint === 'number' ? activeTint : 210;
+
+            const setActiveLayerTint = (next: LayerColorTint) => {
+              if (isEditingLogo) {
+                setLogoLayers((prev) => {
+                  const cur = prev[activeSide];
+                  if (!cur) return prev;
+                  return {
+                    ...prev,
+                    [activeSide]: {
+                      ...cur,
+                      colorTint: next,
+                      autoContrast: next === null ? cur.autoContrast : false,
+                    },
+                  };
+                });
+              } else {
+                setArtColorTint(next);
+              }
+            };
+
+            const swatchBg =
+              activeTint === 'WHITE'
+                ? '#FFFFFF'
+                : activeTint === 'BLACK'
+                  ? '#111111'
+                  : typeof activeTint === 'number'
+                    ? `hsl(${activeTint}, 88%, 54%)`
+                    : 'conic-gradient(#FF0000, #FFFF00, #00D040, #00C8FF, #2050FF, #8F00FF, #FF0000)';
+
+            const tintLabel =
+              activeTint === null
+                ? 'Original'
+                : activeTint === 'WHITE'
+                  ? 'Branco'
+                  : activeTint === 'BLACK'
+                    ? 'Preto'
+                    : `${getSpectrumBandName(activeTint)} (${activeTint}°)`;
+
+            return (
+              <div
+                style={{
+                  border: '1px solid rgba(0,0,0,0.10)',
+                  borderRadius: '4px',
+                  padding: '8px 10px',
+                  background: '#FAFAFC',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '7px',
+                }}
+              >
+                <div className={styles.flexRowBetween} style={{ gap: '6px', flexWrap: 'wrap' }}>
+                  <span style={{ fontSize: '11.5px', fontWeight: 600, color: '#1D1D1F', display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                    <span
+                      style={{
+                        width: '13px',
+                        height: '13px',
+                        borderRadius: '50%',
+                        border: '1px solid rgba(0,0,0,0.28)',
+                        background: swatchBg,
+                        display: 'inline-block',
+                      }}
+                    />
+                    Cor ({isEditingLogo ? '2ª Camada · Logo' : '1ª Camada · Arte'}): {tintLabel}
+                  </span>
+                  <div style={{ display: 'flex', gap: '4px' }}>
+                    <button
+                      type="button"
+                      onClick={() => setActiveLayerTint(null)}
+                      className={`${studioStyles.artTypeBtn} ${activeTint === null ? studioStyles.artTypeBtnActive : ''}`}
+                      style={{ padding: '2px 7px', fontSize: '10.5px' }}
+                    >
+                      Original
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setActiveLayerTint('WHITE')}
+                      className={`${studioStyles.artTypeBtn} ${activeTint === 'WHITE' ? studioStyles.artTypeBtnActive : ''}`}
+                      style={{ padding: '2px 7px', fontSize: '10.5px' }}
+                    >
+                      Branco
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setActiveLayerTint('BLACK')}
+                      className={`${studioStyles.artTypeBtn} ${activeTint === 'BLACK' ? studioStyles.artTypeBtnActive : ''}`}
+                      style={{ padding: '2px 7px', fontSize: '10.5px' }}
+                    >
+                      Preto
+                    </button>
+                  </div>
+                </div>
+
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <input
+                    type="range"
+                    min={0}
+                    max={360}
+                    step={1}
+                    value={sliderHue}
+                    onChange={(e) => setActiveLayerTint(Number(e.target.value))}
+                    style={{
+                      width: '100%',
+                      height: '10px',
+                      borderRadius: '999px',
+                      appearance: 'none',
+                      WebkitAppearance: 'none',
+                      cursor: 'pointer',
+                      border: '1px solid rgba(0,0,0,0.20)',
+                      background:
+                        'linear-gradient(90deg, #FF0000 0%, #FF7F00 16%, #FFFF00 33%, #00D040 50%, #00C8FF 66%, #2050FF 82%, #8F00FF 94%, #FF0080 100%)',
+                    }}
+                    title="Arraste do Vermelho ao Violeta para recolorir a camada selecionada em tempo real"
+                  />
+                </div>
+              </div>
+            );
+          })()}
 
           {/* Escala e Atalhos (atua na camada selecionada: Arte ou Logo) */}
           <div>

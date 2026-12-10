@@ -42,10 +42,11 @@ export interface SavedAppliedMockup {
     back: { xPercent: number; yPercent: number; scalePercent: number; enabled: boolean };
   };
   logoLayers: {
-    front: { src: string; xPercent: number; yPercent: number; scalePercent: number; autoContrast: boolean } | null;
-    back: { src: string; xPercent: number; yPercent: number; scalePercent: number; autoContrast: boolean } | null;
+    front: { src: string; xPercent: number; yPercent: number; scalePercent: number; autoContrast: boolean; colorTint?: null | 'WHITE' | 'BLACK' | number } | null;
+    back: { src: string; xPercent: number; yPercent: number; scalePercent: number; autoContrast: boolean; colorTint?: null | 'WHITE' | 'BLACK' | number } | null;
   };
   artVariantMode: 'AUTO' | 'LIGHT_BG' | 'DARK_BG' | 'SPECIAL';
+  artColorTint?: null | 'WHITE' | 'BLACK' | number;
   removeLightBg: boolean;
   invertDarkBgArt: boolean;
   previewThumbUrl?: string;
@@ -601,6 +602,7 @@ export async function POST(req: NextRequest) {
         placement: preset.placement,
         logoLayers: preset.logoLayers || { front: null, back: null },
         artVariantMode: preset.artVariantMode || 'AUTO',
+        artColorTint: preset.artColorTint ?? null,
         removeLightBg: Boolean(preset.removeLightBg),
         invertDarkBgArt: Boolean(preset.invertDarkBgArt),
         previewThumbUrl,
