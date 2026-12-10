@@ -2484,7 +2484,7 @@ export default function AvaMockupStudio({
                     onChange={(e) => setActiveLayerTint(Number(e.target.value))}
                     style={{
                       width: '100%',
-                      height: '10px',
+                      height: '6px',
                       borderRadius: '999px',
                       appearance: 'none',
                       WebkitAppearance: 'none',
@@ -2522,8 +2522,18 @@ export default function AvaMockupStudio({
           })()}
 
           {/* Escala e Atalhos (atua na camada selecionada: Arte ou Logo) */}
-          <div>
-            <label className={styles.formLabel}>
+          <div
+            style={{
+              border: '1px solid rgba(0,0,0,0.10)',
+              borderRadius: '4px',
+              padding: '8px 10px',
+              background: '#FAFAFC',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '7px',
+            }}
+          >
+            <label className={styles.formLabel} style={{ margin: 0, fontSize: '11.5px', fontWeight: 600, color: '#1D1D1F' }}>
               Tamanho ({isEditingLogo ? '2ª Camada · Logo' : '1ª Camada · Arte'}): {activeScalePercent}%
             </label>
             <input
@@ -2548,7 +2558,7 @@ export default function AvaMockupStudio({
               }}
               className={styles.rangeSlider}
             />
-            <div className={studioStyles.artTypeBar} style={{ marginTop: '6px' }}>
+            <div className={studioStyles.artTypeBar}>
               <button
                 type="button"
                 onClick={() => {

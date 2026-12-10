@@ -4,7 +4,25 @@ Este documento é a nossa âncora de persistência para as sessões de planejame
 
 ---
 
-## 1. O que realizamos nesta sessão (Estado Atual — 09–10/12/2026 · Noite/Madrugada)
+## 1. O que realizamos nesta sessão (Estado Atual — 10/12/2026 · Tarde)
+
+*   **💳 MERCADO PAGO CHECKOUT PRO (PRODUÇÃO OFICIAL) — 100% CONECTADO & HOMOLOGADO AO VIVO EM PRODUÇÃO (`PERPTUOGUSTAVO`) ✅:**
+    *   Geradas com o titular Gustavo as **Credenciais de Produção** no Mercado Pago Developers (`MERCADOPAGO_ACCESS_TOKEN` + `NEXT_PUBLIC_MERCADOPAGO_PUBLIC_KEY`).
+    *   Ajustados e validados no [`.env`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/.env) local (`MERCADOPAGO_ACCESS_TOKEN`, `NEXT_PUBLIC_MERCADOPAGO_PUBLIC_KEY` e correção da duplicação em `BLING_REDIRECT_URI`) e sincronizados na VPS Contabo via deploy do Genera.
+    *   **Validação ao Vivo em `https://avasemlimites.com.br/admin/engenharia` (`Depto 03 · Arquitetura & TI`):** Botão **`Testar Token Mercado Pago`** retornou selo verde oficial **`Mercado Pago respondeu OK · Conta: PERPTUOGUSTAVO`** (após identificar e substituir o token inicial de `Credenciais de teste` / `TESTUSER` e corrigir os últimos dígitos truncados na cópia).
+    *   **Tríade de Produção Completa e Ativa na VPS:** **Dimona API v2 (300 DPI)** + **Bling ERP v3 (OAuth 2.0)** + **Mercado Pago Checkout Pro Produção (PIX & Cartão)**.
+    *   Credenciais de produção armazenadas pelo Genera no **Cofre Unificado do `Depto 01 · Jurídico`** (`🔑 Senhas & Acessos`).
+*   **🛡️ BLINDAGEM ADMINISTRATIVA — RESERVA INK (CONTAS ARMANDO & GUSTAVO):**
+    *   **Conta Armando (`sinkando@gmail.com`):** Assinatura formalmente **cancelada** em `Minha assinatura` (bloqueando renovação de `10/01/2027`) e ticket **`#XWQ24R`** aberto exigindo estorno da cobrança indevida de `R$ 159,00` de `10/12/2026` (com plano B via `Reportar problema` no Nubank caso demorem).
+    *   **Conta Gustavo:** Auditada em janela anônima e confirmada como **`Suspenso`** (encerramento automático em `19/12/2026`, zero risco de cobrança) com a fatura de `19/11/2026` já **`Estornado`**.
+*   **🎯 PRÓXIMAS TAREFAS (VIRADA OFICIAL DE PRODUÇÃO):**
+    1. **Subir `e-CNPJ A1 (.pfx)` novo no Bling** e anotar validade no `Depto 01 · Jurídico` (e guardar cópia no Cofre `Assinaturas & Certificados`).
+    2. **Teste E2E Real de Venda (R$ 1,00 / peça teste):** Vitrine (`CartDrawer` + Frete) ➔ Mercado Pago Checkout Pro (PIX) ➔ Webhook ➔ Esteira `Depto 02` ➔ Emissão real da 1ª NF-e no Bling ➔ `Depto 04` Dimona.
+    3. *(Refino UX opcional):* Exibir o feedback do botão `Testar Token Mercado Pago` também inline no sub-card do `Depto 03 · Arquitetura & TI` (além do banner no topo).
+
+---
+
+## 1.0-AAAAAAAAAAAAAAA. Histórico da Sessão Anterior (09–10/12/2026 · Noite/Madrugada)
 
 *   **🔐 DEPTO 01 · JURÍDICO — COFRE UNIFICADO DA EMPRESA (SUBPASTAS DE ARQUIVOS + GERENCIADOR DE SENHAS AES-256 + SENHA MESTRA + AUTO-TRAVA 15 MIN) VALIDADO AO VIVO EM PRODUÇÃO ✅:**
     *   **Motor Criptográfico & Persistência Privada ([`src/lib/companyVault.ts`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/lib/companyVault.ts) & [`.gitignore`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/.gitignore)):** Senha Mestra em `scrypt` + salt, cookie `HttpOnly` assinado via `HMAC-SHA256` válido por 15 minutos com cronômetro regressivo + botão **`🔒 Trancar Cofre`**, arquivos salvos fora de `public/` em `data/company-docs/<subpasta>/`, downloads protegidos em [`/api/juridico/empresa/vault/[id]`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/api/juridico/empresa/vault/%5Bid%5D/route.ts) e senhas corporativas cifradas em **`AES-256-GCM`** no PostgreSQL (`ava_company_vault_v1`).
