@@ -533,6 +533,8 @@ export default function AvaMockupStudio({
   const loadedImgRef = useRef<HTMLImageElement | null>(null);
   const baseFrontCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const baseBackCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const tintedGarmentCacheRef = useRef<Map<string, HTMLCanvasElement>>(new Map());
+  const snapGuideXRef = useRef<boolean>(false);
   const [baseLoadedTick, setBaseLoadedTick] = useState(0);
   const interactionRef = useRef<{
     mode: 'none' | 'move' | 'resize';
@@ -542,10 +544,11 @@ export default function AvaMockupStudio({
     startCanvasY: number;
     startXPercent: number;
     startYPercent: number;
-    startScalePercent: number;
-    centerX: number;
-    centerY: number;
-    startDist: number;
+    rectW: number;
+    rectH: number;
+    anchorX: number;
+    anchorY: number;
+    aspect: number;
   }>({
     mode: 'none',
     layer: 'art',
@@ -553,10 +556,11 @@ export default function AvaMockupStudio({
     startCanvasY: 0,
     startXPercent: 50,
     startYPercent: 34,
-    startScalePercent: 84,
-    centerX: 300,
-    centerY: 300,
-    startDist: 100,
+    rectW: 100,
+    rectH: 100,
+    anchorX: 300,
+    anchorY: 300,
+    aspect: 1,
   });
 
   // Carrega os Moldes Mestres oficiais AVA (PNG 100% transparente)
@@ -638,38 +642,42 @@ export default function AvaMockupStudio({
     []
   );
 
-  const drawSelectionHandles = (
-    ctx: CanvasRenderingContext2D,
-    rect: { x: number; y: number; w: number; h: number },
-    strokeColor: string,
-    isActive: boolean
-  ) => {
-    ctx.save();
-    ctx.strokeStyle = isActive ? strokeColor : 'rgba(113, 113, 122, 0.35)';
-    ctx.lineWidth = isActive ? 1.25 : 1;
-    ctx.setLineDash([4, 3]);
-    ctx.strokeRect(rect.x, rect.y, rect.w, rect.h);
-    ctx.setLineDash([]);
+  const drawSelectionHandles = useCallback(
+    (
+      ctx: CanvasRenderingContext2D,
+      rect: { x: number; y: number; w: number; h: number },
+      strokeColor: string,
+      isActive: boolean
+    ) => {
+      ctx.save();
+      const invZoom = 1 / Math.sqrt(Math.max(1, zoomLevel));
+      ctx.strokeStyle = isActive ? strokeColor : 'rgba(113, 113, 122, 0.35)';
+      ctx.lineWidth = (isActive ? 1.25 : 1) * invZoom;
+      ctx.setLineDash([4 * invZoom, 3 * invZoom]);
+      ctx.strokeRect(rect.x, rect.y, rect.w, rect.h);
+      ctx.setLineDash([]);
 
-    if (isActive) {
-      const handleSize = 10;
-      const half = handleSize / 2;
-      const corners = [
-        { x: rect.x, y: rect.y },
-        { x: rect.x + rect.w, y: rect.y },
-        { x: rect.x, y: rect.y + rect.h },
-        { x: rect.x + rect.w, y: rect.y + rect.h },
-      ];
-      for (const pt of corners) {
-        ctx.fillStyle = '#FFFFFF';
-        ctx.strokeStyle = strokeColor;
-        ctx.lineWidth = 2;
-        ctx.fillRect(pt.x - half, pt.y - half, handleSize, handleSize);
-        ctx.strokeRect(pt.x - half, pt.y - half, handleSize, handleSize);
+      if (isActive) {
+        const handleSize = Math.max(5, Math.min(10, 10 * invZoom));
+        const half = handleSize / 2;
+        const corners = [
+          { x: rect.x, y: rect.y },
+          { x: rect.x + rect.w, y: rect.y },
+          { x: rect.x, y: rect.y + rect.h },
+          { x: rect.x + rect.w, y: rect.y + rect.h },
+        ];
+        for (const pt of corners) {
+          ctx.fillStyle = '#FFFFFF';
+          ctx.strokeStyle = strokeColor;
+          ctx.lineWidth = Math.max(1.2, 2 * invZoom);
+          ctx.fillRect(pt.x - half, pt.y - half, handleSize, handleSize);
+          ctx.strokeRect(pt.x - half, pt.y - half, handleSize, handleSize);
+        }
       }
-    }
-    ctx.restore();
-  };
+      ctx.restore();
+    },
+    [zoomLevel]
+  );
 
   const drawScene = useCallback(
     (
@@ -691,31 +699,38 @@ export default function AvaMockupStudio({
         targetCtx.fillStyle = '#F7F7FA';
         targetCtx.fillRect(0, 0, CANVAS_W, CANVAS_H);
 
-        const off = document.createElement('canvas');
-        off.width = CANVAS_W;
-        off.height = CANVAS_H;
-        const offCtx = off.getContext('2d');
-        if (offCtx) {
-          offCtx.drawImage(cutoutBase, 0, 0);
-          offCtx.globalCompositeOperation = 'source-in';
-          offCtx.fillStyle = colorHex;
-          offCtx.fillRect(0, 0, CANVAS_W, CANVAS_H);
-
-          offCtx.globalCompositeOperation = 'multiply';
-          offCtx.drawImage(cutoutBase, 0, 0);
-
-          if (isHexDark(colorHex)) {
-            offCtx.globalCompositeOperation = 'screen';
-            offCtx.globalAlpha = 0.14;
+        const tintKey = `${side}_${colorHex}_${baseLoadedTick}`;
+        let tinted = tintedGarmentCacheRef.current.get(tintKey);
+        if (!tinted) {
+          const off = document.createElement('canvas');
+          off.width = CANVAS_W;
+          off.height = CANVAS_H;
+          const offCtx = off.getContext('2d');
+          if (offCtx) {
             offCtx.drawImage(cutoutBase, 0, 0);
-            offCtx.globalAlpha = 1;
-          }
+            offCtx.globalCompositeOperation = 'source-in';
+            offCtx.fillStyle = colorHex;
+            offCtx.fillRect(0, 0, CANVAS_W, CANVAS_H);
 
-          offCtx.globalCompositeOperation = 'source-over';
-          targetCtx.drawImage(off, 0, 0);
-        } else {
-          targetCtx.drawImage(cutoutBase, 0, 0);
+            offCtx.globalCompositeOperation = 'multiply';
+            offCtx.drawImage(cutoutBase, 0, 0);
+
+            if (isHexDark(colorHex)) {
+              offCtx.globalCompositeOperation = 'screen';
+              offCtx.globalAlpha = 0.14;
+              offCtx.drawImage(cutoutBase, 0, 0);
+              offCtx.globalAlpha = 1;
+            }
+
+            offCtx.globalCompositeOperation = 'source-over';
+            tinted = off;
+            if (tintedGarmentCacheRef.current.size > 24) {
+              tintedGarmentCacheRef.current.clear();
+            }
+            tintedGarmentCacheRef.current.set(tintKey, tinted);
+          }
         }
+        targetCtx.drawImage(tinted || cutoutBase, 0, 0);
         targetCtx.restore();
       } else {
         drawGarmentBase(targetCtx, colorHex, modelSpec.garmentSilhouette, side);
@@ -753,7 +768,7 @@ export default function AvaMockupStudio({
 
       targetCtx.restore();
 
-      // Retângulo Vermelho Tracejado (Área Útil do Template do Fornecedor) + Alças
+      // Retângulo Vermelho Tracejado (Área Útil do Template do Fornecedor) + Guia Central + Alças
       if (renderRedGuide) {
         targetCtx.save();
         if (isDraggingFileOver) {
@@ -765,6 +780,20 @@ export default function AvaMockupStudio({
         targetCtx.setLineDash([7, 5]);
         targetCtx.strokeRect(box.x, box.y, box.w, box.h);
         targetCtx.setLineDash([]);
+
+        // Linha guia magnética de centro horizontal (padrão Studio Dimona / Canva)
+        if (snapGuideXRef.current) {
+          const midX = box.x + box.w / 2;
+          targetCtx.strokeStyle = 'rgba(37, 99, 235, 0.85)';
+          targetCtx.lineWidth = 1.2;
+          targetCtx.setLineDash([4, 4]);
+          targetCtx.beginPath();
+          targetCtx.moveTo(midX, box.y);
+          targetCtx.lineTo(midX, box.y + box.h);
+          targetCtx.stroke();
+          targetCtx.setLineDash([]);
+        }
+
         targetCtx.fillStyle = 'rgba(220, 38, 38, 0.90)';
         targetCtx.font = '600 11px sans-serif';
         targetCtx.fillText(
@@ -795,6 +824,7 @@ export default function AvaMockupStudio({
       supplierTemplate,
       activeLayer,
       isDraggingFileOver,
+      drawSelectionHandles,
     ]
   );
 
@@ -871,13 +901,17 @@ export default function AvaMockupStudio({
     return { box, artRect, logoRect };
   };
 
-  const hitTestRect = (
+  const hitTestHandlesOnly = (
     canvasX: number,
     canvasY: number,
     rect: { x: number; y: number; w: number; h: number } | null
-  ): { target: 'none' | 'move' | 'resize'; corner?: 'nw' | 'ne' | 'sw' | 'se' } => {
-    if (!rect) return { target: 'none' };
-    const hitRadius = 15;
+  ): 'nw' | 'ne' | 'sw' | 'se' | null => {
+    if (!rect) return null;
+    // Raio adaptativo: confortável para clicar no canto, mas nunca engole o miolo de logos pequenas
+    const zoomAdjusted = 13 / Math.sqrt(Math.max(1, zoomLevel));
+    const maxCornerRadius = Math.min(rect.w, rect.h) * 0.28;
+    const hitRadius = Math.max(5, Math.min(zoomAdjusted, Math.max(6, maxCornerRadius)));
+
     const corners: Array<{ key: 'nw' | 'ne' | 'sw' | 'se'; x: number; y: number }> = [
       { key: 'nw', x: rect.x, y: rect.y },
       { key: 'ne', x: rect.x + rect.w, y: rect.y },
@@ -886,18 +920,24 @@ export default function AvaMockupStudio({
     ];
     for (const c of corners) {
       if (Math.abs(canvasX - c.x) <= hitRadius && Math.abs(canvasY - c.y) <= hitRadius) {
-        return { target: 'resize', corner: c.key };
+        return c.key;
       }
     }
-    if (
+    return null;
+  };
+
+  const isInsideRect = (
+    canvasX: number,
+    canvasY: number,
+    rect: { x: number; y: number; w: number; h: number } | null
+  ): boolean => {
+    if (!rect) return false;
+    return (
       canvasX >= rect.x &&
       canvasX <= rect.x + rect.w &&
       canvasY >= rect.y &&
       canvasY <= rect.y + rect.h
-    ) {
-      return { target: 'move' };
-    }
-    return { target: 'none' };
+    );
   };
 
   const detectHitTarget = (
@@ -910,15 +950,26 @@ export default function AvaMockupStudio({
     rect: { x: number; y: number; w: number; h: number; cx: number; cy: number } | null;
   } => {
     const { artRect, logoRect } = getLayerRectsOnActiveSide();
-    // Prioridade para Camada 2 (Logo, por estar acima da Arte)
-    const logoHit = hitTestRect(canvasX, canvasY, logoRect);
-    if (logoHit.target !== 'none' && logoRect) {
-      return { layer: 'logo', ...logoHit, rect: logoRect };
+
+    // 1. Prioridade absoluta: alças de redimensionamento da camada ATIVA (só ela exibe quadradinhos)
+    if (activeLayer === 'logo' && logoRect) {
+      const corner = hitTestHandlesOnly(canvasX, canvasY, logoRect);
+      if (corner) return { layer: 'logo', target: 'resize', corner, rect: logoRect };
+    } else if (activeLayer === 'art' && artRect) {
+      const corner = hitTestHandlesOnly(canvasX, canvasY, artRect);
+      if (corner) return { layer: 'art', target: 'resize', corner, rect: artRect };
     }
-    const artHit = hitTestRect(canvasX, canvasY, artRect);
-    if (artHit.target !== 'none' && artRect) {
-      return { layer: 'art', ...artHit, rect: artRect };
+
+    // 2. Corpo da Camada 2 (Logo, por ficar acima da Arte)
+    if (logoRect && isInsideRect(canvasX, canvasY, logoRect)) {
+      return { layer: 'logo', target: 'move', rect: logoRect };
     }
+
+    // 3. Corpo da Camada 1 (Arte Principal)
+    if (artRect && isInsideRect(canvasX, canvasY, artRect)) {
+      return { layer: 'art', target: 'move', rect: artRect };
+    }
+
     return { layer: activeLayer, target: 'none', rect: null };
   };
 
@@ -927,29 +978,37 @@ export default function AvaMockupStudio({
     const pt = getCanvasCoords(e.clientX, e.clientY);
     if (!pt) return;
 
+    const box = getPrintBoxForSide(activeSide);
     const hit = detectHitTarget(pt.x, pt.y);
 
     if (hit.target !== 'none' && hit.rect) {
       setActiveLayer(hit.layer);
-      const cur =
-        hit.layer === 'logo'
-          ? logoLayers[activeSide]!
-          : placement[activeSide];
 
-      if (hit.target === 'resize') {
-        const startDist = Math.max(12, Math.hypot(pt.x - hit.rect.cx, pt.y - hit.rect.cy));
+      // Posição central REAL desenhada (elimina 100% de zona morta nas bordas!)
+      const realXPercent = ((hit.rect.cx - box.x) / box.w) * 100;
+      const realYPercent = ((hit.rect.cy - box.y) / box.h) * 100;
+
+      if (hit.target === 'resize' && hit.corner) {
+        // Âncora no canto OPOSTO (padrão Dimona / Canva / Photoshop)
+        const anchorX =
+          hit.corner === 'nw' || hit.corner === 'sw' ? hit.rect.x + hit.rect.w : hit.rect.x;
+        const anchorY =
+          hit.corner === 'nw' || hit.corner === 'ne' ? hit.rect.y + hit.rect.h : hit.rect.y;
+        const aspect = hit.rect.w > 0 ? hit.rect.h / hit.rect.w : 1;
+
         interactionRef.current = {
           mode: 'resize',
           layer: hit.layer,
           corner: hit.corner,
           startCanvasX: pt.x,
           startCanvasY: pt.y,
-          startXPercent: cur.xPercent,
-          startYPercent: cur.yPercent,
-          startScalePercent: cur.scalePercent,
-          centerX: hit.rect.cx,
-          centerY: hit.rect.cy,
-          startDist,
+          startXPercent: realXPercent,
+          startYPercent: realYPercent,
+          rectW: hit.rect.w,
+          rectH: hit.rect.h,
+          anchorX,
+          anchorY,
+          aspect,
         };
         setCanvasCursor(hit.corner === 'nw' || hit.corner === 'se' ? 'nwse-resize' : 'nesw-resize');
         e.currentTarget.setPointerCapture(e.pointerId);
@@ -961,63 +1020,13 @@ export default function AvaMockupStudio({
         layer: hit.layer,
         startCanvasX: pt.x,
         startCanvasY: pt.y,
-        startXPercent: cur.xPercent,
-        startYPercent: cur.yPercent,
-        startScalePercent: cur.scalePercent,
-        centerX: hit.rect.cx,
-        centerY: hit.rect.cy,
-        startDist: 100,
-      };
-      setCanvasCursor('grabbing');
-      e.currentTarget.setPointerCapture(e.pointerId);
-      return;
-    }
-
-    // Clique em área vazia dentro do tracejado vermelho move a camada ativa para aquele ponto
-    const box = getPrintBoxForSide(activeSide);
-    if (pt.x >= box.x && pt.x <= box.x + box.w && pt.y >= box.y && pt.y <= box.y + box.h) {
-      const relX = Math.max(0, Math.min(100, ((pt.x - box.x) / box.w) * 100));
-      const relY = Math.max(0, Math.min(100, ((pt.y - box.y) / box.h) * 100));
-      const targetLayer: ActiveStudioLayer =
-        activeLayer === 'logo' && logoLayers[activeSide] ? 'logo' : 'art';
-
-      if (targetLayer === 'logo') {
-        setLogoLayers((prev) => {
-          const curLogo = prev[activeSide];
-          if (!curLogo) return prev;
-          return {
-            ...prev,
-            [activeSide]: { ...curLogo, xPercent: Math.round(relX), yPercent: Math.round(relY) },
-          };
-        });
-      } else {
-        setPlacement((prev) => ({
-          ...prev,
-          [activeSide]: {
-            ...prev[activeSide],
-            enabled: true,
-            xPercent: Math.round(relX),
-            yPercent: Math.round(relY),
-          },
-        }));
-      }
-
-      const startScale =
-        targetLayer === 'logo'
-          ? logoLayers[activeSide]?.scalePercent ?? 26
-          : placement[activeSide].scalePercent;
-
-      interactionRef.current = {
-        mode: 'move',
-        layer: targetLayer,
-        startCanvasX: pt.x,
-        startCanvasY: pt.y,
-        startXPercent: Math.round(relX),
-        startYPercent: Math.round(relY),
-        startScalePercent: startScale,
-        centerX: pt.x,
-        centerY: pt.y,
-        startDist: 100,
+        startXPercent: realXPercent,
+        startYPercent: realYPercent,
+        rectW: hit.rect.w,
+        rectH: hit.rect.h,
+        anchorX: hit.rect.cx,
+        anchorY: hit.rect.cy,
+        aspect: hit.rect.w > 0 ? hit.rect.h / hit.rect.w : 1,
       };
       setCanvasCursor('grabbing');
       e.currentTarget.setPointerCapture(e.pointerId);
@@ -1029,44 +1038,103 @@ export default function AvaMockupStudio({
     if (!pt) return;
 
     const inter = interactionRef.current;
-    if (inter.mode === 'resize') {
-      const curDist = Math.max(8, Math.hypot(pt.x - inter.centerX, pt.y - inter.centerY));
-      const ratio = curDist / inter.startDist;
-      const minScale = inter.layer === 'logo' ? 8 : 12;
-      const nextScale = Math.max(minScale, Math.min(100, Math.round(inter.startScalePercent * ratio)));
+    const box = getPrintBoxForSide(activeSide);
+
+    if (inter.mode === 'resize' && inter.corner) {
+      const signX = inter.corner === 'ne' || inter.corner === 'se' ? 1 : -1;
+      const signY = inter.corner === 'sw' || inter.corner === 'se' ? 1 : -1;
+
+      // Distância desejada a partir da âncora fixa na direção do canto puxado
+      const rawW = (pt.x - inter.anchorX) * signX;
+      const rawH = (pt.y - inter.anchorY) * signY;
+      const aspect = Math.max(0.05, inter.aspect);
+
+      // Usa a dimensão que melhor acompanha o ponteiro preservando a proporção exata
+      const candidateW = Math.max(rawW, rawH / aspect);
+
+      // Limites máximos disponíveis a partir da âncora sem sair do tracejado vermelho
+      const maxAvailW = signX > 0 ? box.x + box.w - inter.anchorX : inter.anchorX - box.x;
+      const maxAvailH = signY > 0 ? box.y + box.h - inter.anchorY : inter.anchorY - box.y;
+      const maxW = Math.max(12, Math.min(box.w, maxAvailW, maxAvailH / aspect));
+      const minW = Math.max(12, box.w * (inter.layer === 'logo' ? 0.08 : 0.12));
+
+      const nextW = Math.max(minW, Math.min(maxW, candidateW));
+      const nextH = nextW * aspect;
+
+      const nextCx = inter.anchorX + signX * (nextW / 2);
+      const nextCy = inter.anchorY + signY * (nextH / 2);
+
+      const nextScale = Number(((nextW / box.w) * 100).toFixed(1));
+      const nextX = Number((((nextCx - box.x) / box.w) * 100).toFixed(1));
+      const nextY = Number((((nextCy - box.y) / box.h) * 100).toFixed(1));
+
+      snapGuideXRef.current = false;
 
       if (inter.layer === 'logo') {
         setLogoLayers((prev) => {
           const cur = prev[activeSide];
           if (!cur) return prev;
-          return { ...prev, [activeSide]: { ...cur, scalePercent: nextScale } };
+          return {
+            ...prev,
+            [activeSide]: { ...cur, scalePercent: nextScale, xPercent: nextX, yPercent: nextY },
+          };
         });
       } else {
         setPlacement((prev) => ({
           ...prev,
-          [activeSide]: { ...prev[activeSide], enabled: true, scalePercent: nextScale },
+          [activeSide]: {
+            ...prev[activeSide],
+            enabled: true,
+            scalePercent: nextScale,
+            xPercent: nextX,
+            yPercent: nextY,
+          },
         }));
       }
       return;
     }
 
     if (inter.mode === 'move') {
-      const box = getPrintBoxForSide(activeSide);
       const dxPct = ((pt.x - inter.startCanvasX) / box.w) * 100;
       const dyPct = ((pt.y - inter.startCanvasY) / box.h) * 100;
-      const nextX = Math.max(0, Math.min(100, Number((inter.startXPercent + dxPct).toFixed(1))));
-      const nextY = Math.max(0, Math.min(100, Number((inter.startYPercent + dyPct).toFixed(1))));
+
+      // Clamp exato nos limites físicos onde o retângulo cabe (zero zona morta!)
+      const halfWPct = ((inter.rectW / 2) / box.w) * 100;
+      const halfHPct = ((inter.rectH / 2) / box.h) * 100;
+      const minX = Math.min(50, halfWPct);
+      const maxX = Math.max(50, 100 - halfWPct);
+      const minY = Math.min(50, halfHPct);
+      const maxY = Math.max(50, 100 - halfHPct);
+
+      let nextX = Math.max(minX, Math.min(maxX, inter.startXPercent + dxPct));
+      const nextY = Math.max(minY, Math.min(maxY, inter.startYPercent + dyPct));
+
+      // Imã suave no centro horizontal (50%) — segure Shift para desativar o imã
+      if (!e.shiftKey && Math.abs(nextX - 50) <= 1.4) {
+        nextX = 50;
+        snapGuideXRef.current = true;
+      } else {
+        snapGuideXRef.current = false;
+      }
+
+      const roundedX = Number(nextX.toFixed(1));
+      const roundedY = Number(nextY.toFixed(1));
 
       if (inter.layer === 'logo') {
         setLogoLayers((prev) => {
           const cur = prev[activeSide];
           if (!cur) return prev;
-          return { ...prev, [activeSide]: { ...cur, xPercent: nextX, yPercent: nextY } };
+          return { ...prev, [activeSide]: { ...cur, xPercent: roundedX, yPercent: roundedY } };
         });
       } else {
         setPlacement((prev) => ({
           ...prev,
-          [activeSide]: { ...prev[activeSide], enabled: true, xPercent: nextX, yPercent: nextY },
+          [activeSide]: {
+            ...prev[activeSide],
+            enabled: true,
+            xPercent: roundedX,
+            yPercent: roundedY,
+          },
         }));
       }
       return;
@@ -1085,12 +1153,27 @@ export default function AvaMockupStudio({
   const handleCanvasPointerUp = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (interactionRef.current.mode !== 'none') {
       interactionRef.current.mode = 'none';
+      const hadSnap = snapGuideXRef.current;
+      snapGuideXRef.current = false;
       try {
         e.currentTarget.releasePointerCapture(e.pointerId);
       } catch {
         // Silencioso
       }
-      setCanvasCursor('grab');
+      const pt = getCanvasCoords(e.clientX, e.clientY);
+      if (pt) {
+        const hit = detectHitTarget(pt.x, pt.y);
+        if (hit.target === 'resize') {
+          setCanvasCursor(hit.corner === 'nw' || hit.corner === 'se' ? 'nwse-resize' : 'nesw-resize');
+        } else if (hit.target === 'move') {
+          setCanvasCursor('grab');
+        } else {
+          setCanvasCursor('default');
+        }
+      } else {
+        setCanvasCursor('default');
+      }
+      if (hadSnap) renderToStageCanvas();
     }
   };
 
@@ -1407,6 +1490,8 @@ export default function AvaMockupStudio({
                 outline: 'none',
                 margin: '0 auto',
                 cursor: canvasCursor,
+                touchAction: 'none',
+                userSelect: 'none',
               }}
               onPointerDown={handleCanvasPointerDown}
               onPointerMove={handleCanvasPointerMove}
