@@ -44,10 +44,10 @@ interface LogoLayerState {
 
 type ActiveStudioLayer = 'art' | 'logo';
 
-// Dimensões lógicas do canvas do Studio (proporção 3:4) + DPR 2x para nitidez até 400%
+// Dimensões lógicas do canvas do Studio (proporção 3:4) + DPR 3x (1800×2220) para nitidez até 400%
 const CANVAS_W = 600;
 const CANVAS_H = 740;
-const CANVAS_DPR = 2;
+const CANVAS_DPR = 3;
 const ZOOM_STEPS = [1, 1.6, 2.2, 2.8, 3.4, 4] as const;
 const OFFICIAL_AVA_LOGO_URL = '/imagens/LOGO-SEM-LIMITES-PRETO.svg';
 
@@ -311,6 +311,45 @@ export default function AvaMockupStudio({
               if (x > maxX) maxX = x;
               if (y < minY) minY = y;
               if (y > maxY) maxY = y;
+            }
+          }
+        }
+
+        // Filtro de Suavização de Bordas (Gaussian Alpha 3×3 somente no contorno, preservando 100% do miolo)
+        if (shouldKnockout && hasLightSolidBg && maxX > minX && maxY > minY) {
+          const alphaCopy = new Uint8Array(w * h);
+          for (let idx = 0; idx < w * h; idx++) {
+            alphaCopy[idx] = d[idx * 4 + 3];
+          }
+          const yStart = Math.max(1, minY - 1);
+          const yEnd = Math.min(h - 2, maxY + 1);
+          const xStart = Math.max(1, minX - 1);
+          const xEnd = Math.min(w - 2, maxX + 1);
+
+          for (let y = yStart; y <= yEnd; y++) {
+            for (let x = xStart; x <= xEnd; x++) {
+              const p = y * w + x;
+              const centerA = alphaCopy[p];
+              const aNW = alphaCopy[p - w - 1];
+              const aN = alphaCopy[p - w];
+              const aNE = alphaCopy[p - w + 1];
+              const aW = alphaCopy[p - 1];
+              const aE = alphaCopy[p + 1];
+              const aSW = alphaCopy[p + w - 1];
+              const aS = alphaCopy[p + w];
+              const aSE = alphaCopy[p + w + 1];
+
+              // Só suaviza pixels de borda (onde há transição entre transparente e opaco)
+              const minNeigh = Math.min(centerA, aNW, aN, aNE, aW, aE, aSW, aS, aSE);
+              const maxNeigh = Math.max(centerA, aNW, aN, aNE, aW, aE, aSW, aS, aSE);
+              if (minNeigh === maxNeigh) continue;
+
+              const blurred = Math.round(
+                (aNW + aNE + aSW + aSE + (aN + aS + aW + aE) * 2 + centerA * 4) / 16
+              );
+              // Leve contração de halo branco (choking) nos pixels quase transparentes
+              const finalA = blurred < 28 ? 0 : blurred < 230 ? Math.max(0, Math.round((blurred - 18) * 1.08)) : blurred;
+              d[p * 4 + 3] = Math.min(255, finalA);
             }
           }
         }
@@ -868,6 +907,8 @@ export default function AvaMockupStudio({
     if (!ctx) return;
     ctx.save();
     ctx.setTransform(CANVAS_DPR, 0, 0, CANVAS_DPR, 0, 0);
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
     drawScene(ctx, previewColor.hex, activeSide, showRedGuide);
     ctx.restore();
   }, [drawScene, previewColor.hex, activeSide, showRedGuide]);
@@ -1639,10 +1680,10 @@ export default function AvaMockupStudio({
       <div
         className={studioStyles.studioLayout}
         style={{
-          gridTemplateColumns: `${Math.min(560, Math.round(360 * zoomLevel))}px minmax(280px, 1fr)`,
+          gridTemplateColumns: '560px minmax(280px, 1fr)',
         }}
       >
-        {/* Palco Canvas com Retângulo Vermelho + Drag & Drop da Logo + Zoom 100% a 400% (passo 60%) */}
+        {/* Palco Canvas com Retângulo Vermelho + Drag & Drop da Logo + Zoom 100% (540px) a 400% (passo +60%) */}
         <div
           className={studioStyles.studioCanvasStage}
           style={{
@@ -1656,7 +1697,7 @@ export default function AvaMockupStudio({
             style={{
               width: '100%',
               maxWidth: '100%',
-              maxHeight: zoomLevel > 1 ? '600px' : undefined,
+              maxHeight: zoomLevel > 1 ? '660px' : undefined,
               overflow: 'auto',
               borderRadius: '2px',
               background: '#F7F7FA',
@@ -1670,7 +1711,7 @@ export default function AvaMockupStudio({
               tabIndex={0}
               className={studioStyles.studioCanvas}
               style={{
-                width: `${Math.round(340 * zoomLevel)}px`,
+                width: `${Math.round(540 * zoomLevel)}px`,
                 maxWidth: 'none',
                 height: 'auto',
                 outline: 'none',
