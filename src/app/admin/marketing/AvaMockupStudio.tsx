@@ -766,6 +766,110 @@ export default function AvaMockupStudio({
   const [savedMockupSearch, setSavedMockupSearch] = useState<string>('');
   const [savingAppliedMockup, setSavingAppliedMockup] = useState<boolean>(false);
   const skipNextModelResetRef = useRef<boolean>(false);
+  const draftHydratedRef = useRef<boolean>(false);
+
+  // Restaura automaticamente a bancada exatamente como o usuário deixou antes do reload/deploy
+  useEffect(() => {
+    try {
+      const raw = window.localStorage.getItem('ava_mockup_studio_draft_v1');
+      if (raw) {
+        const draft = JSON.parse(raw);
+        if (draft && typeof draft === 'object') {
+          if (draft.supplierId) setSelectedSupplierId(draft.supplierId);
+          if (draft.modelId && draft.modelId !== selectedModelId) {
+            skipNextModelResetRef.current = true;
+            setSelectedModelId(draft.modelId);
+          }
+          const spec = getDimonaModelSpec(draft.modelId || selectedModelId);
+          if (draft.previewColorCode) {
+            const c = spec.colors.find((col) => col.code === draft.previewColorCode);
+            if (c) setPreviewColor(c);
+          }
+          if (Array.isArray(draft.selectedColorCodes) && draft.selectedColorCodes.length > 0) {
+            setSelectedColorCodes(draft.selectedColorCodes);
+          }
+          if (Array.isArray(draft.selectedSizes) && draft.selectedSizes.length > 0) {
+            setSelectedSizes(draft.selectedSizes);
+          }
+          if (draft.activeSide === 'front' || draft.activeSide === 'back') {
+            setActiveSide(draft.activeSide);
+          }
+          if (draft.placement?.front && draft.placement?.back) {
+            setPlacement(draft.placement);
+          }
+          if (draft.artColorTint !== undefined) {
+            setArtColorTint(draft.artColorTint);
+          }
+          if (typeof draft.removeLightBg === 'boolean') {
+            setRemoveLightBg(draft.removeLightBg);
+          }
+          if (typeof draft.showRedGuide === 'boolean') {
+            setShowRedGuide(draft.showRedGuide);
+          }
+          if (typeof draft.savedMockupName === 'string') {
+            setSavedMockupName(draft.savedMockupName);
+          }
+          if (draft.logoLayers && (draft.logoLayers.front || draft.logoLayers.back)) {
+            setLogoLayers(draft.logoLayers);
+            (['front', 'back'] as const).forEach((side) => {
+              const cfg = draft.logoLayers[side];
+              if (!cfg?.src) return;
+              const img = new Image();
+              img.crossOrigin = 'anonymous';
+              img.onload = () => {
+                logoImgRefs.current[side] = img;
+                setLogoTick((t) => t + 1);
+              };
+              img.src = cfg.src;
+            });
+          }
+        }
+      }
+    } catch {
+      // Silencioso se localStorage estiver vazio ou corrompido
+    } finally {
+      draftHydratedRef.current = true;
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Auto-save contínuo da bancada no localStorage (volta idêntico após F5 ou deploy!)
+  useEffect(() => {
+    if (!draftHydratedRef.current) return;
+    try {
+      const payload = {
+        supplierId: selectedSupplierId,
+        modelId: selectedModelId,
+        previewColorCode: previewColor?.code,
+        selectedColorCodes,
+        selectedSizes,
+        activeSide,
+        placement,
+        logoLayers,
+        artColorTint,
+        removeLightBg,
+        showRedGuide,
+        savedMockupName,
+        updatedAt: Date.now(),
+      };
+      window.localStorage.setItem('ava_mockup_studio_draft_v1', JSON.stringify(payload));
+    } catch {
+      // Silencioso se exceder cota do navegador
+    }
+  }, [
+    selectedSupplierId,
+    selectedModelId,
+    previewColor,
+    selectedColorCodes,
+    selectedSizes,
+    activeSide,
+    placement,
+    logoLayers,
+    artColorTint,
+    removeLightBg,
+    showRedGuide,
+    savedMockupName,
+  ]);
 
   useEffect(() => {
     setEffectiveArtworkImageUrl(artworkImageUrl);
@@ -1679,25 +1783,27 @@ export default function AvaMockupStudio({
     }
   };
 
-  const handleResetForNewColor = () => {
-    const currentIdx = modelSpec.colors.findIndex((c) => c.code === previewColor.code);
-    const nextColor =
-      modelSpec.colors.length > 1
-        ? modelSpec.colors[(currentIdx + 1) % modelSpec.colors.length]
-        : modelSpec.colors[0];
-
-    setPreviewColor(nextColor);
-    setSelectedColorCodes([nextColor.code]);
+  const handleClearMockup = () => {
     setActiveSide('front');
     setActiveLayer('art');
     setZoomLevel(1);
     setShowRedGuide(true);
     setArtVariantMode('AUTO');
+    setArtColorTint(null);
+    logoImgRefs.current = { front: null, back: null };
+    setLogoLayers({ front: null, back: null });
+    setSavedMockupName('');
+    setSelectedSavedMockupId('');
     setPlacement({
-      front: { xPercent: 50, yPercent: 34, scalePercent: 84, enabled: true },
+      front: { xPercent: 50, yPercent: 34, scalePercent: 84, enabled: false },
       back: { xPercent: 50, yPercent: 30, scalePercent: 84, enabled: false },
     });
-    setStatusMsg(`Palco limpo e pronto para a cor ${nextColor.name}.`);
+    try {
+      window.localStorage.removeItem('ava_mockup_studio_draft_v1');
+    } catch {
+      // Silencioso
+    }
+    setStatusMsg('Mockup limpo! Selecione uma arte, recupere uma Camisa Salva ou aplique a Logo.');
   };
 
   const toggleSizeSelection = (size: string) => {
@@ -2270,109 +2376,6 @@ export default function AvaMockupStudio({
             </div>
           </div>
 
-          {/* Variações Adaptativas da Arte (1ª Camada) */}
-          <div>
-            <label className={styles.formLabel}>
-              Variação Adaptativa da Arte ({resolveProfileForColor(previewColor.hex) === 'LIGHT_BG' ? 'Fundo Claro' : resolveProfileForColor(previewColor.hex) === 'DARK_BG' ? 'Fundo Escuro' : 'Especial'})
-            </label>
-            <div className={studioStyles.variantBar}>
-              <button
-                type="button"
-                onClick={() => setArtVariantMode('AUTO')}
-                className={`${studioStyles.artTypeBtn} ${
-                  artVariantMode === 'AUTO' ? studioStyles.artTypeBtnActive : ''
-                }`}
-              >
-                Auto
-              </button>
-              <button
-                type="button"
-                onClick={() => setArtVariantMode('LIGHT_BG')}
-                className={`${studioStyles.artTypeBtn} ${
-                  artVariantMode === 'LIGHT_BG' ? studioStyles.artTypeBtnActive : ''
-                }`}
-              >
-                Fundo Claro
-              </button>
-              <button
-                type="button"
-                onClick={() => setArtVariantMode('DARK_BG')}
-                className={`${studioStyles.artTypeBtn} ${
-                  artVariantMode === 'DARK_BG' ? studioStyles.artTypeBtnActive : ''
-                }`}
-              >
-                Fundo Escuro
-              </button>
-              <label
-                className={`${studioStyles.artTypeBtn} ${
-                  artVariantMode === 'SPECIAL' ? studioStyles.artTypeBtnActive : ''
-                }`}
-                style={{ cursor: 'pointer' }}
-              >
-                {specialArtDataUrl ? 'Especial ✓' : '+ Variante Especial'}
-                <input
-                  type="file"
-                  accept="image/png,image/webp,image/jpeg"
-                  style={{ display: 'none' }}
-                  onChange={(e) => {
-                    const file = e.target.files?.[0];
-                    if (!file) return;
-                    const reader = new FileReader();
-                    reader.onload = () => {
-                      const dataUrl = String(reader.result || '');
-                      setSpecialArtDataUrl(dataUrl);
-                      const img = new Image();
-                      img.onload = () => {
-                        specialArtImgRef.current = img;
-                        setArtVariantMode('SPECIAL');
-                        setSpecialArtTick((t) => t + 1);
-                      };
-                      img.src = dataUrl;
-                    };
-                    reader.readAsDataURL(file);
-                  }}
-                />
-              </label>
-
-              <label
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '4px',
-                  fontSize: '11px',
-                  color: '#3F3F46',
-                  marginLeft: '4px',
-                  cursor: 'pointer',
-                }}
-              >
-                <input
-                  type="checkbox"
-                  checked={removeLightBg}
-                  onChange={(e) => setRemoveLightBg(e.target.checked)}
-                />
-                Remover fundo claro
-              </label>
-
-              <label
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '4px',
-                  fontSize: '11px',
-                  color: '#3F3F46',
-                  cursor: 'pointer',
-                }}
-              >
-                <input
-                  type="checkbox"
-                  checked={invertDarkBgArt}
-                  onChange={(e) => setInvertDarkBgArt(e.target.checked)}
-                />
-                Inverter P&amp;B no escuro
-              </label>
-            </div>
-          </div>
-
           {/* Espectro Total de Cores (0° Vermelho -> 360° Violeta + Original / Branco / Preto) */}
           {(() => {
             const activeTint: LayerColorTint = isEditingLogo
@@ -2493,6 +2496,27 @@ export default function AvaMockupStudio({
                     title="Arraste do Vermelho ao Violeta para recolorir a camada selecionada em tempo real"
                   />
                 </div>
+
+                {!isEditingLogo && (
+                  <label
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '5px',
+                      fontSize: '11px',
+                      color: '#3F3F46',
+                      cursor: 'pointer',
+                      alignSelf: 'flex-start',
+                    }}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={removeLightBg}
+                      onChange={(e) => setRemoveLightBg(e.target.checked)}
+                    />
+                    Remover fundo claro da arte + suavizar bordas
+                  </label>
+                )}
               </div>
             );
           })()}
@@ -2804,11 +2828,11 @@ export default function AvaMockupStudio({
             <button
               type="button"
               disabled={savingGrid}
-              onClick={handleResetForNewColor}
+              onClick={handleClearMockup}
               className={styles.btnSecondary}
-              title="Limpa o palco e avança para configurar uma nova cor de camiseta"
+              title="Limpa a arte, a logo e o rascunho atual mantendo a cor da camiseta"
             >
-              Limpar / Nova Cor
+              Limpar Mockup
             </button>
           </div>
 
