@@ -7,6 +7,8 @@ import styles from '../admin-cockpit.module.css';
 import { WorkflowPersistentState, LivePipelineOrder } from '@/lib/workflowState';
 import type { OperationalCostItem, CostOrigin } from '@/app/api/financeiro/custo-operacional/route';
 import type { BlingNfeSummary } from '@/lib/blingClient';
+import CashflowCard from './CashflowCard';
+import DrCounterCard from './DrCounterCard';
 
 const ORIGIN_LABELS: Record<CostOrigin, string> = {
   ARMANDO_PESSOAL: 'Armando (Migrar p/ PJ)',
@@ -739,8 +741,8 @@ export default function FinanceiroPage() {
                       A conexão técnica OAuth 2.0 é ativada no <strong>Depto 03 · Arquitetura &amp; TI</strong> (Armando). Assim que conectada, todas as emissões e DANFEs aparecem aqui para o Financeiro.
                     </div>
                   </div>
-                  <Link href="/admin/engenharia" className={styles.btnPrimary} style={{ textDecoration: 'none' }}>
-                    Abrir Depto 03 · TI ↗
+                  <Link href="/admin/arquitetura" className={styles.btnPrimary} style={{ textDecoration: 'none' }}>
+                    Abrir Depto 03 · Arquitetura &amp; TI ↗
                   </Link>
                 </div>
               ) : (
@@ -909,6 +911,16 @@ export default function FinanceiroPage() {
             </div>
           )}
         </section>
+
+        {/* =================================================================== */}
+        {/* CARD 5 · FLUXO DE CAIXA REAL & TERMÔMETRO TETO MEI (R$ 81.000/ANO)  */}
+        {/* =================================================================== */}
+        <CashflowCard onNotify={showToast} />
+
+        {/* =================================================================== */}
+        {/* CARD 6 · DR. COUNTER — CONTADOR & CFO IA (SOB DEMANDA)              */}
+        {/* =================================================================== */}
+        <DrCounterCard />
       </main>
     </div>
   );

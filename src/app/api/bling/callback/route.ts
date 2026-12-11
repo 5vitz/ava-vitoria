@@ -14,24 +14,24 @@ export async function GET(req: Request) {
   if (error) {
     const msg = errorDescription || error || 'Autorização recusada no Bling.';
     return NextResponse.redirect(
-      `${publicBaseUrl}/admin/engenharia?bling=error&msg=${encodeURIComponent(msg)}`
+      `${publicBaseUrl}/admin/arquitetura?bling=error&msg=${encodeURIComponent(msg)}`
     );
   }
 
   if (!code) {
     return NextResponse.redirect(
-      `${publicBaseUrl}/admin/engenharia?bling=error&msg=${encodeURIComponent('Código OAuth ausente no retorno do Bling.')}`
+      `${publicBaseUrl}/admin/arquitetura?bling=error&msg=${encodeURIComponent('Código OAuth ausente no retorno do Bling.')}`
     );
   }
 
   try {
     await exchangeBlingCodeForTokens(code);
     await testBlingConnection();
-    return NextResponse.redirect(`${publicBaseUrl}/admin/engenharia?bling=connected`);
+    return NextResponse.redirect(`${publicBaseUrl}/admin/arquitetura?bling=connected`);
   } catch (err: any) {
     const msg = err?.message || 'Erro ao finalizar autenticação OAuth com o Bling.';
     return NextResponse.redirect(
-      `${publicBaseUrl}/admin/engenharia?bling=error&msg=${encodeURIComponent(msg)}`
+      `${publicBaseUrl}/admin/arquitetura?bling=error&msg=${encodeURIComponent(msg)}`
     );
   }
 }

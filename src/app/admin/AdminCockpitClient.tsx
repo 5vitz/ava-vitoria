@@ -70,7 +70,7 @@ export default function AdminCockpitClient() {
       owner: 'Armando',
       icon: '📐',
       desc: 'Arquitetura de Sistemas, Next.js 16, PostgreSQL ACID, VPS Contabo, Design System, feeds XML/JSON e GEO (/llms.txt).',
-      href: '/admin/engenharia',
+      href: '/admin/arquitetura',
       metric: 'VPS 31.220.102.2',
       status: 'Online · PM2 OK',
     },

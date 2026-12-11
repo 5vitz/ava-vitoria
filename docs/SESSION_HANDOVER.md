@@ -4,21 +4,53 @@ Este documento é a nossa âncora de persistência para as sessões de planejame
 
 ---
 
-## 1. O que realizamos nesta sessão (Estado Atual — 10/12/2026 · Tarde)
+## 1. O que realizamos nesta sessão (Estado Atual — 11/12/2026 · Madrugada)
 
-*   **💳 MERCADO PAGO CHECKOUT PRO (PRODUÇÃO OFICIAL) — 100% CONECTADO & HOMOLOGADO AO VIVO EM PRODUÇÃO (`PERPTUOGUSTAVO`) ✅:**
+*   **📐 ROTA OFICIAL `/admin/arquitetura` + REDIRECT AUTOMÁTICO `/admin/engenharia` + FEEDBACK INLINE MERCADO PAGO ✅:**
+    *   Criada rota oficial [`/admin/arquitetura`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/admin/arquitetura/page.tsx) + [`ArquiteturaClient.tsx`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/admin/arquitetura/ArquiteturaClient.tsx) (Armando é Arquiteto), exibindo o feedback do botão **`Testar Token Mercado Pago`** também **inline** dentro do sub-card do gateway.
+    *   [`/admin/engenharia/page.tsx`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/admin/engenharia/page.tsx) convertido em redirect automático para `/admin/arquitetura` preservando query params (`?bling=connected`, `?bling=error&msg=...`).
+    *   Todos os links internos atualizados ([`AdminHeader.tsx`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/admin/AdminHeader.tsx), [`AdminCockpitClient.tsx`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/admin/AdminCockpitClient.tsx), [`financeiro/page.tsx`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/admin/financeiro/page.tsx), [`producao/page.tsx`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/admin/producao/page.tsx) e [`/api/bling/callback`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/api/bling/callback/route.ts)).
+*   **💰 DEPTO 02 · FLUXO DE CAIXA REAL + TERMÔMETRO TETO MEI (`R$ 81.000/ANO`) + `DR. COUNTER` (CONTADOR & CFO IA) ✅:**
+    *   **Motor Real ([`src/lib/cashflowEngine.ts`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/lib/cashflowEngine.ts)) + API ([`/api/financeiro/fluxo-caixa`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/api/financeiro/fluxo-caixa/route.ts)):** Consolida vendas pagas no Mercado Pago (`prisma.order`), taxas de gateway, custo PoD Dimona, custos fixos pagos/previstos da Matriz (`ava_custo_operacional_v4`), lançamentos avulsos (`ava_cashflow_entries_v1`) e **Termômetro Teto MEI (`R$ 81.000/ano` + tolerância `+20% = R$ 97.200`)**.
+    *   **Card 5 Retrátil ([`CashflowCard.tsx`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/admin/financeiro/CashflowCard.tsx)):** Seletor de competência (`YYYY-MM`), barra visual do Teto MEI, 4 KPIs reais, formulário `+ Lançamento Avulso` e extrato consolidado.
+    *   **`Dr. Counter` ([`/api/dr-counter/chat`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/api/dr-counter/chat/route.ts) + [`DrCounterCard.tsx`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/admin/financeiro/DrCounterCard.tsx)):** Agente Contador & CFO IA sob demanda (zero consumo em Standby) em Gemini (`gemini-3.5-flash-lite` + fallbacks), com injeção automática do **snapshot ao vivo do Fluxo de Caixa + Termômetro MEI + NF-es do Bling ERP v3**, 4 atalhos de auditoria e anexo `.xml/.csv/.txt`.
+*   **🧭 DECISÃO ESTRATÉGICA — BLING MCP DESCARTADO (SIMPLICITY FIRST) ✅:**
+    *   Avaliado o Bling MCP (`https://mcp.bling.com.br/mcp`) e descartado por ser redundante diante da nossa integração direta com a **API v3 do Bling** + **`Dr. Counter`** integrado à empresa inteira.
+*   **Validação Técnica:** `npx tsc --noEmit` aprovado com **0 erros (`Exit code 0`)**.
+*   **🎯 PRÓXIMAS TAREFAS (VIRADA OFICIAL DE PRODUÇÃO):**
+    1. **Deploy das conquistas locais na VPS Contabo** (ato soberano do Genera).
+    2. **Finalizar emissão do `e-CNPJ A1 (.pfx)` (Protocolo `vhx-zkkm-fh9`):** Gustavo recupera código de 6 dígitos no **app Syn** ➔ baixar `.pfx` + senha ➔ subir no Bling + guardar no Cofre do Jurídico.
+    3. **Teste E2E Real de Venda + 1ª NF-e de Homologação (SEFAZ-ES):** Vitrine (`CartDrawer` + Frete) ➔ Mercado Pago Checkout Pro (PIX) ➔ Webhook ➔ Esteira `Depto 02` ➔ 1ª NF-e Homologação no Bling ➔ `Depto 04` Dimona.
+
+---
+
+## 1.0-AAAAAAAAAAAAAAAA. Histórico da Sessão Anterior (10/12/2026 · Tarde/Noite)
+
+*   **💳 MERCADO PAGO CHECKOUT PRO (PRODUÇÃO OFICIAL) — 100% CONECTADO, HOMOLOGADO AO VIVO & GUARDADO NO COFRE (`PERPTUOGUSTAVO`) ✅:**
     *   Geradas com o titular Gustavo as **Credenciais de Produção** no Mercado Pago Developers (`MERCADOPAGO_ACCESS_TOKEN` + `NEXT_PUBLIC_MERCADOPAGO_PUBLIC_KEY`).
     *   Ajustados e validados no [`.env`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/.env) local (`MERCADOPAGO_ACCESS_TOKEN`, `NEXT_PUBLIC_MERCADOPAGO_PUBLIC_KEY` e correção da duplicação em `BLING_REDIRECT_URI`) e sincronizados na VPS Contabo via deploy do Genera.
-    *   **Validação ao Vivo em `https://avasemlimites.com.br/admin/engenharia` (`Depto 03 · Arquitetura & TI`):** Botão **`Testar Token Mercado Pago`** retornou selo verde oficial **`Mercado Pago respondeu OK · Conta: PERPTUOGUSTAVO`** (após identificar e substituir o token inicial de `Credenciais de teste` / `TESTUSER` e corrigir os últimos dígitos truncados na cópia).
+    *   **Validação ao Vivo em `https://avasemlimites.com.br/admin/engenharia` (`Depto 03 · Arquitetura & TI`):** Botão **`Testar Token Mercado Pago`** retornou selo verde oficial **`Mercado Pago respondeu OK · Conta: PERPTUOGUSTAVO`**.
+    *   Credenciais de produção salvas e cifradas em **AES-256-GCM** no **Cofre Unificado do `Depto 01 · Jurídico`** (`🔑 Senhas & Acessos ➔ Bancos & Gateways`), além de backup do `.env` em `📁 Arquivos em Subpastas`.
     *   **Tríade de Produção Completa e Ativa na VPS:** **Dimona API v2 (300 DPI)** + **Bling ERP v3 (OAuth 2.0)** + **Mercado Pago Checkout Pro Produção (PIX & Cartão)**.
-    *   Credenciais de produção armazenadas pelo Genera no **Cofre Unificado do `Depto 01 · Jurídico`** (`🔑 Senhas & Acessos`).
-*   **🛡️ BLINDAGEM ADMINISTRATIVA — RESERVA INK (CONTAS ARMANDO & GUSTAVO):**
-    *   **Conta Armando (`sinkando@gmail.com`):** Assinatura formalmente **cancelada** em `Minha assinatura` (bloqueando renovação de `10/01/2027`) e ticket **`#XWQ24R`** aberto exigindo estorno da cobrança indevida de `R$ 159,00` de `10/12/2026` (com plano B via `Reportar problema` no Nubank caso demorem).
-    *   **Conta Gustavo:** Auditada em janela anônima e confirmada como **`Suspenso`** (encerramento automático em `19/12/2026`, zero risco de cobrança) com a fatura de `19/11/2026` já **`Estornado`**.
-*   **🎯 PRÓXIMAS TAREFAS (VIRADA OFICIAL DE PRODUÇÃO):**
-    1. **Subir `e-CNPJ A1 (.pfx)` novo no Bling** e anotar validade no `Depto 01 · Jurídico` (e guardar cópia no Cofre `Assinaturas & Certificados`).
-    2. **Teste E2E Real de Venda (R$ 1,00 / peça teste):** Vitrine (`CartDrawer` + Frete) ➔ Mercado Pago Checkout Pro (PIX) ➔ Webhook ➔ Esteira `Depto 02` ➔ Emissão real da 1ª NF-e no Bling ➔ `Depto 04` Dimona.
-    3. *(Refino UX opcional):* Exibir o feedback do botão `Testar Token Mercado Pago` também inline no sub-card do `Depto 03 · Arquitetura & TI` (além do banner no topo).
+*   **🧾 BLING ERP — CONFIGURAÇÃO FISCAL 100% PRONTA PARA 1ª NF-e DE HOMOLOGAÇÃO + `e-CNPJ A1` RENOVADO ✅:**
+    *   Configurações de NF-e conferidas e salvas no Bling: **Layout `4.00`**, **Ambiente `2 - Homologação (teste)`**, `Lançar estoque` desativado (ideal PoD), frete `0 - CIF` e numeração automática (Série `1` · Número `1`).
+    *   **Naturezas de Operação (18 regras do MEI Comércio)** cadastradas no Bling com **`Venda de mercadoria a não contribuinte`** como **`padrão venda`** e **`Devolução de venda`** como **`devolução (entrada)`**.
+    *   Auditado [`src/lib/blingClient.ts`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/lib/blingClient.ts) (`createBlingNfe`): já envia `NCM 6109.10.00`, `origem: 0`, `unidade: UN`, CPF e endereço completo.
+    *   **Novo Certificado `e-CNPJ A1` (1 ano · até dez/2027):** Renovado pelo Gustavo na **AC SyngularID / AR Sic** (Protocolo **`vhx-zkkm-fh9`**, termo em [`docs/DOCS_EMPRESA/termoTitularidade.pdf`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/docs/DOCS_EMPRESA/termoTitularidade.pdf)). Falta apenas o Gustavo recuperar o **código de emissão de 6 dígitos** via biometria facial no **app Syn** no celular dele amanhã ➔ gerar o `.pfx` + senha ➔ subir no Bling (`Configurações ⚙️ ➔ Certificado Digital`) e guardar cópia no Cofre do Jurídico.
+*   **🎨 `AvaMockupStudio` — REFINO VISUAL CIRÚRGICO ([`AvaMockupStudio.tsx`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/admin/marketing/AvaMockupStudio.tsx#L2484-L2552)) ✅:**
+    *   Barra de espectro de cor afinada de `10px` ➔ **`6px`** (mesma espessura da barra de tamanho) e bloco de **Tamanho** (slider + `Centralizar | Peito / Logo | Full Dimona`) envolto no mesmo card padronizado (`#FAFAFC`, borda `1px`). Validado pelo Genera!
+*   **🛡️ BLINDAGEM ADMINISTRATIVA — RESERVA INK (CONTAS ARMANDO & GUSTAVO) ✅:**
+    *   **Conta Armando (`sinkando@gmail.com`):** Assinatura formalmente **cancelada** em `Minha assinatura` (bloqueando renovação de `10/01/2027`) e ticket **`#XWQ24R`** aberto exigindo estorno da cobrança indevida de `R$ 159,00` de `10/12/2026` (plano B: `Reportar problema` no Nubank).
+    *   **Conta Gustavo:** Auditada em janela anônima e confirmada como **`Suspenso`** (encerramento `19/12/2026`, zero risco de cobrança) com fatura de `19/11/2026` já **`Estornado`**.
+*   **🎯 PRÓXIMAS TAREFAS (11/12/2026 — VIRADA OFICIAL + `DR. COUNTER` + `/admin/arquitetura`):**
+    1. **Finalizar emissão do `e-CNPJ A1 (.pfx)` (Protocolo `vhx-zkkm-fh9`):** Gustavo recupera código de 6 dígitos no **app Syn** (biometria facial) ➔ baixar `.pfx` + definir senha ➔ subir no Bling + guardar no Cofre (`Assinaturas & Certificados` + `Certificados & Fiscal`).
+    2. **Teste E2E Real de Venda + 1ª NF-e de Homologação (SEFAZ-ES):** Vitrine (`CartDrawer` + Frete) ➔ Mercado Pago Checkout Pro (PIX) ➔ Webhook ➔ Esteira `Depto 02` ➔ 1ª NF-e Homologação no Bling ➔ `Depto 04` Dimona.
+    3. **Rota Oficial `/admin/arquitetura`:** Renomear rota `/admin/engenharia` ➔ **`/admin/arquitetura`** (Armando é Arquiteto), mantendo redirect automático de `/admin/engenharia` para compatibilidade.
+    4. **Plano de Implantação — Fluxo de Caixa Real + `Dr. Counter` (`Depto 02 · Financeiro`):**
+       * **Fase 1:** `/api/financeiro/fluxo-caixa` (Entradas reais MP + Taxas MP + Saídas Dimona + Custos Fixos da Matriz + **Termômetro Teto MEI `R$ 81.000/ano`**) + card retrátil `Fluxo de Caixa Real` no `Depto 02`.
+       * **Fase 2:** **`Dr. Counter`** (`/api/dr-counter/chat` — Agente Contador IA Especialista da AVA em Gemini sob demanda, com leitura viva do Fluxo de Caixa + NF-es Bling + MEI/CRT 4 + SEFAZ-ES + PoD Dimona + Reforma Tributária IBS/CBS) + card retrátil no `Depto 02`.
+       * **Fase 3 (Pós-1ª NF-e):** Espelhamento opcional de `Contas a Receber / Contas a Pagar` via API v3 do Bling.
+    5. *(Refino UX opcional):* Exibir o feedback do botão `Testar Token Mercado Pago` também inline no sub-card do `Depto 03`.
 
 ---
 

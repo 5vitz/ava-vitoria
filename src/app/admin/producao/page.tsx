@@ -680,7 +680,7 @@ export default function ProducaoPage() {
                   </div>
                   <div className={styles.innerRowItem}>
                     <span className={styles.textMutedSmall}>Conexão Técnica OAuth</span>
-                    <Link href="/admin/engenharia" className={styles.textPrimaryBold}>
+                    <Link href="/admin/arquitetura" className={styles.textPrimaryBold}>
                       Depto 03 · Arquitetura &amp; TI ↗
                     </Link>
                   </div>
