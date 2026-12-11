@@ -120,58 +120,54 @@ const CANVAS_DPR = 3;
 const ZOOM_STEPS = [1, 1.6, 2.2, 2.8, 3.4, 4] as const;
 const OFFICIAL_AVA_LOGO_URL = '/imagens/LOGO-SEM-LIMITES-PRETO.svg';
 
+const ARTISTIC_GARMENT_SCALE = 2; // 1200×1480 para máxima nitidez de gola canelada e trama
+
 interface ArtisticGarmentAsset {
-  cutoutCanvas: HTMLCanvasElement;
-  displacementMap: Float32Array; // valores normalizados -1..+1 (relevo das dobras)
-  shadingCanvas: HTMLCanvasElement; // mapa de luz/sombra em tons de cinza centrado em 128
+  cutoutCanvas: HTMLCanvasElement; // 1200×1480 (2× Retina)
+  displacementMap: Float32Array; // 600×740 normalizado -1..+1 (relevo das dobras)
+  shadingCanvas: HTMLCanvasElement; // 1200×1480 mapa de luz/sombra centrado em 128
 }
 
-// Recorta fundo branco puro da foto artística (BFS das bordas) e extrai Mapa de Deslocamento + Luz/Sombra
+// Recorta fundo branco puro da foto artística (BFS das bordas), faz auto-trim alinhado ao molde técnico
+// e gera cutoutCanvas 2× Retina + Displacement Map + Shading Canvas
 function prepareArtisticGarmentAssets(img: HTMLImageElement): ArtisticGarmentAsset | null {
-  const c = document.createElement('canvas');
-  c.width = CANVAS_W;
-  c.height = CANVAS_H;
-  const ctx = c.getContext('2d');
-  if (!ctx) return null;
+  const natW = img.naturalWidth || 900;
+  const natH = img.naturalHeight || 1200;
 
-  ctx.fillStyle = '#FFFFFF';
-  ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
+  // Passo A: Recorte BFS na resolução nativa (ou limitada a 1600px) para preservar 100% dos pixels originais
+  const workScale = Math.min(1, 1600 / Math.max(natW, natH));
+  const wW = Math.max(1, Math.round(natW * workScale));
+  const wH = Math.max(1, Math.round(natH * workScale));
 
-  // Encaixa o molde 3:4 proporcionalmente ocupando bem o palco 600×740
-  const imgAspect = img.naturalWidth > 0 ? img.naturalWidth / img.naturalHeight : 0.75;
-  let drawW = CANVAS_W * 1.06;
-  let drawH = drawW / imgAspect;
-  if (drawH > CANVAS_H * 1.04) {
-    drawH = CANVAS_H * 1.04;
-    drawW = drawH * imgAspect;
-  }
-  const dx = (CANVAS_W - drawW) / 2;
-  const dy = (CANVAS_H - drawH) / 2 - 6;
-  ctx.drawImage(img, dx, dy, drawW, drawH);
+  const workCanvas = document.createElement('canvas');
+  workCanvas.width = wW;
+  workCanvas.height = wH;
+  const wCtx = workCanvas.getContext('2d');
+  if (!wCtx) return null;
+  wCtx.drawImage(img, 0, 0, wW, wH);
 
-  const imgData = ctx.getImageData(0, 0, CANVAS_W, CANVAS_H);
-  const data = imgData.data;
-  const total = CANVAS_W * CANVAS_H;
+  const wImgData = wCtx.getImageData(0, 0, wW, wH);
+  const wData = wImgData.data;
+  const wTotal = wW * wH;
 
-  // 1) BFS flood-fill a partir das bordas para remover fundo branco puro (#FFFFFF)
-  const visited = new Uint8Array(total);
-  const queue = new Int32Array(total);
+  const visited = new Uint8Array(wTotal);
+  const queue = new Int32Array(wTotal);
   let head = 0;
   let tail = 0;
 
   const isBgPixel = (idx: number) => {
     const p = idx * 4;
-    const r = data[p];
-    const g = data[p + 1];
-    const b = data[p + 2];
+    const r = wData[p];
+    const g = wData[p + 1];
+    const b = wData[p + 2];
     const maxC = Math.max(r, g, b);
     const minC = Math.min(r, g, b);
     return minC > 240 && maxC - minC < 14;
   };
 
-  for (let x = 0; x < CANVAS_W; x++) {
+  for (let x = 0; x < wW; x++) {
     const topIdx = x;
-    const botIdx = (CANVAS_H - 1) * CANVAS_W + x;
+    const botIdx = (wH - 1) * wW + x;
     if (isBgPixel(topIdx)) {
       visited[topIdx] = 1;
       queue[tail++] = topIdx;
@@ -181,9 +177,9 @@ function prepareArtisticGarmentAssets(img: HTMLImageElement): ArtisticGarmentAss
       queue[tail++] = botIdx;
     }
   }
-  for (let y = 1; y < CANVAS_H - 1; y++) {
-    const leftIdx = y * CANVAS_W;
-    const rightIdx = y * CANVAS_W + (CANVAS_W - 1);
+  for (let y = 1; y < wH - 1; y++) {
+    const leftIdx = y * wW;
+    const rightIdx = y * wW + (wW - 1);
     if (isBgPixel(leftIdx)) {
       visited[leftIdx] = 1;
       queue[tail++] = leftIdx;
@@ -196,15 +192,15 @@ function prepareArtisticGarmentAssets(img: HTMLImageElement): ArtisticGarmentAss
 
   while (head < tail) {
     const curr = queue[head++];
-    const cx = curr % CANVAS_W;
-    const cy = (curr - cx) / CANVAS_W;
-    data[curr * 4 + 3] = 0;
+    const cx = curr % wW;
+    const cy = (curr - cx) / wW;
+    wData[curr * 4 + 3] = 0;
 
     const neighbors = [
       cx > 0 ? curr - 1 : -1,
-      cx < CANVAS_W - 1 ? curr + 1 : -1,
-      cy > 0 ? curr - CANVAS_W : -1,
-      cy < CANVAS_H - 1 ? curr + CANVAS_W : -1,
+      cx < wW - 1 ? curr + 1 : -1,
+      cy > 0 ? curr - wW : -1,
+      cy < wH - 1 ? curr + wW : -1,
     ];
     for (let k = 0; k < 4; k++) {
       const nb = neighbors[k];
@@ -215,52 +211,124 @@ function prepareArtisticGarmentAssets(img: HTMLImageElement): ArtisticGarmentAss
     }
   }
 
-  // Suaviza 1px de borda (anti-halo)
-  const alphaCopy = new Uint8Array(total);
-  for (let i = 0; i < total; i++) alphaCopy[i] = data[i * 4 + 3];
-  for (let y = 1; y < CANVAS_H - 1; y++) {
-    for (let x = 1; x < CANVAS_W - 1; x++) {
-      const idx = y * CANVAS_W + x;
+  // Suaviza 1px de borda + calcula bounding box real da silhueta da camiseta
+  let minX = wW;
+  let minY = wH;
+  let maxX = 0;
+  let maxY = 0;
+  const alphaCopy = new Uint8Array(wTotal);
+  for (let i = 0; i < wTotal; i++) alphaCopy[i] = wData[i * 4 + 3];
+
+  for (let y = 1; y < wH - 1; y++) {
+    for (let x = 1; x < wW - 1; x++) {
+      const idx = y * wW + x;
+      if (alphaCopy[idx] > 180) {
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
+      }
       if (alphaCopy[idx] === 255) {
         const bgNeighbors =
           (alphaCopy[idx - 1] === 0 ? 1 : 0) +
           (alphaCopy[idx + 1] === 0 ? 1 : 0) +
-          (alphaCopy[idx - CANVAS_W] === 0 ? 1 : 0) +
-          (alphaCopy[idx + CANVAS_W] === 0 ? 1 : 0);
+          (alphaCopy[idx - wW] === 0 ? 1 : 0) +
+          (alphaCopy[idx + wW] === 0 ? 1 : 0);
         if (bgNeighbors > 0) {
-          data[idx * 4 + 3] = Math.round(255 * (1 - bgNeighbors * 0.2));
+          wData[idx * 4 + 3] = Math.round(255 * (1 - bgNeighbors * 0.2));
         }
       }
     }
   }
-  ctx.putImageData(imgData, 0, 0);
+  wCtx.putImageData(wImgData, 0, 0);
 
-  // 2) Extrai luminância média da malha para construir o Displacement Map + Shading Canvas
-  const lumRaw = new Float32Array(total);
+  if (maxX <= minX || maxY <= minY) {
+    minX = 0;
+    minY = 0;
+    maxX = wW - 1;
+    maxY = wH - 1;
+  }
+
+  // Passo B: Re-enquadra a camiseta recortada em 2× Retina (1200×1480) alinhada à silhueta do molde técnico
+  const trimW = maxX - minX + 1;
+  const trimH = maxY - minY + 1;
+  const hiW = CANVAS_W * ARTISTIC_GARMENT_SCALE;
+  const hiH = CANVAS_H * ARTISTIC_GARMENT_SCALE;
+
+  const cutoutCanvas = document.createElement('canvas');
+  cutoutCanvas.width = hiW;
+  cutoutCanvas.height = hiH;
+  const hiCtx = cutoutCanvas.getContext('2d');
+  if (!hiCtx) return null;
+  hiCtx.imageSmoothingEnabled = true;
+  hiCtx.imageSmoothingQuality = 'high';
+
+  // Alinhamento preciso: gola no topo ~y=72, largura máxima ~544 (em coordenadas lógicas 600×740)
+  const targetMaxW = 548 * ARTISTIC_GARMENT_SCALE;
+  const targetMaxH = 610 * ARTISTIC_GARMENT_SCALE;
+  const fitScale = Math.min(targetMaxW / trimW, targetMaxH / trimH);
+  const dstW = trimW * fitScale;
+  const dstH = trimH * fitScale;
+  const dstX = (hiW - dstW) / 2;
+  const dstY = 66 * ARTISTIC_GARMENT_SCALE;
+  hiCtx.drawImage(workCanvas, minX, minY, trimW, trimH, dstX, dstY, dstW, dstH);
+
+  // Passo C: Shading Canvas 2× Retina (preserva micro-textura de malha e dobras sobre a tinta)
+  const hiData = hiCtx.getImageData(0, 0, hiW, hiH).data;
+  const hiTotal = hiW * hiH;
   let lumSum = 0;
   let lumCount = 0;
-  for (let i = 0; i < total; i++) {
+  for (let i = 0; i < hiTotal; i += 4) {
     const p = i * 4;
-    if (data[p + 3] > 180) {
-      const l = 0.299 * data[p] + 0.587 * data[p + 1] + 0.114 * data[p + 2];
-      lumRaw[i] = l;
-      lumSum += l;
+    if (hiData[p + 3] > 180) {
+      lumSum += 0.299 * hiData[p] + 0.587 * hiData[p + 1] + 0.114 * hiData[p + 2];
       lumCount++;
-    } else {
-      lumRaw[i] = -1;
     }
   }
   const meanLum = lumCount > 0 ? lumSum / lumCount : 225;
 
-  // Normaliza desvios em torno da luminância média da camiseta (-1..+1)
+  const shadingCanvas = document.createElement('canvas');
+  shadingCanvas.width = hiW;
+  shadingCanvas.height = hiH;
+  const sCtx = shadingCanvas.getContext('2d');
+  if (sCtx) {
+    const sImg = sCtx.createImageData(hiW, hiH);
+    const sData = sImg.data;
+    for (let i = 0; i < hiTotal; i++) {
+      const p = i * 4;
+      const a = hiData[p + 3];
+      if (a > 0) {
+        const l = 0.299 * hiData[p] + 0.587 * hiData[p + 1] + 0.114 * hiData[p + 2];
+        const normVal = Math.max(-1, Math.min(1, (l - meanLum) / 34));
+        const v = Math.max(0, Math.min(255, Math.round(128 + normVal * 78)));
+        sData[p] = v;
+        sData[p + 1] = v;
+        sData[p + 2] = v;
+        sData[p + 3] = a;
+      }
+    }
+    sCtx.putImageData(sImg, 0, 0);
+  }
+
+  // Passo D: Displacement Map em 600×740 suavizado (box-blur 3×3 × 2 passadas) para dobras fluidas sem ruído
+  const mapCanvas = document.createElement('canvas');
+  mapCanvas.width = CANVAS_W;
+  mapCanvas.height = CANVAS_H;
+  const mCtx = mapCanvas.getContext('2d');
+  const total = CANVAS_W * CANVAS_H;
   const norm = new Float32Array(total);
-  for (let i = 0; i < total; i++) {
-    if (lumRaw[i] >= 0) {
-      norm[i] = Math.max(-1, Math.min(1, (lumRaw[i] - meanLum) / 34));
+  if (mCtx) {
+    mCtx.drawImage(cutoutCanvas, 0, 0, CANVAS_W, CANVAS_H);
+    const mData = mCtx.getImageData(0, 0, CANVAS_W, CANVAS_H).data;
+    for (let i = 0; i < total; i++) {
+      const p = i * 4;
+      if (mData[p + 3] > 180) {
+        const l = 0.299 * mData[p] + 0.587 * mData[p + 1] + 0.114 * mData[p + 2];
+        norm[i] = Math.max(-1, Math.min(1, (l - meanLum) / 34));
+      }
     }
   }
 
-  // Box blur 3×3 (2 passadas) no displacement map para dobras suaves sem serrilhar a estampa
   const blurPass = (src: Float32Array): Float32Array => {
     const out = new Float32Array(total);
     for (let y = 1; y < CANVAS_H - 1; y++) {
@@ -284,55 +352,44 @@ function prepareArtisticGarmentAssets(img: HTMLImageElement): ArtisticGarmentAss
   };
   const displacementMap = blurPass(blurPass(norm));
 
-  // 3) Shading Canvas (neutro #808080 = 128 para hard-light/overlay projetar luz e sombra da dobra na tinta)
-  const shadingCanvas = document.createElement('canvas');
-  shadingCanvas.width = CANVAS_W;
-  shadingCanvas.height = CANVAS_H;
-  const sCtx = shadingCanvas.getContext('2d');
-  if (sCtx) {
-    const sImg = sCtx.createImageData(CANVAS_W, CANVAS_H);
-    const sData = sImg.data;
-    for (let i = 0; i < total; i++) {
-      const p = i * 4;
-      const a = data[p + 3];
-      if (a > 0) {
-        const v = Math.max(0, Math.min(255, Math.round(128 + norm[i] * 78)));
-        sData[p] = v;
-        sData[p + 1] = v;
-        sData[p + 2] = v;
-        sData[p + 3] = a;
-      }
-    }
-    sCtx.putImageData(sImg, 0, 0);
-  }
-
-  return { cutoutCanvas: c, displacementMap, shadingCanvas };
+  return { cutoutCanvas, displacementMap, shadingCanvas };
 }
 
-// Aplica Displacement Map (filtro Deslocamento estilo Photoshop) apenas na bounding box da camada (60 FPS)
+// Aplica Displacement Map (filtro Deslocamento estilo Photoshop) em 3× Retina (CANVAS_DPR) para nitidez navalha!
 function buildDisplacedLayerCanvas(
   source: HTMLImageElement | HTMLCanvasElement,
   rect: { x: number; y: number; w: number; h: number },
   displacementMap: Float32Array,
   strengthPercent: number
-): { canvas: HTMLCanvasElement; drawX: number; drawY: number } {
-  const pad = 16;
-  const outW = Math.max(4, Math.ceil(rect.w) + pad * 2);
-  const outH = Math.max(4, Math.ceil(rect.h) + pad * 2);
+): { canvas: HTMLCanvasElement; drawX: number; drawY: number; drawW: number; drawH: number } {
+  const pad = 14;
   const drawX = Math.floor(rect.x) - pad;
   const drawY = Math.floor(rect.y) - pad;
+  const drawW = Math.max(4, Math.ceil(rect.w) + pad * 2);
+  const drawH = Math.max(4, Math.ceil(rect.h) + pad * 2);
+
+  // Renderiza em 3× Retina (CANVAS_DPR) para manter 100% da nitidez da Arte e da Logo até em zoom 400%
+  const dpr = CANVAS_DPR;
+  const outW = Math.round(drawW * dpr);
+  const outH = Math.round(drawH * dpr);
 
   const srcCanvas = document.createElement('canvas');
   srcCanvas.width = outW;
   srcCanvas.height = outH;
   const srcCtx = srcCanvas.getContext('2d');
-  if (!srcCtx) return { canvas: srcCanvas, drawX, drawY };
+  if (!srcCtx) return { canvas: srcCanvas, drawX, drawY, drawW, drawH };
   srcCtx.imageSmoothingEnabled = true;
   srcCtx.imageSmoothingQuality = 'high';
-  srcCtx.drawImage(source, rect.x - drawX, rect.y - drawY, rect.w, rect.h);
+  srcCtx.drawImage(
+    source,
+    (rect.x - drawX) * dpr,
+    (rect.y - drawY) * dpr,
+    rect.w * dpr,
+    rect.h * dpr
+  );
 
   if (strengthPercent <= 0) {
-    return { canvas: srcCanvas, drawX, drawY };
+    return { canvas: srcCanvas, drawX, drawY, drawW, drawH };
   }
 
   const srcData = srcCtx.getImageData(0, 0, outW, outH).data;
@@ -340,24 +397,25 @@ function buildDisplacedLayerCanvas(
   outCanvas.width = outW;
   outCanvas.height = outH;
   const outCtx = outCanvas.getContext('2d');
-  if (!outCtx) return { canvas: srcCanvas, drawX, drawY };
+  if (!outCtx) return { canvas: srcCanvas, drawX, drawY, drawW, drawH };
 
   const outImg = outCtx.createImageData(outW, outH);
   const dst = outImg.data;
-  const maxShift = (strengthPercent / 100) * 11; // até ±11px de deslocamento orgânico
+  const maxShiftPx = (strengthPercent / 100) * 10 * dpr; // deslocamento proporcional em pixels 3× Retina
+  const invDpr = 1 / dpr;
 
   for (let y = 0; y < outH; y++) {
-    const cy = drawY + y;
-    const clampedCy = cy < 0 ? 0 : cy >= CANVAS_H ? CANVAS_H - 1 : cy;
-    const mapRow = clampedCy * CANVAS_W;
+    const cyF = drawY + y * invDpr;
+    const cy = cyF < 0 ? 0 : cyF >= CANVAS_H - 1 ? CANVAS_H - 1 : Math.floor(cyF);
+    const mapRow = cy * CANVAS_W;
 
     for (let x = 0; x < outW; x++) {
-      const cx = drawX + x;
-      const clampedCx = cx < 0 ? 0 : cx >= CANVAS_W ? CANVAS_W - 1 : cx;
-      const disp = displacementMap[mapRow + clampedCx];
+      const cxF = drawX + x * invDpr;
+      const cx = cxF < 0 ? 0 : cxF >= CANVAS_W - 1 ? CANVAS_W - 1 : Math.floor(cxF);
+      const disp = displacementMap[mapRow + cx];
 
-      const sx = x + disp * maxShift;
-      const sy = y + disp * maxShift * 0.75;
+      const sx = x + disp * maxShiftPx;
+      const sy = y + disp * maxShiftPx * 0.75;
 
       const x0 = Math.floor(sx);
       const y0 = Math.floor(sy);
@@ -397,7 +455,7 @@ function buildDisplacedLayerCanvas(
   }
 
   outCtx.putImageData(outImg, 0, 0);
-  return { canvas: outCanvas, drawX, drawY };
+  return { canvas: outCanvas, drawX, drawY, drawW, drawH };
 }
 
 function drawGarmentBase(
@@ -1350,14 +1408,14 @@ export default function AvaMockupStudio({
         let tinted = tintedGarmentCacheRef.current.get(tintKey);
         if (!tinted) {
           const off = document.createElement('canvas');
-          off.width = CANVAS_W;
-          off.height = CANVAS_H;
+          off.width = cutoutBase.width;
+          off.height = cutoutBase.height;
           const offCtx = off.getContext('2d');
           if (offCtx) {
             offCtx.drawImage(cutoutBase, 0, 0);
             offCtx.globalCompositeOperation = 'source-in';
             offCtx.fillStyle = colorHex;
-            offCtx.fillRect(0, 0, CANVAS_W, CANVAS_H);
+            offCtx.fillRect(0, 0, off.width, off.height);
 
             offCtx.globalCompositeOperation = 'multiply';
             offCtx.drawImage(cutoutBase, 0, 0);
@@ -1377,7 +1435,7 @@ export default function AvaMockupStudio({
             tintedGarmentCacheRef.current.set(tintKey, tinted);
           }
         }
-        targetCtx.drawImage(tinted || cutoutBase, 0, 0);
+        targetCtx.drawImage(tinted || cutoutBase, 0, 0, CANVAS_W, CANVAS_H);
         targetCtx.restore();
       } else {
         drawGarmentBase(targetCtx, colorHex, modelSpec.garmentSilhouette, side);
@@ -1386,7 +1444,7 @@ export default function AvaMockupStudio({
       const box = getPrintBoxForSide(side);
       const sideCfg = placement[side];
 
-      // Helper para desenhar uma camada no modo Técnico ou Artístico (Displacement + Blend Mode + Luz/Sombra)
+      // Helper para desenhar uma camada no modo Técnico ou Artístico (Displacement 3× Retina + Blend Mode + Luz/Sombra)
       const drawLayerWithPhysics = (
         source: HTMLImageElement | HTMLCanvasElement,
         rect: { x: number; y: number; w: number; h: number },
@@ -1404,31 +1462,47 @@ export default function AvaMockupStudio({
           displacementStrength
         );
 
-        // 1) Aplica a camada deslocada com o Modo de Mesclagem escolhido e Opacidade da Tinta
+        // 1) Aplica a camada deslocada (3× Retina) com o Modo de Mesclagem escolhido e Opacidade da Tinta
         targetCtx.save();
         targetCtx.globalCompositeOperation = blendMode;
         targetCtx.globalAlpha = Math.max(0.1, Math.min(1, inkOpacity / 100));
-        targetCtx.drawImage(displaced.canvas, displaced.drawX, displaced.drawY);
+        targetCtx.drawImage(
+          displaced.canvas,
+          displaced.drawX,
+          displaced.drawY,
+          displaced.drawW,
+          displaced.drawH
+        );
         targetCtx.restore();
 
-        // 2) Passagem de Luz & Sombra do Tecido recortada exclusivamente no contorno da estampa
+        // 2) Passagem de Luz & Sombra do Tecido (3× Retina) recortada exclusivamente no contorno da estampa
         if (fabricShading > 0) {
           const shadeMask = document.createElement('canvas');
           shadeMask.width = displaced.canvas.width;
           shadeMask.height = displaced.canvas.height;
           const smCtx = shadeMask.getContext('2d');
           if (smCtx) {
+            smCtx.imageSmoothingEnabled = true;
+            smCtx.imageSmoothingQuality = 'high';
             smCtx.drawImage(displaced.canvas, 0, 0);
             smCtx.globalCompositeOperation = 'source-in';
             smCtx.drawImage(
               artisticAsset.shadingCanvas,
-              -displaced.drawX,
-              -displaced.drawY
+              -displaced.drawX * CANVAS_DPR,
+              -displaced.drawY * CANVAS_DPR,
+              CANVAS_W * CANVAS_DPR,
+              CANVAS_H * CANVAS_DPR
             );
             targetCtx.save();
             targetCtx.globalCompositeOperation = 'hard-light';
             targetCtx.globalAlpha = (fabricShading / 100) * 0.85;
-            targetCtx.drawImage(shadeMask, displaced.drawX, displaced.drawY);
+            targetCtx.drawImage(
+              shadeMask,
+              displaced.drawX,
+              displaced.drawY,
+              displaced.drawW,
+              displaced.drawH
+            );
             targetCtx.restore();
           }
         }
@@ -2753,12 +2827,12 @@ export default function AvaMockupStudio({
                     Dobra, Luz &amp; Mesclagem ({isEditingLogo ? '2ª Camada · Logo' : '1ª Camada · Arte'})
                   </span>
                   {currentLogoCfg && (
-                    <div style={{ display: 'inline-flex', gap: '4px' }}>
+                    <div style={{ display: 'inline-flex', gap: '4px', flexWrap: 'wrap' }}>
                       <button
                         type="button"
                         onClick={() => setActiveLayer('art')}
                         className={`${studioStyles.artTypeBtn} ${
-                          !isEditingLogo ? studioStyles.artTypeBtnActive : ''
+                          activeLayer === 'art' ? studioStyles.artTypeBtnActive : ''
                         }`}
                         style={{ padding: '2px 8px', fontSize: '10.5px' }}
                       >
@@ -2768,11 +2842,31 @@ export default function AvaMockupStudio({
                         type="button"
                         onClick={() => setActiveLayer('logo')}
                         className={`${studioStyles.artTypeBtn} ${
-                          isEditingLogo ? studioStyles.artTypeBtnActive : ''
+                          activeLayer === 'logo' ? studioStyles.artTypeBtnActive : ''
                         }`}
                         style={{ padding: '2px 8px', fontSize: '10.5px' }}
                       >
                         2ª Logo
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const next = activeLayer === 'both' ? 'art' : 'both';
+                          setActiveLayer(next);
+                          setStatusMsg(
+                            next === 'both'
+                              ? 'Arte + Logo agrupadas! Arraste, redimensione ou use as setas para mover juntas.'
+                              : 'Camadas desagrupadas.'
+                          );
+                          canvasRef.current?.focus();
+                        }}
+                        className={`${studioStyles.artTypeBtn} ${
+                          activeLayer === 'both' ? studioStyles.artTypeBtnActive : ''
+                        }`}
+                        style={{ padding: '2px 8px', fontSize: '10.5px' }}
+                        title="Agrupa Arte + Logo (ou Shift + Clique no palco) para mover e redimensionar juntas"
+                      >
+                        {activeLayer === 'both' ? 'Agrupadas ✓' : 'Agrupar (Shift)'}
                       </button>
                     </div>
                   )}
