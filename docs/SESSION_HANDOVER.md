@@ -4,7 +4,29 @@ Este documento é a nossa âncora de persistência para as sessões de planejame
 
 ---
 
-## 1. O que realizamos nesta sessão (Estado Atual — 11/12/2026 · Madrugada)
+## 1. O que realizamos nesta sessão (Estado Atual — 11/12/2026 · Tarde/Noite)
+
+*   **🔐 `e-CNPJ A1` EMITIDO, INSTALADO NO BLING (`A1 - Servidor` · VÁLIDO ATÉ `09/12/2027`) & BLINDADO NO COFRE ✅:**
+    *   Recuperado o código de emissão `QVD792` (Protocolo `VHX-ZKKM-FH9`), emitido e baixado o arquivo `.pfx` na **AC SyngularID** (`docs/DOCS_EMPRESA/55.197.681 GUSTAVO HAUEISEN ZIMERER PERPETUO_55197681000111.pfx`, protegido fora do Git pelo `.gitignore`).
+    *   Certificado instalado e salvo no **Bling ERP** (`A1 - Servidor`, válido até **`09/12/2027`**) e arquivado com senha e termo no **Cofre do `Depto 01 · Jurídico`** (`Assinaturas & Certificados`), devidamente trancado.
+*   **🧾 1ª NF-e DE HOMOLOGAÇÃO (`#000001` · SÉRIE 1) AUTORIZADA DE PRIMEIRA NA SEFAZ-ES + DANFE COM LOGO AVA ✅:**
+    *   Emitida e autorizada com **zero rejeição** pela SEFAZ-ES (**Protocolo `332260000272421`**, `11/12/2026 19:09:30`), validando `CNPJ 55.197.681/0001-11`, `IE 084432438`, `CRT 4 (MEI)`, `CSOSN 0102`, `CFOP 5.102`, `NCM 6109.10.00`, campos da Reforma Tributária (`IBS/CBS`) e DANFE oficial estampado com a logo `sem LIMITES ava`.
+    *   Validada ao vivo no nosso painel `Depto 02 · Financeiro` (`Bling Conectado · 1 NF-e(s)` · `Autorizada`).
+*   **🛠️ ENRIQUECIMENTO DE NF-es NO PAINEL ([`src/lib/blingClient.ts`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/lib/blingClient.ts#L313-L370)) ✅:**
+    *   Atualizado `listBlingNfes` para consultar `GET /nfe/{id}` (em lotes de 2) para as notas recentes que vierem sem `valorNota`/`linkDanfe` na listagem resumida do Bling v3 — exibindo **Valor real** e botões clicáveis **`DANFE ↗`** / **`XML ↗`** direto no `Depto 02`.
+*   **🎨 `AvaMockupStudio` — CHAVEADOR `[ Técnico ] | [ Artístico ]` + DISPLACEMENT MAP + MESCLAGEM POR CAMADA ([`AvaMockupStudio.tsx`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/admin/marketing/AvaMockupStudio.tsx)) ✅:**
+    *   Substituído o título do passo 7 pelos 2 botões chaveadores **`Técnico | Artístico`** controlando o mesmo Canvas.
+    *   Gerados e instalados os 2 moldes fotográficos realistas da **Estonada Prime Vintage** (`public/imagens/mockups/tshirt_artistic_front.jpg` e `tshirt_artistic_back.jpg`) com gola canelada, trama de algodão e dobras naturais.
+    *   Motor nativo HTML5 Canvas (zero dependências): recorte BFS + **Displacement Map** (filtro Deslocamento estilo Photoshop na bounding box da camada em 60 FPS) + **Modo de Mesclagem independente por camada** (`Normal | Multiplicação | Sobreposição | Luz Indireta | Luz Direta | Divisão`) + **Luz & Sombra do Tecido sobre a tinta** + **Absorção/Opacidade** + **Fundo selecionável** (`Off-White AVA | Branco Puro | Transparente`) + **Download PNG `1800×2220`**.
+    *   **Área das Propriedades** limpa no modo `Artístico` (mantendo apenas `Lado`, `Dobra/Luz/Mesclagem`, `Termômetro de Cores`, `Tamanho`, `Cor da Camiseta`, `Camisas Salvas` e `Baixar Mockup Artístico`). Validado com `npx tsc --noEmit` (**0 erros**).
+*   **🎯 PRÓXIMAS TAREFAS:**
+    1. **Deploy das novidades locais na VPS Contabo** (ato soberano do Genera) e validação visual do modo **`Artístico`** + revisão dos moldes com o Tripoint.
+    2. **Teste E2E Completo (PIX + Webhook + Fluxo de Caixa + NF-e automática pelo painel AVA):** Vitrine (`CartDrawer` + Frete) ➔ Mercado Pago Checkout Pro (PIX) ➔ Webhook ➔ `Depto 02` ➔ NF-e Bling ➔ `Depto 04` Dimona.
+    3. **Virada Oficial de Produção no Bling:** Trocar ambiente NF-e de `2 - Homologação` ➔ `1 - Produção` no momento da abertura pública da loja.
+
+---
+
+## 1.0-AAAAAAAAAAAAAAAAA. Histórico da Sessão Anterior (11/12/2026 · Madrugada)
 
 *   **📐 ROTA OFICIAL `/admin/arquitetura` + REDIRECT AUTOMÁTICO `/admin/engenharia` + FEEDBACK INLINE MERCADO PAGO ✅:**
     *   Criada rota oficial [`/admin/arquitetura`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/admin/arquitetura/page.tsx) + [`ArquiteturaClient.tsx`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/admin/arquitetura/ArquiteturaClient.tsx) (Armando é Arquiteto), exibindo o feedback do botão **`Testar Token Mercado Pago`** também **inline** dentro do sub-card do gateway.

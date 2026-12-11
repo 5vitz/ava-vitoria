@@ -94,12 +94,311 @@ function getSpectrumBandName(hue: number): string {
   return 'Magenta / Rosa';
 }
 
+type StudioMode = 'technical' | 'artistic';
+type BlendModeOption =
+  | 'source-over'
+  | 'multiply'
+  | 'overlay'
+  | 'soft-light'
+  | 'hard-light'
+  | 'screen';
+type ArtisticBgOption = 'offwhite' | 'white' | 'transparent';
+
+const BLEND_MODE_OPTIONS: Array<{ value: BlendModeOption; label: string; hint: string }> = [
+  { value: 'source-over', label: 'Normal', hint: 'Ideal para malhas escuras + Sombra do Tecido' },
+  { value: 'multiply', label: 'Multiplicação', hint: 'Rei para malhas claras (branco some)' },
+  { value: 'overlay', label: 'Sobreposição', hint: 'Realça contraste e textura das dobras' },
+  { value: 'soft-light', label: 'Luz Indireta', hint: 'Integração suave e vintage na fibra' },
+  { value: 'hard-light', label: 'Luz Direta', hint: 'Cores vibrantes com relevo pronunciado' },
+  { value: 'screen', label: 'Divisão (Screen)', hint: 'Ilumina a estampa sobre malhas escuras' },
+];
+
 // Dimensões lógicas do canvas do Studio (proporção 3:4) + DPR 3x (1800×2220) para nitidez até 400%
 const CANVAS_W = 600;
 const CANVAS_H = 740;
 const CANVAS_DPR = 3;
 const ZOOM_STEPS = [1, 1.6, 2.2, 2.8, 3.4, 4] as const;
 const OFFICIAL_AVA_LOGO_URL = '/imagens/LOGO-SEM-LIMITES-PRETO.svg';
+
+interface ArtisticGarmentAsset {
+  cutoutCanvas: HTMLCanvasElement;
+  displacementMap: Float32Array; // valores normalizados -1..+1 (relevo das dobras)
+  shadingCanvas: HTMLCanvasElement; // mapa de luz/sombra em tons de cinza centrado em 128
+}
+
+// Recorta fundo branco puro da foto artística (BFS das bordas) e extrai Mapa de Deslocamento + Luz/Sombra
+function prepareArtisticGarmentAssets(img: HTMLImageElement): ArtisticGarmentAsset | null {
+  const c = document.createElement('canvas');
+  c.width = CANVAS_W;
+  c.height = CANVAS_H;
+  const ctx = c.getContext('2d');
+  if (!ctx) return null;
+
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
+
+  // Encaixa o molde 3:4 proporcionalmente ocupando bem o palco 600×740
+  const imgAspect = img.naturalWidth > 0 ? img.naturalWidth / img.naturalHeight : 0.75;
+  let drawW = CANVAS_W * 1.06;
+  let drawH = drawW / imgAspect;
+  if (drawH > CANVAS_H * 1.04) {
+    drawH = CANVAS_H * 1.04;
+    drawW = drawH * imgAspect;
+  }
+  const dx = (CANVAS_W - drawW) / 2;
+  const dy = (CANVAS_H - drawH) / 2 - 6;
+  ctx.drawImage(img, dx, dy, drawW, drawH);
+
+  const imgData = ctx.getImageData(0, 0, CANVAS_W, CANVAS_H);
+  const data = imgData.data;
+  const total = CANVAS_W * CANVAS_H;
+
+  // 1) BFS flood-fill a partir das bordas para remover fundo branco puro (#FFFFFF)
+  const visited = new Uint8Array(total);
+  const queue = new Int32Array(total);
+  let head = 0;
+  let tail = 0;
+
+  const isBgPixel = (idx: number) => {
+    const p = idx * 4;
+    const r = data[p];
+    const g = data[p + 1];
+    const b = data[p + 2];
+    const maxC = Math.max(r, g, b);
+    const minC = Math.min(r, g, b);
+    return minC > 240 && maxC - minC < 14;
+  };
+
+  for (let x = 0; x < CANVAS_W; x++) {
+    const topIdx = x;
+    const botIdx = (CANVAS_H - 1) * CANVAS_W + x;
+    if (isBgPixel(topIdx)) {
+      visited[topIdx] = 1;
+      queue[tail++] = topIdx;
+    }
+    if (isBgPixel(botIdx)) {
+      visited[botIdx] = 1;
+      queue[tail++] = botIdx;
+    }
+  }
+  for (let y = 1; y < CANVAS_H - 1; y++) {
+    const leftIdx = y * CANVAS_W;
+    const rightIdx = y * CANVAS_W + (CANVAS_W - 1);
+    if (isBgPixel(leftIdx)) {
+      visited[leftIdx] = 1;
+      queue[tail++] = leftIdx;
+    }
+    if (isBgPixel(rightIdx)) {
+      visited[rightIdx] = 1;
+      queue[tail++] = rightIdx;
+    }
+  }
+
+  while (head < tail) {
+    const curr = queue[head++];
+    const cx = curr % CANVAS_W;
+    const cy = (curr - cx) / CANVAS_W;
+    data[curr * 4 + 3] = 0;
+
+    const neighbors = [
+      cx > 0 ? curr - 1 : -1,
+      cx < CANVAS_W - 1 ? curr + 1 : -1,
+      cy > 0 ? curr - CANVAS_W : -1,
+      cy < CANVAS_H - 1 ? curr + CANVAS_W : -1,
+    ];
+    for (let k = 0; k < 4; k++) {
+      const nb = neighbors[k];
+      if (nb >= 0 && !visited[nb] && isBgPixel(nb)) {
+        visited[nb] = 1;
+        queue[tail++] = nb;
+      }
+    }
+  }
+
+  // Suaviza 1px de borda (anti-halo)
+  const alphaCopy = new Uint8Array(total);
+  for (let i = 0; i < total; i++) alphaCopy[i] = data[i * 4 + 3];
+  for (let y = 1; y < CANVAS_H - 1; y++) {
+    for (let x = 1; x < CANVAS_W - 1; x++) {
+      const idx = y * CANVAS_W + x;
+      if (alphaCopy[idx] === 255) {
+        const bgNeighbors =
+          (alphaCopy[idx - 1] === 0 ? 1 : 0) +
+          (alphaCopy[idx + 1] === 0 ? 1 : 0) +
+          (alphaCopy[idx - CANVAS_W] === 0 ? 1 : 0) +
+          (alphaCopy[idx + CANVAS_W] === 0 ? 1 : 0);
+        if (bgNeighbors > 0) {
+          data[idx * 4 + 3] = Math.round(255 * (1 - bgNeighbors * 0.2));
+        }
+      }
+    }
+  }
+  ctx.putImageData(imgData, 0, 0);
+
+  // 2) Extrai luminância média da malha para construir o Displacement Map + Shading Canvas
+  const lumRaw = new Float32Array(total);
+  let lumSum = 0;
+  let lumCount = 0;
+  for (let i = 0; i < total; i++) {
+    const p = i * 4;
+    if (data[p + 3] > 180) {
+      const l = 0.299 * data[p] + 0.587 * data[p + 1] + 0.114 * data[p + 2];
+      lumRaw[i] = l;
+      lumSum += l;
+      lumCount++;
+    } else {
+      lumRaw[i] = -1;
+    }
+  }
+  const meanLum = lumCount > 0 ? lumSum / lumCount : 225;
+
+  // Normaliza desvios em torno da luminância média da camiseta (-1..+1)
+  const norm = new Float32Array(total);
+  for (let i = 0; i < total; i++) {
+    if (lumRaw[i] >= 0) {
+      norm[i] = Math.max(-1, Math.min(1, (lumRaw[i] - meanLum) / 34));
+    }
+  }
+
+  // Box blur 3×3 (2 passadas) no displacement map para dobras suaves sem serrilhar a estampa
+  const blurPass = (src: Float32Array): Float32Array => {
+    const out = new Float32Array(total);
+    for (let y = 1; y < CANVAS_H - 1; y++) {
+      const row = y * CANVAS_W;
+      for (let x = 1; x < CANVAS_W - 1; x++) {
+        const i = row + x;
+        out[i] =
+          (src[i - CANVAS_W - 1] +
+            src[i - CANVAS_W] +
+            src[i - CANVAS_W + 1] +
+            src[i - 1] +
+            src[i] +
+            src[i + 1] +
+            src[i + CANVAS_W - 1] +
+            src[i + CANVAS_W] +
+            src[i + CANVAS_W + 1]) /
+          9;
+      }
+    }
+    return out;
+  };
+  const displacementMap = blurPass(blurPass(norm));
+
+  // 3) Shading Canvas (neutro #808080 = 128 para hard-light/overlay projetar luz e sombra da dobra na tinta)
+  const shadingCanvas = document.createElement('canvas');
+  shadingCanvas.width = CANVAS_W;
+  shadingCanvas.height = CANVAS_H;
+  const sCtx = shadingCanvas.getContext('2d');
+  if (sCtx) {
+    const sImg = sCtx.createImageData(CANVAS_W, CANVAS_H);
+    const sData = sImg.data;
+    for (let i = 0; i < total; i++) {
+      const p = i * 4;
+      const a = data[p + 3];
+      if (a > 0) {
+        const v = Math.max(0, Math.min(255, Math.round(128 + norm[i] * 78)));
+        sData[p] = v;
+        sData[p + 1] = v;
+        sData[p + 2] = v;
+        sData[p + 3] = a;
+      }
+    }
+    sCtx.putImageData(sImg, 0, 0);
+  }
+
+  return { cutoutCanvas: c, displacementMap, shadingCanvas };
+}
+
+// Aplica Displacement Map (filtro Deslocamento estilo Photoshop) apenas na bounding box da camada (60 FPS)
+function buildDisplacedLayerCanvas(
+  source: HTMLImageElement | HTMLCanvasElement,
+  rect: { x: number; y: number; w: number; h: number },
+  displacementMap: Float32Array,
+  strengthPercent: number
+): { canvas: HTMLCanvasElement; drawX: number; drawY: number } {
+  const pad = 16;
+  const outW = Math.max(4, Math.ceil(rect.w) + pad * 2);
+  const outH = Math.max(4, Math.ceil(rect.h) + pad * 2);
+  const drawX = Math.floor(rect.x) - pad;
+  const drawY = Math.floor(rect.y) - pad;
+
+  const srcCanvas = document.createElement('canvas');
+  srcCanvas.width = outW;
+  srcCanvas.height = outH;
+  const srcCtx = srcCanvas.getContext('2d');
+  if (!srcCtx) return { canvas: srcCanvas, drawX, drawY };
+  srcCtx.imageSmoothingEnabled = true;
+  srcCtx.imageSmoothingQuality = 'high';
+  srcCtx.drawImage(source, rect.x - drawX, rect.y - drawY, rect.w, rect.h);
+
+  if (strengthPercent <= 0) {
+    return { canvas: srcCanvas, drawX, drawY };
+  }
+
+  const srcData = srcCtx.getImageData(0, 0, outW, outH).data;
+  const outCanvas = document.createElement('canvas');
+  outCanvas.width = outW;
+  outCanvas.height = outH;
+  const outCtx = outCanvas.getContext('2d');
+  if (!outCtx) return { canvas: srcCanvas, drawX, drawY };
+
+  const outImg = outCtx.createImageData(outW, outH);
+  const dst = outImg.data;
+  const maxShift = (strengthPercent / 100) * 11; // até ±11px de deslocamento orgânico
+
+  for (let y = 0; y < outH; y++) {
+    const cy = drawY + y;
+    const clampedCy = cy < 0 ? 0 : cy >= CANVAS_H ? CANVAS_H - 1 : cy;
+    const mapRow = clampedCy * CANVAS_W;
+
+    for (let x = 0; x < outW; x++) {
+      const cx = drawX + x;
+      const clampedCx = cx < 0 ? 0 : cx >= CANVAS_W ? CANVAS_W - 1 : cx;
+      const disp = displacementMap[mapRow + clampedCx];
+
+      const sx = x + disp * maxShift;
+      const sy = y + disp * maxShift * 0.75;
+
+      const x0 = Math.floor(sx);
+      const y0 = Math.floor(sy);
+      if (x0 < 0 || y0 < 0 || x0 >= outW - 1 || y0 >= outH - 1) continue;
+
+      const fx = sx - x0;
+      const fy = sy - y0;
+      const w00 = (1 - fx) * (1 - fy);
+      const w10 = fx * (1 - fy);
+      const w01 = (1 - fx) * fy;
+      const w11 = fx * fy;
+
+      const i00 = (y0 * outW + x0) * 4;
+      const i10 = i00 + 4;
+      const i01 = i00 + outW * 4;
+      const i11 = i01 + 4;
+
+      const a =
+        srcData[i00 + 3] * w00 +
+        srcData[i10 + 3] * w10 +
+        srcData[i01 + 3] * w01 +
+        srcData[i11 + 3] * w11;
+      if (a < 1) continue;
+
+      const dstIdx = (y * outW + x) * 4;
+      dst[dstIdx] = Math.round(
+        srcData[i00] * w00 + srcData[i10] * w10 + srcData[i01] * w01 + srcData[i11] * w11
+      );
+      dst[dstIdx + 1] = Math.round(
+        srcData[i00 + 1] * w00 + srcData[i10 + 1] * w10 + srcData[i01 + 1] * w01 + srcData[i11 + 1] * w11
+      );
+      dst[dstIdx + 2] = Math.round(
+        srcData[i00 + 2] * w00 + srcData[i10 + 2] * w10 + srcData[i01 + 2] * w01 + srcData[i11 + 2] * w11
+      );
+      dst[dstIdx + 3] = Math.round(a);
+    }
+  }
+
+  outCtx.putImageData(outImg, 0, 0);
+  return { canvas: outCanvas, drawX, drawY };
+}
 
 function drawGarmentBase(
   ctx: CanvasRenderingContext2D,
@@ -210,9 +509,17 @@ export default function AvaMockupStudio({
     DIMONA_CATALOG_ITEMS.find((m) => m.id === selectedModelId) || availableModels[0];
   const modelSpec = getDimonaModelSpec(selectedModelId);
 
+  const [studioMode, setStudioMode] = useState<StudioMode>('technical');
   const [activeSide, setActiveSide] = useState<'front' | 'back'>('front');
   const [activeLayer, setActiveLayer] = useState<ActiveStudioLayer>('art');
   const [showRedGuide, setShowRedGuide] = useState<boolean>(true);
+  // Parâmetros exclusivos do Modo Artístico (Photoshop: Displacement + Luz & Sombra + Mesclagem por Camada)
+  const [artBlendMode, setArtBlendMode] = useState<BlendModeOption>('source-over');
+  const [logoBlendMode, setLogoBlendMode] = useState<BlendModeOption>('source-over');
+  const [displacementStrength, setDisplacementStrength] = useState<number>(48);
+  const [fabricShading, setFabricShading] = useState<number>(58);
+  const [inkOpacity, setInkOpacity] = useState<number>(94);
+  const [artisticBg, setArtisticBg] = useState<ArtisticBgOption>('offwhite');
   const [isDraggingFileOver, setIsDraggingFileOver] = useState<boolean>(false);
   const [zoomLevel, setZoomLevel] = useState<number>(1);
   const [previewColor, setPreviewColor] = useState<DimonaColorOption>(modelSpec.colors[0]);
@@ -688,6 +995,8 @@ export default function AvaMockupStudio({
   const loadedImgRef = useRef<HTMLImageElement | null>(null);
   const baseFrontCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const baseBackCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const artisticFrontAssetRef = useRef<ArtisticGarmentAsset | null>(null);
+  const artisticBackAssetRef = useRef<ArtisticGarmentAsset | null>(null);
   const tintedGarmentCacheRef = useRef<Map<string, HTMLCanvasElement>>(new Map());
   const snapGuideXRef = useRef<boolean>(false);
   const [baseLoadedTick, setBaseLoadedTick] = useState(0);
@@ -728,7 +1037,7 @@ export default function AvaMockupStudio({
     aspect: 1,
   });
 
-  // Carrega os Moldes Mestres oficiais AVA (PNG 100% transparente)
+  // Carrega os Moldes Mestres oficiais AVA (Técnicos PNG + Artísticos com dobras & Displacement Map)
   useEffect(() => {
     const drawTransparentMaster = (img: HTMLImageElement): HTMLCanvasElement | null => {
       const c = document.createElement('canvas');
@@ -756,6 +1065,22 @@ export default function AvaMockupStudio({
       setBaseLoadedTick((t) => t + 1);
     };
     backImg.src = '/imagens/mockups/tshirt_master_back.png';
+
+    const artFrontImg = new Image();
+    artFrontImg.crossOrigin = 'anonymous';
+    artFrontImg.onload = () => {
+      artisticFrontAssetRef.current = prepareArtisticGarmentAssets(artFrontImg);
+      setBaseLoadedTick((t) => t + 1);
+    };
+    artFrontImg.src = '/imagens/mockups/tshirt_artistic_front.jpg';
+
+    const artBackImg = new Image();
+    artBackImg.crossOrigin = 'anonymous';
+    artBackImg.onload = () => {
+      artisticBackAssetRef.current = prepareArtisticGarmentAssets(artBackImg);
+      setBaseLoadedTick((t) => t + 1);
+    };
+    artBackImg.src = '/imagens/mockups/tshirt_artistic_back.jpg';
   }, []);
 
   // Lista de Camisas / Artes Aplicadas Salvas (limite 10 ativas + busca rápida)
@@ -985,10 +1310,20 @@ export default function AvaMockupStudio({
       targetCtx: CanvasRenderingContext2D,
       colorHex: string,
       side: 'front' | 'back',
-      renderRedGuide: boolean
+      renderRedGuide: boolean,
+      forceMode?: StudioMode
     ) => {
-      const cutoutBase =
-        modelSpec.garmentSilhouette === 'tshirt'
+      const effectiveMode = forceMode ?? studioMode;
+      const artisticAsset =
+        effectiveMode === 'artistic' && modelSpec.garmentSilhouette === 'tshirt'
+          ? side === 'front'
+            ? artisticFrontAssetRef.current
+            : artisticBackAssetRef.current
+          : null;
+
+      const cutoutBase = artisticAsset
+        ? artisticAsset.cutoutCanvas
+        : modelSpec.garmentSilhouette === 'tshirt'
           ? side === 'front'
             ? baseFrontCanvasRef.current
             : baseBackCanvasRef.current
@@ -997,10 +1332,21 @@ export default function AvaMockupStudio({
       if (cutoutBase) {
         targetCtx.save();
         targetCtx.clearRect(0, 0, CANVAS_W, CANVAS_H);
-        targetCtx.fillStyle = '#F7F7FA';
-        targetCtx.fillRect(0, 0, CANVAS_W, CANVAS_H);
+        if (effectiveMode === 'artistic') {
+          if (artisticBg === 'offwhite') {
+            targetCtx.fillStyle = '#FEFCF5';
+            targetCtx.fillRect(0, 0, CANVAS_W, CANVAS_H);
+          } else if (artisticBg === 'white') {
+            targetCtx.fillStyle = '#FFFFFF';
+            targetCtx.fillRect(0, 0, CANVAS_W, CANVAS_H);
+          }
+          // Se artisticBg === 'transparent', mantém fundo 100% transparente
+        } else {
+          targetCtx.fillStyle = '#F7F7FA';
+          targetCtx.fillRect(0, 0, CANVAS_W, CANVAS_H);
+        }
 
-        const tintKey = `${side}_${colorHex}_${baseLoadedTick}`;
+        const tintKey = `${effectiveMode}_${side}_${colorHex}_${baseLoadedTick}`;
         let tinted = tintedGarmentCacheRef.current.get(tintKey);
         if (!tinted) {
           const off = document.createElement('canvas');
@@ -1018,14 +1364,14 @@ export default function AvaMockupStudio({
 
             if (isHexDark(colorHex)) {
               offCtx.globalCompositeOperation = 'screen';
-              offCtx.globalAlpha = 0.14;
+              offCtx.globalAlpha = effectiveMode === 'artistic' ? 0.18 : 0.14;
               offCtx.drawImage(cutoutBase, 0, 0);
               offCtx.globalAlpha = 1;
             }
 
             offCtx.globalCompositeOperation = 'source-over';
             tinted = off;
-            if (tintedGarmentCacheRef.current.size > 24) {
+            if (tintedGarmentCacheRef.current.size > 32) {
               tintedGarmentCacheRef.current.clear();
             }
             tintedGarmentCacheRef.current.set(tintKey, tinted);
@@ -1040,6 +1386,54 @@ export default function AvaMockupStudio({
       const box = getPrintBoxForSide(side);
       const sideCfg = placement[side];
 
+      // Helper para desenhar uma camada no modo Técnico ou Artístico (Displacement + Blend Mode + Luz/Sombra)
+      const drawLayerWithPhysics = (
+        source: HTMLImageElement | HTMLCanvasElement,
+        rect: { x: number; y: number; w: number; h: number },
+        blendMode: BlendModeOption
+      ) => {
+        if (!artisticAsset) {
+          targetCtx.drawImage(source, rect.x, rect.y, rect.w, rect.h);
+          return;
+        }
+
+        const displaced = buildDisplacedLayerCanvas(
+          source,
+          rect,
+          artisticAsset.displacementMap,
+          displacementStrength
+        );
+
+        // 1) Aplica a camada deslocada com o Modo de Mesclagem escolhido e Opacidade da Tinta
+        targetCtx.save();
+        targetCtx.globalCompositeOperation = blendMode;
+        targetCtx.globalAlpha = Math.max(0.1, Math.min(1, inkOpacity / 100));
+        targetCtx.drawImage(displaced.canvas, displaced.drawX, displaced.drawY);
+        targetCtx.restore();
+
+        // 2) Passagem de Luz & Sombra do Tecido recortada exclusivamente no contorno da estampa
+        if (fabricShading > 0) {
+          const shadeMask = document.createElement('canvas');
+          shadeMask.width = displaced.canvas.width;
+          shadeMask.height = displaced.canvas.height;
+          const smCtx = shadeMask.getContext('2d');
+          if (smCtx) {
+            smCtx.drawImage(displaced.canvas, 0, 0);
+            smCtx.globalCompositeOperation = 'source-in';
+            smCtx.drawImage(
+              artisticAsset.shadingCanvas,
+              -displaced.drawX,
+              -displaced.drawY
+            );
+            targetCtx.save();
+            targetCtx.globalCompositeOperation = 'hard-light';
+            targetCtx.globalAlpha = (fabricShading / 100) * 0.85;
+            targetCtx.drawImage(shadeMask, displaced.drawX, displaced.drawY);
+            targetCtx.restore();
+          }
+        }
+      };
+
       // Camada 1: Arte Principal
       const profile = resolveProfileForColor(colorHex);
       const artSource = getProcessedArtSource(profile);
@@ -1053,7 +1447,7 @@ export default function AvaMockupStudio({
       if (artSource && sideCfg.enabled) {
         const r = computeLayerRect(box, artSource, sideCfg);
         drawnArtRect = r;
-        targetCtx.drawImage(artSource, r.x, r.y, r.w, r.h);
+        drawLayerWithPhysics(artSource, r, artBlendMode);
       }
 
       // Camada 2: Logo da Marca
@@ -1064,7 +1458,7 @@ export default function AvaMockupStudio({
       if (logoCfg && logoSource) {
         const r = computeLayerRect(box, logoSource, logoCfg);
         drawnLogoRect = r;
-        targetCtx.drawImage(logoSource, r.x, r.y, r.w, r.h);
+        drawLayerWithPhysics(logoSource, r, logoBlendMode);
       }
 
       targetCtx.restore();
@@ -1123,6 +1517,13 @@ export default function AvaMockupStudio({
       }
     },
     [
+      studioMode,
+      artisticBg,
+      artBlendMode,
+      logoBlendMode,
+      displacementStrength,
+      fabricShading,
+      inkOpacity,
       getPrintBoxForSide,
       modelSpec.garmentSilhouette,
       placement,
@@ -1151,6 +1552,27 @@ export default function AvaMockupStudio({
     drawScene(ctx, previewColor.hex, activeSide, showRedGuide);
     ctx.restore();
   }, [drawScene, previewColor.hex, activeSide, showRedGuide]);
+
+  const handleDownloadArtisticPng = useCallback(() => {
+    const off = document.createElement('canvas');
+    off.width = CANVAS_W * CANVAS_DPR;
+    off.height = CANVAS_H * CANVAS_DPR;
+    const ctx = off.getContext('2d');
+    if (!ctx) return;
+    ctx.save();
+    ctx.setTransform(CANVAS_DPR, 0, 0, CANVAS_DPR, 0, 0);
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    drawScene(ctx, previewColor.hex, activeSide, false, 'artistic');
+    ctx.restore();
+    const url = off.toDataURL('image/png');
+    const a = document.createElement('a');
+    a.href = url;
+    const safeCode = (artworkCode || 'AVA').replace(/[^a-zA-Z0-9_-]/g, '');
+    a.download = `mockup-artistico-${safeCode}-${previewColor.code}-${activeSide}.png`;
+    a.click();
+    setStatusMsg('Mockup Artístico (1800×2220 PNG) baixado com sucesso!');
+  }, [drawScene, previewColor.hex, previewColor.code, activeSide, artworkCode]);
 
   // Carrega a imagem da arte para o Canvas (suporta também restauração de Camisa Salva)
   useEffect(() => {
@@ -2018,10 +2440,42 @@ export default function AvaMockupStudio({
   return (
     <div className={studioStyles.stepBlock}>
       <div className={studioStyles.stepHeader}>
-        <h3 className={studioStyles.stepTitle}>
-          7 - AvaMockupStudio · Gabarito Técnico &amp; Logo da Marca
-        </h3>
-        <span className={studioStyles.stepMeta}>{supplierTemplate.label}</span>
+        <div style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+          <span className={studioStyles.stepTitle} style={{ margin: 0 }}>
+            7 -
+          </span>
+          <button
+            type="button"
+            onClick={() => {
+              setStudioMode('technical');
+              setShowRedGuide(true);
+            }}
+            className={`${studioStyles.artTypeBtn} ${
+              studioMode === 'technical' ? studioStyles.artTypeBtnActive : ''
+            }`}
+            style={{ padding: '4px 14px', fontSize: '12px', fontWeight: 700 }}
+          >
+            Técnico
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setStudioMode('artistic');
+              setShowRedGuide(false);
+            }}
+            className={`${studioStyles.artTypeBtn} ${
+              studioMode === 'artistic' ? studioStyles.artTypeBtnActive : ''
+            }`}
+            style={{ padding: '4px 14px', fontSize: '12px', fontWeight: 700 }}
+          >
+            Artístico
+          </button>
+        </div>
+        <span className={studioStyles.stepMeta}>
+          {studioMode === 'technical'
+            ? supplierTemplate.label
+            : 'Estonada Prime Vintage · Displacement Map & Mesclagem por Camada'}
+        </span>
       </div>
 
       <div
@@ -2193,40 +2647,42 @@ export default function AvaMockupStudio({
           </span>
         </div>
 
-        {/* Controles do AvaMockupStudio */}
+        {/* Área das Propriedades do AvaMockupStudio (dinâmica por modo: Técnico | Artístico) */}
         <div className={studioStyles.studioControls}>
-          {/* Template do Fornecedor + Modelo do Mix */}
-          <div className={styles.autoGridSmall}>
-            <div>
-              <label className={styles.formLabel}>Template do Fornecedor</label>
-              <select
-                value={selectedSupplierId}
-                onChange={(e) => setSelectedSupplierId(e.target.value)}
-                className={styles.formSelect}
-              >
-                {SUPPLIER_STUDIO_TEMPLATES.map((tpl) => (
-                  <option key={tpl.id} value={tpl.id}>
-                    {tpl.name} ({tpl.printWidthCm}×{tpl.printHeightCm}cm · {tpl.dpi} DPI)
-                  </option>
-                ))}
-              </select>
-            </div>
+          {/* Template do Fornecedor + Modelo do Mix (exclusivo do Modo Técnico) */}
+          {studioMode === 'technical' && (
+            <div className={styles.autoGridSmall}>
+              <div>
+                <label className={styles.formLabel}>Template do Fornecedor</label>
+                <select
+                  value={selectedSupplierId}
+                  onChange={(e) => setSelectedSupplierId(e.target.value)}
+                  className={styles.formSelect}
+                >
+                  {SUPPLIER_STUDIO_TEMPLATES.map((tpl) => (
+                    <option key={tpl.id} value={tpl.id}>
+                      {tpl.name} ({tpl.printWidthCm}×{tpl.printHeightCm}cm · {tpl.dpi} DPI)
+                    </option>
+                  ))}
+                </select>
+              </div>
 
-            <div>
-              <label className={styles.formLabel}>Modelo do Mix</label>
-              <select
-                value={selectedModelId}
-                onChange={(e) => setSelectedModelId(e.target.value)}
-                className={styles.formSelect}
-              >
-                {availableModels.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.label} — R$ {m.priceSinglePrint.toFixed(2).replace('.', ',')}
-                  </option>
-                ))}
-              </select>
+              <div>
+                <label className={styles.formLabel}>Modelo do Mix</label>
+                <select
+                  value={selectedModelId}
+                  onChange={(e) => setSelectedModelId(e.target.value)}
+                  className={styles.formSelect}
+                >
+                  {availableModels.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.label} — R$ {m.priceSinglePrint.toFixed(2).replace('.', ',')}
+                    </option>
+                  ))}
+                </select>
+              </div>
             </div>
-          </div>
+          )}
 
           {/* Lado Frente / Costas */}
           <div>
@@ -2267,7 +2723,181 @@ export default function AvaMockupStudio({
             </div>
           </div>
 
-          {/* Camada 2: Logo da Marca (Frente & Costas independentes) */}
+          {/* Modo Artístico: Física do Tecido (Displacement Map + Luz & Sombra + Modo de Mesclagem por Camada) */}
+          {studioMode === 'artistic' && (() => {
+            const activeBlend: BlendModeOption = isEditingLogo ? logoBlendMode : artBlendMode;
+            const setActiveBlend = (next: BlendModeOption) => {
+              if (isEditingLogo) {
+                setLogoBlendMode(next);
+              } else {
+                setArtBlendMode(next);
+              }
+            };
+            const activeBlendMeta =
+              BLEND_MODE_OPTIONS.find((b) => b.value === activeBlend) || BLEND_MODE_OPTIONS[0];
+
+            return (
+              <div
+                style={{
+                  border: '1px solid rgba(0,0,0,0.12)',
+                  borderRadius: '4px',
+                  padding: '10px 12px',
+                  background: '#FAFAFC',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '9px',
+                }}
+              >
+                <div className={styles.flexRowBetween} style={{ gap: '6px', flexWrap: 'wrap' }}>
+                  <span style={{ fontSize: '11.5px', fontWeight: 700, color: '#1D1D1F' }}>
+                    Dobra, Luz &amp; Mesclagem ({isEditingLogo ? '2ª Camada · Logo' : '1ª Camada · Arte'})
+                  </span>
+                  {currentLogoCfg && (
+                    <div style={{ display: 'inline-flex', gap: '4px' }}>
+                      <button
+                        type="button"
+                        onClick={() => setActiveLayer('art')}
+                        className={`${studioStyles.artTypeBtn} ${
+                          !isEditingLogo ? studioStyles.artTypeBtnActive : ''
+                        }`}
+                        style={{ padding: '2px 8px', fontSize: '10.5px' }}
+                      >
+                        1ª Arte
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setActiveLayer('logo')}
+                        className={`${studioStyles.artTypeBtn} ${
+                          isEditingLogo ? studioStyles.artTypeBtnActive : ''
+                        }`}
+                        style={{ padding: '2px 8px', fontSize: '10.5px' }}
+                      >
+                        2ª Logo
+                      </button>
+                    </div>
+                  )}
+                </div>
+
+                {/* Modo de Mesclagem Selecionável por Camada */}
+                <div>
+                  <label className={styles.formLabel} style={{ marginBottom: '4px', fontSize: '11px' }}>
+                    Modo de Mesclagem ({isEditingLogo ? 'Logo' : 'Arte'}): <strong>{activeBlendMeta.label}</strong>
+                  </label>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px' }}>
+                    {BLEND_MODE_OPTIONS.map((opt) => (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        onClick={() => setActiveBlend(opt.value)}
+                        className={`${studioStyles.artTypeBtn} ${
+                          activeBlend === opt.value ? studioStyles.artTypeBtnActive : ''
+                        }`}
+                        style={{ padding: '3px 8px', fontSize: '11px' }}
+                        title={opt.hint}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                  <span style={{ fontSize: '10.5px', color: '#52525B', display: 'block', marginTop: '3px' }}>
+                    {activeBlendMeta.hint}
+                  </span>
+                </div>
+
+                {/* Slider: Dobra / Relevo (Displacement Map) */}
+                <div>
+                  <div className={styles.flexRowBetween} style={{ marginBottom: '2px' }}>
+                    <span style={{ fontSize: '11px', fontWeight: 600, color: '#27272A' }}>
+                      Dobra / Relevo (Displacement Map)
+                    </span>
+                    <span style={{ fontSize: '11px', fontWeight: 600, color: '#52525B' }}>
+                      {displacementStrength}%
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={100}
+                    step={1}
+                    value={displacementStrength}
+                    onChange={(e) => setDisplacementStrength(Number(e.target.value))}
+                    className={styles.rangeSlider}
+                  />
+                </div>
+
+                {/* Slider: Luz & Sombra do Tecido */}
+                <div>
+                  <div className={styles.flexRowBetween} style={{ marginBottom: '2px' }}>
+                    <span style={{ fontSize: '11px', fontWeight: 600, color: '#27272A' }}>
+                      Luz &amp; Sombra do Tecido sobre a Tinta
+                    </span>
+                    <span style={{ fontSize: '11px', fontWeight: 600, color: '#52525B' }}>
+                      {fabricShading}%
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={100}
+                    step={1}
+                    value={fabricShading}
+                    onChange={(e) => setFabricShading(Number(e.target.value))}
+                    className={styles.rangeSlider}
+                  />
+                </div>
+
+                {/* Slider: Absorção / Opacidade da Tinta */}
+                <div>
+                  <div className={styles.flexRowBetween} style={{ marginBottom: '2px' }}>
+                    <span style={{ fontSize: '11px', fontWeight: 600, color: '#27272A' }}>
+                      Absorção / Opacidade da Tinta
+                    </span>
+                    <span style={{ fontSize: '11px', fontWeight: 600, color: '#52525B' }}>
+                      {inkOpacity}%
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={70}
+                    max={100}
+                    step={1}
+                    value={inkOpacity}
+                    onChange={(e) => setInkOpacity(Number(e.target.value))}
+                    className={styles.rangeSlider}
+                  />
+                </div>
+
+                {/* Cenário / Fundo do Palco */}
+                <div className={styles.flexRowBetween} style={{ gap: '6px', flexWrap: 'wrap' }}>
+                  <span style={{ fontSize: '11px', fontWeight: 600, color: '#27272A' }}>Fundo:</span>
+                  <div style={{ display: 'inline-flex', gap: '4px' }}>
+                    {(
+                      [
+                        { id: 'offwhite', label: 'Off-White AVA' },
+                        { id: 'white', label: 'Branco Puro' },
+                        { id: 'transparent', label: 'Transparente' },
+                      ] as const
+                    ).map((bg) => (
+                      <button
+                        key={bg.id}
+                        type="button"
+                        onClick={() => setArtisticBg(bg.id)}
+                        className={`${studioStyles.artTypeBtn} ${
+                          artisticBg === bg.id ? studioStyles.artTypeBtnActive : ''
+                        }`}
+                        style={{ padding: '2px 8px', fontSize: '10.5px' }}
+                      >
+                        {bg.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
+
+          {/* Camada 2: Logo da Marca (Frente & Costas independentes — exclusivo do Modo Técnico) */}
+          {studioMode === 'technical' && (
           <div>
             <label className={styles.formLabel}>
               Logo da Marca — 2ª Camada ({activeSide === 'front' ? 'Frente' : 'Costas'})
@@ -2375,6 +3005,7 @@ export default function AvaMockupStudio({
               )}
             </div>
           </div>
+          )}
 
           {/* Espectro Total de Cores (0° Vermelho -> 360° Violeta + Original / Branco / Preto) */}
           {(() => {
@@ -2693,29 +3324,31 @@ export default function AvaMockupStudio({
             </div>
           </div>
 
-          {/* Grade de Tamanhos */}
-          <div>
-            <label className={styles.formLabel}>
-              Tamanhos disponíveis no modelo ({selectedSizes.length} selecionado(s))
-            </label>
-            <div className={studioStyles.sizeChipsRow}>
-              {modelSpec.sizes.map((size) => {
-                const isSelected = selectedSizes.includes(size);
-                return (
-                  <button
-                    key={size}
-                    type="button"
-                    onClick={() => toggleSizeSelection(size)}
-                    className={`${studioStyles.sizeChipBtn} ${
-                      isSelected ? studioStyles.sizeChipBtnActive : ''
-                    }`}
-                  >
-                    {size}
-                  </button>
-                );
-              })}
+          {/* Grade de Tamanhos (exclusivo do Modo Técnico) */}
+          {studioMode === 'technical' && (
+            <div>
+              <label className={styles.formLabel}>
+                Tamanhos disponíveis no modelo ({selectedSizes.length} selecionado(s))
+              </label>
+              <div className={studioStyles.sizeChipsRow}>
+                {modelSpec.sizes.map((size) => {
+                  const isSelected = selectedSizes.includes(size);
+                  return (
+                    <button
+                      key={size}
+                      type="button"
+                      onClick={() => toggleSizeSelection(size)}
+                      className={`${studioStyles.sizeChipBtn} ${
+                        isSelected ? studioStyles.sizeChipBtnActive : ''
+                      }`}
+                    >
+                      {size}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
-          </div>
+          )}
 
           {/* Salvar Arte Aplicada + Recuperar Camisa Salva (limite 10 + busca) */}
           {(() => {
@@ -2822,18 +3455,30 @@ export default function AvaMockupStudio({
             );
           })()}
 
-          {/* Botões: Aplicar na Grade + Limpar / Nova Cor */}
+          {/* Botões de Ação: Técnico (Gerar Grade) vs. Artístico (Baixar Mockup Artístico PNG) */}
           <div className={styles.flexRowStart} style={{ marginTop: '4px', gap: '8px' }}>
-            <button
-              type="button"
-              disabled={savingGrid || (!effectiveArtworkImageUrl && !logoLayers.front && !logoLayers.back)}
-              onClick={handleApplyToMixAndSaveGrid}
-              className={styles.btnPrimary}
-            >
-              {savingGrid
-                ? 'Gerando Mockups & Gravando Grade...'
-                : `Aplicar no Mix & Gerar Grade (${totalVariationsPreview} variações)`}
-            </button>
+            {studioMode === 'technical' ? (
+              <button
+                type="button"
+                disabled={savingGrid || (!effectiveArtworkImageUrl && !logoLayers.front && !logoLayers.back)}
+                onClick={handleApplyToMixAndSaveGrid}
+                className={styles.btnPrimary}
+              >
+                {savingGrid
+                  ? 'Gerando Mockups & Gravando Grade...'
+                  : `Aplicar no Mix & Gerar Grade (${totalVariationsPreview} variações)`}
+              </button>
+            ) : (
+              <button
+                type="button"
+                disabled={!effectiveArtworkImageUrl && !logoLayers.front && !logoLayers.back}
+                onClick={handleDownloadArtisticPng}
+                className={styles.btnPrimary}
+                title="Exporta o mockup artístico em alta resolução (1800×2220 PNG) sem o tracejado"
+              >
+                Baixar Mockup Artístico (PNG)
+              </button>
+            )}
 
             <button
               type="button"

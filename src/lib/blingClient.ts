@@ -339,9 +339,32 @@ export async function listBlingNfes(limit = 20): Promise<{
       contatoNome: n.contato?.nome || 'Cliente',
       valorNota: Number(n.valorNota || 0),
       chaveAcesso: n.chaveAcesso || undefined,
-      linkDanfe: n.linkDanfe || undefined,
+      linkDanfe: n.linkDanfe || n.linkPDF || undefined,
       linkXml: n.xml || undefined,
     }));
+
+    // Na API v3 do Bling, GET /nfe (listagem) omite valorNota, linkDanfe e xml.
+    // Buscamos GET /nfe/{id} apenas para as notas recentes que precisam desses campos (lotes de 2 para respeitar 3 req/s).
+    const toEnrich = items.filter((it) => it.valorNota <= 0 || !it.linkDanfe).slice(0, 10);
+    for (let i = 0; i < toEnrich.length; i += 2) {
+      const batch = toEnrich.slice(i, i + 2);
+      await Promise.all(
+        batch.map(async (item) => {
+          try {
+            const detailRes = await blingFetch(`/nfe/${item.id}`);
+            const d = detailRes.ok ? detailRes.data?.data : null;
+            if (!d) return;
+            const parsedValor = Number(d.valorNota ?? d.totais?.valorNota ?? 0);
+            if (parsedValor > 0) item.valorNota = parsedValor;
+            if (d.chaveAcesso) item.chaveAcesso = String(d.chaveAcesso);
+            if (d.linkDanfe || d.linkPDF) item.linkDanfe = String(d.linkDanfe || d.linkPDF);
+            if (d.xml) item.linkXml = String(d.xml);
+          } catch {
+            // Mantém o resumo caso o detalhe falhe
+          }
+        })
+      );
+    }
 
     return { success: true, items };
   } catch (err: any) {
