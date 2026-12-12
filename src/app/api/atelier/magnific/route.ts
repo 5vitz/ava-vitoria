@@ -1217,6 +1217,220 @@ export async function POST(req: NextRequest) {
       });
     }
 
+    // 4. REMOVER FUNDO POR IA (FREEPIK / MAGNIFIC REMOVE BACKGROUND — SÍNCRONO, ATÉ 25MP)
+    if (action === 'REMOVE_BACKGROUND') {
+      const { imageUrl } = body;
+      if (!imageUrl || typeof imageUrl !== 'string') {
+        return NextResponse.json(
+          { success: false, error: 'Informe a imagem para remover o fundo.' },
+          { status: 400 }
+        );
+      }
+
+      const publicOrigin = (process.env.NEXTAUTH_URL || 'https://avasemlimites.com.br').replace(/\/+$/, '');
+      const publicImageUrl = imageUrl.startsWith('http://') || imageUrl.startsWith('https://')
+        ? imageUrl
+        : `${publicOrigin}${imageUrl.startsWith('/') ? '' : '/'}${imageUrl}`;
+
+      const formBody = new URLSearchParams();
+      formBody.set('image_url', publicImageUrl);
+
+      const endpoints = [
+        'https://api.freepik.com/v1/ai/beta/remove-background',
+        `${MAGNIFIC_API_URL}/v1/ai/beta/remove-background`,
+      ];
+
+      let lastErr = 'Falha ao remover fundo na API Freepik/Magnific.';
+      for (const endpoint of endpoints) {
+        try {
+          const res = await fetch(endpoint, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/x-www-form-urlencoded',
+              'x-freepik-api-key': MAGNIFIC_API_KEY,
+              Accept: 'application/json',
+            },
+            body: formBody.toString(),
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) {
+            lastErr = data?.message || data?.error || `HTTP ${res.status} em remove-background`;
+            continue;
+          }
+          const cutoutUrl =
+            data?.high_resolution ||
+            data?.url ||
+            data?.preview ||
+            data?.data?.high_resolution ||
+            data?.data?.url ||
+            null;
+          if (!cutoutUrl) {
+            lastErr = 'API remove-background respondeu sem URL de imagem recortada.';
+            continue;
+          }
+
+          // Baixa o PNG recortado imediatamente (URLs temporárias expiram em 5 min) e devolve em base64 seguro
+          const imgRes = await fetch(cutoutUrl);
+          if (!imgRes.ok) {
+            lastErr = `Não foi possível baixar o PNG recortado (HTTP ${imgRes.status}).`;
+            continue;
+          }
+          const arrBuf = await imgRes.arrayBuffer();
+          const pngBase64 = Buffer.from(arrBuf).toString('base64');
+          return NextResponse.json({
+            success: true,
+            dataUrl: `data:image/png;base64,${pngBase64}`,
+            message: 'Fundo removido por IA (Freepik/Magnific) com transparência real!',
+          });
+        } catch (e: any) {
+          lastErr = e?.message || lastErr;
+        }
+      }
+
+      return NextResponse.json({ success: false, error: lastErr }, { status: 502 });
+    }
+
+    // 5. CHAT DE REAJUSTE CRIATIVO DA ARTE (GEMINI VISION + ATUALIZAÇÃO DO PROMPT DE ESCRITA V2)
+    if (action === 'REFINE_WRITING_PROMPT_WITH_CHAT') {
+      const { instruction, imageUrl, currentWritingPrompt } = body;
+      const text = String(instruction || '').trim();
+      if (!text) {
+        return NextResponse.json(
+          { success: false, error: 'Digite o ajuste desejado para a arte.' },
+          { status: 400 }
+        );
+      }
+
+      // Se o pedido for exclusivamente remover o fundo, encaminha para o endpoint cirúrgico remove-background
+      const lower = text.toLowerCase();
+      const isPureBgRemoval =
+        /(remov|tir|apag|limp|deix).*(fundo|background|transparen)/i.test(lower) &&
+        lower.length < 65 &&
+        !/(cor|vestido|cabelo|luz|estilo|adicione|coloque|mude|troque|mais|menos|trocar)/i.test(lower);
+
+      if (isPureBgRemoval) {
+        return NextResponse.json({
+          success: true,
+          intent: 'REMOVE_BACKGROUND',
+          aiReply: 'Entendido! Acionando o recorte cirúrgico de fundo por IA (Freepik/Magnific) na imagem atual...',
+        });
+      }
+
+      const geminiKey = process.env.GEMINI_API_KEY;
+      const basePrompt: VisualPromptV2 = {
+        ...DEFAULT_VISUAL_PROMPT_V2,
+        ...(currentWritingPrompt && typeof currentWritingPrompt === 'object' ? currentWritingPrompt : {}),
+      };
+
+      if (!geminiKey) {
+        // Fallback determinístico se GEMINI_API_KEY não estiver configurada
+        const fallbackPrompt: VisualPromptV2 = {
+          ...basePrompt,
+          subject: {
+            ...basePrompt.subject,
+            distinctive_details: `${basePrompt.subject.distinctive_details} | Ajuste solicitado: ${text}`,
+          },
+        };
+        return NextResponse.json({
+          success: true,
+          intent: 'REGENERATE',
+          updatedWritingPrompt: fallbackPrompt,
+          aiReply: `Apliquei seu ajuste ("${text}") no Prompt de Escrita e iniciei a nova geração (a arte anterior permanece salva em Recuperar Arte Salva).`,
+        });
+      }
+
+      let imagePart: { inlineData: { mimeType: string; data: string } } | null = null;
+      if (imageUrl && typeof imageUrl === 'string') {
+        try {
+          const { buffer } = await downloadImageToTempOrBuffer(imageUrl);
+          imagePart = {
+            inlineData: {
+              mimeType: detectImageMimeType(buffer),
+              data: buffer.toString('base64'),
+            },
+          };
+        } catch {
+          imagePart = null;
+        }
+      }
+
+      const systemPrompt = `Você é o Diretor de Arte Técnico da AVA Sem Limites.
+O Diretor Criativo (Genera) gerou uma imagem a partir do JSON Visual v2 abaixo e agora pediu um REAJUSTE pontual em português.
+
+REGRAS ESTRITAS:
+1. Preserve 100% da estrutura exata de objetos e subchaves do JSON ATUAL (não transforme objetos em strings!).
+2. Preserve tudo que NÃO foi pedido para mudar e aplique com precisão cirúrgica o pedido do usuário nas subchaves adequadas.
+3. Jamais adicione jargões de gráfica/tecido/DPI/camiseta. Descreva apenas elementos visuais puros.
+4. Responda EXCLUSIVAMENTE em JSON válido com exatamente duas chaves:
+{
+  "updatedWritingPrompt": { ...mesma estrutura exata de chaves e subchaves do JSON ATUAL... },
+  "summaryPt": "Resumo curto em 1 frase do que foi ajustado no Prompt de Escrita."
+}
+
+JSON ATUAL:
+${JSON.stringify(basePrompt, null, 2)}
+
+PEDIDO DO DIRETOR CRIATIVO:
+"${text}"`;
+
+      const parts: any[] = [{ text: systemPrompt }];
+      if (imagePart) parts.push(imagePart);
+
+      for (const modelName of GEMINI_VISION_MODELS) {
+        try {
+          const gRes = await fetch(
+            `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${geminiKey}`,
+            {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                contents: [{ role: 'user', parts }],
+                generationConfig: {
+                  temperature: 0.35,
+                  responseMimeType: 'application/json',
+                },
+              }),
+            }
+          );
+          if (!gRes.ok) continue;
+          const gData = await gRes.json();
+          const rawText = gData?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+          const cleaned = rawText.replace(/^```json\s*/i, '').replace(/```$/i, '').trim();
+          const parsed = JSON.parse(cleaned);
+          if (parsed?.updatedWritingPrompt && typeof parsed.updatedWritingPrompt === 'object') {
+            const merged: VisualPromptV2 = {
+              ...basePrompt,
+              ...parsed.updatedWritingPrompt,
+            };
+            return NextResponse.json({
+              success: true,
+              intent: 'REGENERATE',
+              updatedWritingPrompt: merged,
+              aiReply:
+                parsed.summaryPt ||
+                `Prompt de Escrita atualizado com "${text}". Gerando nova versão e novo SHA-256 (a anterior continua em Recuperar Arte Salva)!`,
+            });
+          }
+        } catch {
+          // tenta próximo modelo fallback
+        }
+      }
+
+      const fallbackPrompt: VisualPromptV2 = {
+        ...basePrompt,
+        subject: {
+          ...basePrompt.subject,
+          distinctive_details: `${basePrompt.subject.distinctive_details} | Ajuste direcionado: ${text}`,
+        },
+      };
+      return NextResponse.json({
+        success: true,
+        intent: 'REGENERATE',
+        updatedWritingPrompt: fallbackPrompt,
+        aiReply: `Apliquei "${text}" ao Prompt de Escrita e estou gerando a nova versão com novo SHA-256.`,
+      });
+    }
+
     return NextResponse.json({ success: false, error: 'Ação POST desconhecida' }, { status: 400 });
   } catch (err: any) {
     return NextResponse.json(

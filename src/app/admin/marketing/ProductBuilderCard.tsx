@@ -105,6 +105,12 @@ export default function ProductBuilderCard({
   const [step6PreviewMode, setStep6PreviewMode] = useState<'original' | 'a3_live'>('a3_live');
   const [liveA3Preview, setLiveA3Preview] = useState<LiveA3PreviewPayload | null>(null);
   const exportA3PngRef = useRef<(() => void) | null>(null);
+  const [removingBg, setRemovingBg] = useState(false);
+  const [refineChatInput, setRefineChatInput] = useState('');
+  const [refiningWithChat, setRefiningWithChat] = useState(false);
+  const [refineChatHistory, setRefineChatHistory] = useState<
+    Array<{ role: 'user' | 'ai'; text: string }>
+  >([]);
 
   // Passo 8 · Galeria / Grade persistida no PostgreSQL + Artes salvas no servidor
   const [gridItems, setGridItems] = useState<ProductGridItem[]>([]);
@@ -663,6 +669,139 @@ export default function ProductBuilderCard({
       onNotify?.(err?.message || 'Erro no Upscale 300 DPI.');
     } finally {
       setUpscalingArt(false);
+    }
+  };
+
+  // Passo 6b-2: Remover Fundo por IA (Freepik/Magnific remove-background + novo SHA-256 + mantém versão anterior)
+  const handleRemoveBackgroundAi = async () => {
+    if (!generatedArtUrl) return;
+    setRemovingBg(true);
+    setStep6Status('Removendo fundo por IA (Freepik/Magnific)...');
+    try {
+      const res = await fetch('/api/atelier/magnific', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'REMOVE_BACKGROUND',
+          imageUrl: generatedArtUrl,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success || !data.dataUrl) {
+        throw new Error(data.error || 'Falha ao remover fundo por IA.');
+      }
+
+      const upRes = await fetch('/api/admin/product-grid', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'UPLOAD_MEDIA',
+          dataUrl: data.dataUrl,
+          prefix: `art_nobg_${artworkCode}`,
+          label: `${artworkTitle || artworkCode} (Sem Fundo)`,
+          artworkCode,
+        }),
+      });
+      const upData = await upRes.json();
+      if (!upData.success) {
+        throw new Error(upData.error || 'Erro ao salvar imagem sem fundo no servidor.');
+      }
+      setGeneratedArtUrl(upData.url);
+      setArtSha256(upData.sha256);
+      setJuridicoStatus('PENDING');
+      fetch('/api/admin/product-grid', { cache: 'no-store' })
+        .then((r) => r.json())
+        .then((g) => {
+          if (g.success && Array.isArray(g.savedArts)) setSavedArts(g.savedArts);
+        })
+        .catch(() => {});
+      setStep6Status('Fundo removido por IA e novo SHA-256 calculado! (Versão anterior preservada em Recuperar Arte Salva.)');
+      onNotify?.('Fundo removido por IA com transparência real!');
+    } catch (err: any) {
+      setStep6Status(err?.message || 'Erro ao remover fundo por IA.');
+      onNotify?.(err?.message || 'Erro ao remover fundo por IA.');
+    } finally {
+      setRemovingBg(false);
+    }
+  };
+
+  // Passo 6b-3: Chat de Reajuste Criativo (atualiza Prompt de Escrita V2 -> regera imagem + novo SHA-256)
+  const handleRefineArtWithChat = async () => {
+    const instruction = refineChatInput.trim();
+    if (!instruction || refiningWithChat || generatingArt || removingBg) return;
+
+    setRefiningWithChat(true);
+    setRefineChatInput('');
+    setRefineChatHistory((prev) => [...prev.slice(-5), { role: 'user', text: instruction }]);
+    setStep6Status('IA analisando a arte atual e ajustando o Prompt de Escrita...');
+
+    try {
+      const res = await fetch('/api/atelier/magnific', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'REFINE_WRITING_PROMPT_WITH_CHAT',
+          instruction,
+          imageUrl: generatedArtUrl,
+          currentWritingPrompt: writingPrompt,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || 'Erro ao processar ajuste criativo.');
+      }
+
+      if (data.aiReply) {
+        setRefineChatHistory((prev) => [...prev.slice(-5), { role: 'ai', text: data.aiReply }]);
+      }
+
+      if (data.intent === 'REMOVE_BACKGROUND') {
+        setRefiningWithChat(false);
+        await handleRemoveBackgroundAi();
+        return;
+      }
+
+      if (data.updatedWritingPrompt) {
+        const nextPromptObj = data.updatedWritingPrompt;
+        setWritingPrompt(nextPromptObj);
+        const nextCompiled = compileVisualPromptV2(nextPromptObj, {
+          disabledBlocks,
+          customKeys,
+        });
+        setCompiledPrompt(nextCompiled);
+        setPromptDirty(false);
+
+        setGeneratingArt(true);
+        setStep6Status('Prompt de Escrita atualizado! Regerando arte na Magnific Mystic API...');
+        try {
+          const genRes = await fetch('/api/atelier/magnific', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              action: 'GENERATE_MYSTIC_IMAGE',
+              prompt: nextCompiled,
+              aspectRatio: 'traditional_3_4',
+              resolution: '2k',
+            }),
+          });
+          const genData = await genRes.json();
+          if (!genData.success || !genData.taskId) {
+            throw new Error(genData.error || 'Erro ao regerar arte na Magnific.');
+          }
+          setStep6Status(`Processando nova versão Magnific (${genData.taskId.slice(0, 8)})...`);
+          await pollAndPersistMagnificTask(genData.taskId, 'mystic', `art_${artworkCode}`);
+          setStep6Status('Nova versão gerada com novo SHA-256! (Versão anterior preservada em Recuperar Arte Salva.)');
+        } finally {
+          setGeneratingArt(false);
+        }
+      }
+    } catch (err: any) {
+      const msg = err?.message || 'Erro ao aplicar ajuste criativo.';
+      setRefineChatHistory((prev) => [...prev.slice(-5), { role: 'ai', text: `⚠️ ${msg}` }]);
+      setStep6Status(msg);
+      onNotify?.(msg);
+    } finally {
+      setRefiningWithChat(false);
     }
   };
 
@@ -1534,11 +1673,21 @@ export default function ProductBuilderCard({
                 <div className={studioStyles.artTypeBar}>
                   <button
                     type="button"
-                    disabled={generatingArt}
+                    disabled={generatingArt || refiningWithChat}
                     onClick={handleGenerateArt}
                     className={styles.btnPrimary}
                   >
                     {generatingArt ? 'Gerando Arte...' : 'Gerar Imagem (Magnific)'}
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={removingBg || !generatedArtUrl || generatingArt}
+                    onClick={handleRemoveBackgroundAi}
+                    className={styles.btnSecondary}
+                    title="Recorte profissional de fundo por IA (Freepik/Magnific) mantendo a versão anterior em Recuperar Arte Salva"
+                  >
+                    {removingBg ? 'Removendo Fundo...' : 'Remover Fundo (IA)'}
                   </button>
 
                   <button
@@ -1607,6 +1756,96 @@ export default function ProductBuilderCard({
                     <div className={studioStyles.shaBox}>{artSha256}</div>
                   </div>
                 )}
+
+                {/* Chat de Reajuste Criativo (atualiza Prompt de Escrita -> Nova Imagem + Novo SHA-256, preservando versão anterior) */}
+                <div
+                  style={{
+                    border: '1px solid rgba(0,0,0,0.12)',
+                    borderRadius: '4px',
+                    padding: '9px 11px',
+                    background: '#FAFAFC',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '7px',
+                  }}
+                >
+                  <div className={styles.flexRowBetween} style={{ gap: '6px', flexWrap: 'wrap' }}>
+                    <span style={{ fontSize: '11.5px', fontWeight: 700, color: '#1D1D1F' }}>
+                      Chat de Reajuste Criativo (IA ➔ Prompt de Escrita ➔ Nova Imagem + SHA-256)
+                    </span>
+                    {refineChatHistory.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setRefineChatHistory([])}
+                        className={styles.btnSecondary}
+                        style={{ padding: '2px 7px', fontSize: '10px' }}
+                      >
+                        Limpar histórico
+                      </button>
+                    )}
+                  </div>
+
+                  {refineChatHistory.length > 0 && (
+                    <div
+                      style={{
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: '4px',
+                        maxHeight: '110px',
+                        overflowY: 'auto',
+                        padding: '4px 2px',
+                      }}
+                    >
+                      {refineChatHistory.map((m, idx) => (
+                        <div
+                          key={idx}
+                          style={{
+                            fontSize: '11px',
+                            lineHeight: 1.35,
+                            padding: '5px 8px',
+                            borderRadius: '4px',
+                            background: m.role === 'user' ? '#F1F1F5' : '#FFFFFF',
+                            border: '1px solid rgba(0,0,0,0.08)',
+                            color: '#1D1D1F',
+                          }}
+                        >
+                          <strong>{m.role === 'user' ? 'Você:' : 'IA:'}</strong> {m.text}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center' }}>
+                    <input
+                      type="text"
+                      value={refineChatInput}
+                      onChange={(e) => setRefineChatInput(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          handleRefineArtWithChat();
+                        }
+                      }}
+                      placeholder='Ex.: "Remover o fundo", "Tirar a fumaça atrás", "Trocar o vestido para bordô"...'
+                      className={styles.formInput}
+                      style={{ flex: 1, minWidth: '220px', fontSize: '11.5px', padding: '6px 9px' }}
+                      disabled={refiningWithChat || generatingArt || removingBg}
+                    />
+                    <button
+                      type="button"
+                      disabled={
+                        !refineChatInput.trim() || refiningWithChat || generatingArt || removingBg
+                      }
+                      onClick={handleRefineArtWithChat}
+                      className={styles.btnPrimary}
+                      style={{ fontSize: '11.5px', padding: '6px 12px', whiteSpace: 'nowrap' }}
+                    >
+                      {refiningWithChat || generatingArt
+                        ? 'Reajustando...'
+                        : 'Ajustar & Regerar'}
+                    </button>
+                  </div>
+                </div>
 
                 {step6Status && <div className={studioStyles.stepMeta}>{step6Status}</div>}
               </div>
