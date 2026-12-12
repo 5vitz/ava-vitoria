@@ -1509,19 +1509,19 @@ export default function AvaMockupStudio({
         }
         targetCtx.drawImage(tinted || cutoutBase, 0, 0, CANVAS_W, CANVAS_H);
 
-        // Etiqueta Interna Silkada na Gola (visível na frente do Modo Artístico)
+        // Etiqueta Interna Silkada na Gola (visível na frente do Modo Artístico, encaixada na meia-lua interna)
         if (effectiveMode === 'artistic' && side === 'front' && showNeckLabel) {
           const darkGarment = isHexDark(colorHex);
           const inkColor = darkGarment ? '#F4F4F5' : '#27272A';
           const labelCx = CANVAS_W / 2;
-          const labelTopY = 104;
+          const labelTopY = 80;
 
           targetCtx.save();
           targetCtx.globalAlpha = darkGarment ? 0.44 : 0.42;
 
           const labelImg = neckLabelImgRef.current;
           if (labelImg && labelImg.naturalWidth > 0) {
-            const logoW = 46;
+            const logoW = 28;
             const logoH = logoW * (labelImg.naturalHeight / labelImg.naturalWidth);
             const tintCanvas = document.createElement('canvas');
             tintCanvas.width = Math.max(1, Math.round(logoW * CANVAS_DPR));
@@ -1538,10 +1538,10 @@ export default function AvaMockupStudio({
 
           targetCtx.fillStyle = inkColor;
           targetCtx.textAlign = 'center';
-          targetCtx.font = '600 4.6px sans-serif';
-          targetCtx.fillText('100% ALGODÃO · ESTONADA', labelCx, labelTopY + 32);
-          targetCtx.font = '500 4.2px sans-serif';
-          targetCtx.fillText('FEITO NO BRASIL', labelCx, labelTopY + 38.5);
+          targetCtx.font = '600 3.9px sans-serif';
+          targetCtx.fillText('100% ALGODÃO · ESTONADA', labelCx, labelTopY + 26.5);
+          targetCtx.font = '500 3.6px sans-serif';
+          targetCtx.fillText('FEITO NO BRASIL', labelCx, labelTopY + 32);
           targetCtx.restore();
         }
 

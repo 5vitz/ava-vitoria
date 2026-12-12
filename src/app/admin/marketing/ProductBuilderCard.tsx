@@ -1178,6 +1178,41 @@ export default function ProductBuilderCard({
                     );
                   })}
                 </div>
+
+                {/* Paginação inferior (logo após a última ocorrência para quem rola de cima para baixo) */}
+                <div className={studioStyles.refToolbarRow} style={{ marginTop: '6px' }}>
+                  <span className={studioStyles.stepMeta}>
+                    {refResults.length} resultado(s) · Página {searchPage}
+                  </span>
+                  <div className={styles.flexRowStart}>
+                    <button
+                      type="button"
+                      disabled={searchingRefs || searchPage <= 1}
+                      onClick={() => fetchReferencesPage(searchPage - 1, searchLimit)}
+                      className={styles.btnSecondary}
+                      style={{ padding: '4px 10px' }}
+                    >
+                      ‹ Anterior
+                    </button>
+                    <button
+                      type="button"
+                      disabled={searchingRefs}
+                      onClick={() => fetchReferencesPage(searchPage + 1, searchLimit)}
+                      className={styles.btnSecondary}
+                      style={{ padding: '4px 10px' }}
+                    >
+                      Próxima ›
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setShowRefResults(false)}
+                      className={styles.btnSecondary}
+                      style={{ padding: '4px 10px' }}
+                    >
+                      Fechar ×
+                    </button>
+                  </div>
+                </div>
               </>
             )}
 
