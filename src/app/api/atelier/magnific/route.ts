@@ -1092,7 +1092,13 @@ export async function POST(req: NextRequest) {
 
     // 2. GERAR NOVA IMAGEM VIA MAGNIFIC MYSTIC API A PARTIR DO JSON DE ESCRITA (PROMPT COMPILADO)
     if (action === 'GENERATE_MYSTIC_IMAGE') {
-      const { prompt, aspectRatio = 'traditional_3_4', resolution = '2k', model = 'realism' } = body;
+      const {
+        prompt,
+        aspectRatio = 'traditional_3_4',
+        resolution = '2k',
+        model = 'realism',
+        structureReferenceUrl,
+      } = body;
 
       if (!prompt) {
         return NextResponse.json(
@@ -1103,12 +1109,23 @@ export async function POST(req: NextRequest) {
 
       const finalEnglishPrompt = await synthesizeMagnificEnglishPrompt(String(prompt));
 
-      const payload = {
+      const payload: Record<string, any> = {
         prompt: finalEnglishPrompt,
         resolution,
         aspect_ratio: aspectRatio,
         model,
       };
+
+      // Quando vem do Chat de Reajuste Criativo, passa a imagem atual como referência de estrutura/pose
+      if (structureReferenceUrl && typeof structureReferenceUrl === 'string') {
+        try {
+          const { buffer } = await downloadImageToTempOrBuffer(structureReferenceUrl);
+          payload.structure_reference = buffer.toString('base64');
+          payload.structure_strength = 60;
+        } catch {
+          // Segue sem structure_reference se falhar o download
+        }
+      }
 
       const res = await fetch(`${MAGNIFIC_API_URL}/v1/ai/mystic`, {
         method: 'POST',
@@ -1301,18 +1318,33 @@ export async function POST(req: NextRequest) {
         );
       }
 
-      // Se o pedido for exclusivamente remover o fundo, encaminha para o endpoint cirúrgico remove-background
-      const lower = text.toLowerCase();
+      // Só aciona o atalho direto remove-background se a frase for ESTRITAMENTE um pedido simples de remover o fundo
+      const lower = text.toLowerCase().trim();
       const isPureBgRemoval =
-        /(remov|tir|apag|limp|deix).*(fundo|background|transparen)/i.test(lower) &&
-        lower.length < 65 &&
-        !/(cor|vestido|cabelo|luz|estilo|adicione|coloque|mude|troque|mais|menos|trocar)/i.test(lower);
+        /^(por favor\s+)?(remov|tir|apag|limp)\w*\s+(o\s+)?(fundo|background)(\s+(da imagem|da arte|por favor))?[.!?]*$/i.test(
+          lower
+        );
 
       if (isPureBgRemoval) {
         return NextResponse.json({
           success: true,
           intent: 'REMOVE_BACKGROUND',
           aiReply: 'Entendido! Acionando o recorte cirúrgico de fundo por IA (Freepik/Magnific) na imagem atual...',
+        });
+      }
+
+      // Se o pedido for transformar a imagem atual em Preto & Branco / P&B, aplica filtro fiel nos pixels (0% alucinação!)
+      const isPureBlackAndWhite =
+        /(preto\s*(&|e)\s*branco|\bp&b\b|escala de cinza|monocrom|grayscale|black\s*(&|and)\s*white)/i.test(lower) &&
+        lower.length < 75 &&
+        !/(fundo|background|vestido|roupa|cabelo|adicione|coloque|mude a pose|troque|remova|tire)/i.test(lower);
+
+      if (isPureBlackAndWhite) {
+        return NextResponse.json({
+          success: true,
+          intent: 'GRAYSCALE_HIGH_CONTRAST',
+          aiReply:
+            'Convertendo a imagem atual para Preto & Branco Alto Contraste preservando 100% da pose e transparência (novo SHA-256 calculado e versão colorida preservada em Recuperar Arte Salva)!',
         });
       }
 

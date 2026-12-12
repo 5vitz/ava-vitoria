@@ -1840,7 +1840,9 @@ export default function AvaMockupStudio({
     };
   }, [exportA3PngRef, renderA3SheetCanvas, supplierTemplate, artworkCode, activeSide]);
 
-  // Envia Espelho Ao Vivo (debounced 120ms) da Prancha A3 Dimona para o Passo 6
+  const [artLoadedTick, setArtLoadedTick] = useState(0);
+
+  // Envia Espelho Ao Vivo (debounced 120ms) da Prancha A3 Dimona para a Aba Acabamento
   useEffect(() => {
     if (!onLiveA3Preview) return;
     const timer = window.setTimeout(() => {
@@ -1871,6 +1873,7 @@ export default function AvaMockupStudio({
     removeLightBg,
     logoTick,
     specialArtTick,
+    artLoadedTick,
     effectiveArtworkImageUrl,
   ]);
 
@@ -1879,6 +1882,7 @@ export default function AvaMockupStudio({
     if (!effectiveArtworkImageUrl) {
       loadedImgRef.current = null;
       renderToStageCanvas();
+      setArtLoadedTick((t) => t + 1);
       return;
     }
 
@@ -1888,6 +1892,7 @@ export default function AvaMockupStudio({
       loadedImgRef.current = img;
       processedArtCacheRef.current.clear();
       renderToStageCanvas();
+      setArtLoadedTick((t) => t + 1);
     };
     img.src = effectiveArtworkImageUrl;
   }, [effectiveArtworkImageUrl, renderToStageCanvas]);

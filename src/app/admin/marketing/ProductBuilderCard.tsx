@@ -105,7 +105,11 @@ export default function ProductBuilderCard({
   const [step6PreviewMode, setStep6PreviewMode] = useState<'original' | 'a3_live'>('a3_live');
   const [liveA3Preview, setLiveA3Preview] = useState<LiveA3PreviewPayload | null>(null);
   const exportA3PngRef = useRef<(() => void) | null>(null);
+  const [activeBuilderTab, setActiveBuilderTab] = useState<
+    'briefing' | 'prompt' | 'finish' | 'studio' | 'grid'
+  >('briefing');
   const [removingBg, setRemovingBg] = useState(false);
+  const [convertingBw, setConvertingBw] = useState(false);
   const [refineChatInput, setRefineChatInput] = useState('');
   const [refiningWithChat, setRefiningWithChat] = useState(false);
   const [refineChatHistory, setRefineChatHistory] = useState<
@@ -725,10 +729,84 @@ export default function ProductBuilderCard({
     }
   };
 
+  // Passo 6b-2b: Converter para Preto & Branco Alto Contraste (100% fiel aos pixels e transparência + novo SHA-256)
+  const handleConvertBlackAndWhite = async () => {
+    if (!generatedArtUrl) return;
+    setConvertingBw(true);
+    setStep6Status('Convertendo para Preto & Branco Alto Contraste (preservando transparência)...');
+    try {
+      const dataUrl = await new Promise<string>((resolve, reject) => {
+        const img = new Image();
+        img.crossOrigin = 'anonymous';
+        img.onload = () => {
+          const w = img.naturalWidth || 1024;
+          const h = img.naturalHeight || 1024;
+          const c = document.createElement('canvas');
+          c.width = w;
+          c.height = h;
+          const ctx = c.getContext('2d');
+          if (!ctx) {
+            reject(new Error('Falha ao inicializar Canvas para conversão P&B.'));
+            return;
+          }
+          ctx.drawImage(img, 0, 0, w, h);
+          const imgData = ctx.getImageData(0, 0, w, h);
+          const d = imgData.data;
+          // Luminância fotográfica + curva S de alto contraste preservando o canal Alpha original
+          const contrast = 1.32;
+          for (let i = 0; i < d.length; i += 4) {
+            if (d[i + 3] === 0) continue;
+            const lum = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+            const adj = Math.max(0, Math.min(255, Math.round((lum - 128) * contrast + 128)));
+            d[i] = adj;
+            d[i + 1] = adj;
+            d[i + 2] = adj;
+          }
+          ctx.putImageData(imgData, 0, 0);
+          resolve(c.toDataURL('image/png'));
+        };
+        img.onerror = () => reject(new Error('Não foi possível carregar a imagem atual para conversão P&B.'));
+        img.src = generatedArtUrl;
+      });
+
+      const upRes = await fetch('/api/admin/product-grid', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'UPLOAD_MEDIA',
+          dataUrl,
+          prefix: `art_pb_${artworkCode}`,
+          label: `${artworkTitle || artworkCode} (P&B)`,
+          artworkCode,
+        }),
+      });
+      const upData = await upRes.json();
+      if (!upData.success) {
+        throw new Error(upData.error || 'Erro ao salvar imagem P&B no servidor.');
+      }
+      setGeneratedArtUrl(upData.url);
+      setArtSha256(upData.sha256);
+      setJuridicoStatus('PENDING');
+      fetch('/api/admin/product-grid', { cache: 'no-store' })
+        .then((r) => r.json())
+        .then((g) => {
+          if (g.success && Array.isArray(g.savedArts)) setSavedArts(g.savedArts);
+        })
+        .catch(() => {});
+      setStep6Status('Convertida para P&B Alto Contraste com novo SHA-256! (Versão anterior preservada em Recuperar Arte Salva.)');
+      onNotify?.('Arte convertida para Preto & Branco Alto Contraste preservando 100% dos pixels e transparência!');
+    } catch (err: any) {
+      setStep6Status(err?.message || 'Erro ao converter para P&B.');
+      onNotify?.(err?.message || 'Erro ao converter para P&B.');
+    } finally {
+      setConvertingBw(false);
+    }
+  };
+
   // Passo 6b-3: Chat de Reajuste Criativo (atualiza Prompt de Escrita V2 -> regera imagem + novo SHA-256)
   const handleRefineArtWithChat = async () => {
     const instruction = refineChatInput.trim();
-    if (!instruction || refiningWithChat || generatingArt || removingBg) return;
+    if (!instruction || refiningWithChat || generatingArt || removingBg || convertingBw) return;
 
     setRefiningWithChat(true);
     setRefineChatInput('');
@@ -761,6 +839,12 @@ export default function ProductBuilderCard({
         return;
       }
 
+      if (data.intent === 'GRAYSCALE_HIGH_CONTRAST') {
+        setRefiningWithChat(false);
+        await handleConvertBlackAndWhite();
+        return;
+      }
+
       if (data.updatedWritingPrompt) {
         const nextPromptObj = data.updatedWritingPrompt;
         setWritingPrompt(nextPromptObj);
@@ -772,7 +856,7 @@ export default function ProductBuilderCard({
         setPromptDirty(false);
 
         setGeneratingArt(true);
-        setStep6Status('Prompt de Escrita atualizado! Regerando arte na Magnific Mystic API...');
+        setStep6Status('Prompt de Escrita atualizado! Regerando arte na Magnific (com referência de estrutura)...');
         try {
           const genRes = await fetch('/api/atelier/magnific', {
             method: 'POST',
@@ -782,6 +866,7 @@ export default function ProductBuilderCard({
               prompt: nextCompiled,
               aspectRatio: 'traditional_3_4',
               resolution: '2k',
+              structureReferenceUrl: generatedArtUrl || undefined,
             }),
           });
           const genData = await genRes.json();
@@ -1155,6 +1240,94 @@ export default function ProductBuilderCard({
 
       {openCard && (
         <div className={styles.accordionBody} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+          {/* FAIXA FIXA DA OBRA ATIVA + MENU DE 5 ABAS CATEGORIZADAS */}
+          <div
+            style={{
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '10px',
+              padding: '10px 12px',
+              background: '#F5F5F8',
+              border: '1px solid rgba(0,0,0,0.12)',
+              borderRadius: '4px',
+            }}
+          >
+            <div className={styles.flexRowBetween} style={{ gap: '8px', flexWrap: 'wrap' }}>
+              <div style={{ display: 'inline-flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+                {generatedArtUrl && (
+                  <img
+                    src={generatedArtUrl}
+                    alt={artworkTitle}
+                    style={{
+                      width: '32px',
+                      height: '32px',
+                      objectFit: 'contain',
+                      borderRadius: '3px',
+                      border: '1px solid rgba(0,0,0,0.15)',
+                      background: '#FFFFFF',
+                    }}
+                  />
+                )}
+                <span style={{ fontSize: '12px', fontWeight: 700, color: '#1D1D1F' }}>
+                  Obra Ativa: {artworkCode || 'SEM-COD'} · {artworkTitle || 'Sem nome'}
+                </span>
+                <span style={{ fontSize: '11px', color: '#52525B' }}>
+                  {collectionName} ({collectionSeason} {collectionYear})
+                </span>
+              </div>
+              <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                <span
+                  style={{
+                    fontSize: '10.5px',
+                    fontWeight: 600,
+                    padding: '2px 8px',
+                    borderRadius: '3px',
+                    background: artSha256 ? 'rgba(22, 163, 74, 0.12)' : 'rgba(0,0,0,0.06)',
+                    color: artSha256 ? '#166534' : '#52525B',
+                    border: artSha256 ? '1px solid rgba(22, 163, 74, 0.35)' : '1px solid rgba(0,0,0,0.10)',
+                  }}
+                >
+                  {artSha256 ? 'Arte + SHA-256 ✓' : 'Aguardando Arte'}
+                </span>
+                <span style={{ fontSize: '10.5px', color: '#52525B' }}>
+                  {gridItems.length} SKU(s) na Grade
+                </span>
+              </div>
+            </div>
+
+            <div className={studioStyles.artTypeBar} style={{ gap: '6px' }}>
+              {(
+                [
+                  { id: 'briefing', label: '1 · Briefing & Referência' },
+                  { id: 'prompt', label: '2 · Prompt & Criação IA' },
+                  { id: 'finish', label: '3 · Acabamento & Registro' },
+                  { id: 'studio', label: '4 · Studio (Técnico | Artístico)' },
+                  { id: 'grid', label: `5 · Grade de Produtos (${gridItems.length})` },
+                ] as const
+              ).map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setActiveBuilderTab(tab.id)}
+                  className={`${studioStyles.artTypeBtn} ${
+                    activeBuilderTab === tab.id ? studioStyles.artTypeBtnActive : ''
+                  }`}
+                  style={{ padding: '6px 12px', fontSize: '11.5px', fontWeight: 700 }}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* ABA 1 · BRIEFING & REFERÊNCIA (PASSOS 1, 2 E 3) */}
+          <div
+            style={{
+              display: activeBuilderTab === 'briefing' ? 'flex' : 'none',
+              flexDirection: 'column',
+              gap: '14px',
+            }}
+          >
           {/* PASSO 1 · PRÉ-REQUISITO: COLEÇÃO */}
           <div className={studioStyles.stepBlock}>
             <div className={studioStyles.stepHeader}>
@@ -1361,7 +1534,16 @@ export default function ProductBuilderCard({
               </div>
             )}
           </div>
+          </div>
 
+          {/* ABA 2 · PROMPT & CRIAÇÃO IA (PASSOS 4 E 5) */}
+          <div
+            style={{
+              display: activeBuilderTab === 'prompt' ? 'flex' : 'none',
+              flexDirection: 'column',
+              gap: '14px',
+            }}
+          >
           {/* PASSO 4 · CRIAÇÃO DO PROMPT DE LEITURA (JSON VISUAL v2 · 8 BLOCOS) */}
           <div className={studioStyles.stepBlock}>
             <div className={studioStyles.stepHeader}>
@@ -1513,7 +1695,32 @@ export default function ProductBuilderCard({
               </div>
             </div>
           )}
+            <div className={styles.flexRowBetween} style={{ gap: '8px', flexWrap: 'wrap' }}>
+              <span className={studioStyles.stepMeta}>
+                Prompt compilado pronto — gere a imagem e siga para Acabamento &amp; Registro.
+              </span>
+              <button
+                type="button"
+                disabled={generatingArt || refiningWithChat}
+                onClick={() => {
+                  setActiveBuilderTab('finish');
+                  handleGenerateArt();
+                }}
+                className={styles.btnPrimary}
+              >
+                {generatingArt ? 'Gerando Arte...' : 'Gerar Imagem (Magnific) & Ir p/ Acabamento ➔'}
+              </button>
+            </div>
+          </div>
 
+          {/* ABA 3 · ACABAMENTO & REGISTRO (PASSO 6 CATEGORIZADO) */}
+          <div
+            style={{
+              display: activeBuilderTab === 'finish' ? 'flex' : 'none',
+              flexDirection: 'column',
+              gap: '14px',
+            }}
+          >
           {/* PASSO 6 · GERAÇÃO DA ARTE (300 DPI DIMONA) + SHA-256 + JURÍDICO */}
           <div className={studioStyles.stepBlock}>
             <div className={studioStyles.stepHeader}>
@@ -1682,12 +1889,22 @@ export default function ProductBuilderCard({
 
                   <button
                     type="button"
-                    disabled={removingBg || !generatedArtUrl || generatingArt}
+                    disabled={removingBg || !generatedArtUrl || generatingArt || convertingBw}
                     onClick={handleRemoveBackgroundAi}
                     className={styles.btnSecondary}
                     title="Recorte profissional de fundo por IA (Freepik/Magnific) mantendo a versão anterior em Recuperar Arte Salva"
                   >
                     {removingBg ? 'Removendo Fundo...' : 'Remover Fundo (IA)'}
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={convertingBw || !generatedArtUrl || generatingArt || removingBg}
+                    onClick={handleConvertBlackAndWhite}
+                    className={styles.btnSecondary}
+                    title="Converte exatamente esta imagem para Preto & Branco Alto Contraste preservando 100% da pose e transparência (+ novo SHA-256)"
+                  >
+                    {convertingBw ? 'Convertendo P&B...' : 'P&B Alto Contraste'}
                   </button>
 
                   <button
@@ -1851,7 +2068,10 @@ export default function ProductBuilderCard({
               </div>
             </div>
           </div>
+          </div>
 
+          {/* ABA 4 · STUDIO (TÉCNICO | ARTÍSTICO) — mantido montado para o Espelho Ao Vivo A3 funcionar em tempo real */}
+          <div style={{ display: activeBuilderTab === 'studio' ? 'block' : 'none' }}>
           {/* PASSO 7 · AVAMOCKUPSTUDIO (TEMPLATES POR FORNECEDOR + 2ª CAMADA LOGO) */}
           <AvaMockupStudio
             key={`studio-${artworkCode}`}
@@ -1867,11 +2087,15 @@ export default function ProductBuilderCard({
             onGridSaved={(items, msg) => {
               setGridItems(items);
               onNotify?.(msg);
+              setActiveBuilderTab('grid');
             }}
             onLiveA3Preview={setLiveA3Preview}
             exportA3PngRef={exportA3PngRef}
           />
+          </div>
 
+          {/* ABA 5 · GRADE DE PRODUTOS (1 CARD = 1 COR + CARROSSEL P–XGG) */}
+          <div style={{ display: activeBuilderTab === 'grid' ? 'block' : 'none' }}>
           {/* PASSO 8 · PRÉVIA TÉCNICA DA GRADE (ARTE ATUAL LIMPA AO INICIAR NOVA ARTE, SEM APAGAR O BANCO) */}
           <ProductGridGallery
             items={
@@ -1908,6 +2132,7 @@ export default function ProductBuilderCard({
               </>
             }
           />
+          </div>
         </div>
       )}
     </section>
