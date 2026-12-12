@@ -21,6 +21,14 @@ import {
 } from '@/lib/supplierTemplates';
 import type { SavedAppliedMockup } from '@/app/api/admin/product-grid/route';
 
+export interface LiveA3PreviewPayload {
+  dataUrl: string;
+  label: string;
+  widthPx: number;
+  heightPx: number;
+  side: 'front' | 'back';
+}
+
 interface AvaMockupStudioProps {
   collectionName: string;
   artworkId: string;
@@ -32,6 +40,8 @@ interface AvaMockupStudioProps {
   juridicoStatus: 'PENDING' | 'SENT' | 'REGISTERED_OTS';
   activeMixModelIds: string[];
   onGridSaved: (items: ProductGridItem[], message: string) => void;
+  onLiveA3Preview?: (preview: LiveA3PreviewPayload | null) => void;
+  exportA3PngRef?: React.MutableRefObject<(() => void) | null>;
 }
 
 type LayerColorTint = null | 'WHITE' | 'BLACK' | number;
@@ -211,32 +221,82 @@ function prepareArtisticGarmentAssets(img: HTMLImageElement): ArtisticGarmentAss
     }
   }
 
-  // Suaviza 1px de borda + calcula bounding box real da silhueta da camiseta
+  // Recolhe 1px da borda (elimina artefatos JPEG quase-brancos) + 2 passadas Gaussian Smooth no Alpha
+  const alpha0 = new Uint8Array(wTotal);
+  for (let i = 0; i < wTotal; i++) alpha0[i] = wData[i * 4 + 3];
+
+  const eroded = new Uint8Array(alpha0);
+  for (let y = 1; y < wH - 1; y++) {
+    const row = y * wW;
+    for (let x = 1; x < wW - 1; x++) {
+      const idx = row + x;
+      if (alpha0[idx] > 0) {
+        if (
+          alpha0[idx - 1] === 0 ||
+          alpha0[idx + 1] === 0 ||
+          alpha0[idx - wW] === 0 ||
+          alpha0[idx + wW] === 0
+        ) {
+          eroded[idx] = 0;
+        }
+      }
+    }
+  }
+
+  const smoothAlphaPass = (src: Uint8Array): Uint8Array => {
+    const out = new Uint8Array(src);
+    for (let y = 1; y < wH - 1; y++) {
+      const row = y * wW;
+      for (let x = 1; x < wW - 1; x++) {
+        const i = row + x;
+        const c = src[i];
+        // Só suaviza na zona de contorno (vizinhos mistos)
+        const n1 = src[i - wW - 1];
+        const n2 = src[i - wW];
+        const n3 = src[i - wW + 1];
+        const n4 = src[i - 1];
+        const n6 = src[i + 1];
+        const n7 = src[i + wW - 1];
+        const n8 = src[i + wW];
+        const n9 = src[i + wW + 1];
+        if (
+          c === n1 &&
+          c === n2 &&
+          c === n3 &&
+          c === n4 &&
+          c === n6 &&
+          c === n7 &&
+          c === n8 &&
+          c === n9
+        ) {
+          continue;
+        }
+        // Kernel Gaussiano 3×3 (1,2,1 / 2,4,2 / 1,2,1) / 16
+        out[i] = Math.round(
+          (n1 + 2 * n2 + n3 + 2 * n4 + 4 * c + 2 * n6 + n7 + 2 * n8 + n9) / 16
+        );
+      }
+    }
+    return out;
+  };
+
+  const finalAlpha = smoothAlphaPass(smoothAlphaPass(eroded));
+
   let minX = wW;
   let minY = wH;
   let maxX = 0;
   let maxY = 0;
-  const alphaCopy = new Uint8Array(wTotal);
-  for (let i = 0; i < wTotal; i++) alphaCopy[i] = wData[i * 4 + 3];
-
   for (let y = 1; y < wH - 1; y++) {
+    const row = y * wW;
     for (let x = 1; x < wW - 1; x++) {
-      const idx = y * wW + x;
-      if (alphaCopy[idx] > 180) {
+      const idx = row + x;
+      const a = finalAlpha[idx];
+      wData[idx * 4 + 3] = a;
+      if (a > 160) {
         if (x < minX) minX = x;
         if (x > maxX) maxX = x;
         if (y < minY) minY = y;
         if (y > maxY) maxY = y;
-      }
-      if (alphaCopy[idx] === 255) {
-        const bgNeighbors =
-          (alphaCopy[idx - 1] === 0 ? 1 : 0) +
-          (alphaCopy[idx + 1] === 0 ? 1 : 0) +
-          (alphaCopy[idx - wW] === 0 ? 1 : 0) +
-          (alphaCopy[idx + wW] === 0 ? 1 : 0);
-        if (bgNeighbors > 0) {
-          wData[idx * 4 + 3] = Math.round(255 * (1 - bgNeighbors * 0.2));
-        }
       }
     }
   }
@@ -540,6 +600,8 @@ export default function AvaMockupStudio({
   juridicoStatus,
   activeMixModelIds,
   onGridSaved,
+  onLiveA3Preview,
+  exportA3PngRef,
 }: AvaMockupStudioProps) {
   // Template de Fornecedor (Altura, Largura, Resolução e Área Útil)
   const [selectedSupplierId, setSelectedSupplierId] = useState<string>(
@@ -578,6 +640,8 @@ export default function AvaMockupStudio({
   const [fabricShading, setFabricShading] = useState<number>(58);
   const [inkOpacity, setInkOpacity] = useState<number>(94);
   const [artisticBg, setArtisticBg] = useState<ArtisticBgOption>('offwhite');
+  const [showNeckLabel, setShowNeckLabel] = useState<boolean>(true);
+  const neckLabelImgRef = useRef<HTMLImageElement | null>(null);
   const [isDraggingFileOver, setIsDraggingFileOver] = useState<boolean>(false);
   const [zoomLevel, setZoomLevel] = useState<number>(1);
   const [previewColor, setPreviewColor] = useState<DimonaColorOption>(modelSpec.colors[0]);
@@ -1139,6 +1203,14 @@ export default function AvaMockupStudio({
       setBaseLoadedTick((t) => t + 1);
     };
     artBackImg.src = '/imagens/mockups/tshirt_artistic_back.jpg';
+
+    const labelImg = new Image();
+    labelImg.crossOrigin = 'anonymous';
+    labelImg.onload = () => {
+      neckLabelImgRef.current = labelImg;
+      setBaseLoadedTick((t) => t + 1);
+    };
+    labelImg.src = OFFICIAL_AVA_LOGO_URL;
   }, []);
 
   // Lista de Camisas / Artes Aplicadas Salvas (limite 10 ativas + busca rápida)
@@ -1436,6 +1508,43 @@ export default function AvaMockupStudio({
           }
         }
         targetCtx.drawImage(tinted || cutoutBase, 0, 0, CANVAS_W, CANVAS_H);
+
+        // Etiqueta Interna Silkada na Gola (visível na frente do Modo Artístico)
+        if (effectiveMode === 'artistic' && side === 'front' && showNeckLabel) {
+          const darkGarment = isHexDark(colorHex);
+          const inkColor = darkGarment ? '#F4F4F5' : '#27272A';
+          const labelCx = CANVAS_W / 2;
+          const labelTopY = 104;
+
+          targetCtx.save();
+          targetCtx.globalAlpha = darkGarment ? 0.44 : 0.42;
+
+          const labelImg = neckLabelImgRef.current;
+          if (labelImg && labelImg.naturalWidth > 0) {
+            const logoW = 46;
+            const logoH = logoW * (labelImg.naturalHeight / labelImg.naturalWidth);
+            const tintCanvas = document.createElement('canvas');
+            tintCanvas.width = Math.max(1, Math.round(logoW * CANVAS_DPR));
+            tintCanvas.height = Math.max(1, Math.round(logoH * CANVAS_DPR));
+            const tCtx = tintCanvas.getContext('2d');
+            if (tCtx) {
+              tCtx.drawImage(labelImg, 0, 0, tintCanvas.width, tintCanvas.height);
+              tCtx.globalCompositeOperation = 'source-in';
+              tCtx.fillStyle = inkColor;
+              tCtx.fillRect(0, 0, tintCanvas.width, tintCanvas.height);
+              targetCtx.drawImage(tintCanvas, labelCx - logoW / 2, labelTopY, logoW, logoH);
+            }
+          }
+
+          targetCtx.fillStyle = inkColor;
+          targetCtx.textAlign = 'center';
+          targetCtx.font = '600 4.6px sans-serif';
+          targetCtx.fillText('100% ALGODÃO · ESTONADA', labelCx, labelTopY + 32);
+          targetCtx.font = '500 4.2px sans-serif';
+          targetCtx.fillText('FEITO NO BRASIL', labelCx, labelTopY + 38.5);
+          targetCtx.restore();
+        }
+
         targetCtx.restore();
       } else {
         drawGarmentBase(targetCtx, colorHex, modelSpec.garmentSilhouette, side);
@@ -1593,6 +1702,7 @@ export default function AvaMockupStudio({
     [
       studioMode,
       artisticBg,
+      showNeckLabel,
       artBlendMode,
       logoBlendMode,
       displacementStrength,
@@ -1647,6 +1757,122 @@ export default function AvaMockupStudio({
     a.click();
     setStatusMsg('Mockup Artístico (1800×2220 PNG) baixado com sucesso!');
   }, [drawScene, previewColor.hex, previewColor.code, activeSide, artworkCode]);
+
+  // Renderiza a Prancha A3 Dimona (PNG 100% transparente, sem dobras) refletindo Arte + Logo + Cores + Posição do Passo 7
+  const renderA3SheetCanvas = useCallback(
+    (targetW: number, targetH: number): HTMLCanvasElement | null => {
+      const box = getPrintBoxForSide(activeSide);
+      const sideCfg = placement[activeSide];
+      const profile = resolveProfileForColor(previewColor.hex);
+      const artSource = sideCfg.enabled ? getProcessedArtSource(profile) : null;
+      const logoCfg = logoLayers[activeSide];
+      const logoSource = logoCfg ? getProcessedLogoSource(activeSide, previewColor.hex) : null;
+
+      if (!artSource && !logoSource) return null;
+
+      const sheet = document.createElement('canvas');
+      sheet.width = targetW;
+      sheet.height = targetH;
+      const sCtx = sheet.getContext('2d');
+      if (!sCtx) return null;
+      sCtx.clearRect(0, 0, targetW, targetH);
+      sCtx.imageSmoothingEnabled = true;
+      sCtx.imageSmoothingQuality = 'high';
+
+      const scaleX = targetW / box.w;
+      const scaleY = targetH / box.h;
+
+      if (artSource && sideCfg.enabled) {
+        const r = computeLayerRect(box, artSource, sideCfg);
+        sCtx.drawImage(
+          artSource,
+          (r.x - box.x) * scaleX,
+          (r.y - box.y) * scaleY,
+          r.w * scaleX,
+          r.h * scaleY
+        );
+      }
+
+      if (logoCfg && logoSource) {
+        const r = computeLayerRect(box, logoSource, logoCfg);
+        sCtx.drawImage(
+          logoSource,
+          (r.x - box.x) * scaleX,
+          (r.y - box.y) * scaleY,
+          r.w * scaleX,
+          r.h * scaleY
+        );
+      }
+
+      return sheet;
+    },
+    [
+      getPrintBoxForSide,
+      activeSide,
+      placement,
+      resolveProfileForColor,
+      previewColor.hex,
+      getProcessedArtSource,
+      logoLayers,
+      getProcessedLogoSource,
+      computeLayerRect,
+    ]
+  );
+
+  // Expõe download real A3 300 DPI (3508×4961 px · PNG transparente) para o botão do Passo 6
+  useEffect(() => {
+    if (!exportA3PngRef) return;
+    exportA3PngRef.current = () => {
+      const w = supplierTemplate.exportWidthPx || 3508;
+      const h = supplierTemplate.exportHeightPx || 4961;
+      const sheet = renderA3SheetCanvas(w, h);
+      if (!sheet) return;
+      const url = sheet.toDataURL('image/png');
+      const a = document.createElement('a');
+      a.href = url;
+      const safeCode = (artworkCode || 'AVA').replace(/[^a-zA-Z0-9_-]/g, '');
+      a.download = `arte-A3-300dpi-${safeCode}-${activeSide}.png`;
+      a.click();
+      setStatusMsg(`Prancha A3 300 DPI (${w}×${h} px · PNG transparente) baixada!`);
+    };
+    return () => {
+      exportA3PngRef.current = null;
+    };
+  }, [exportA3PngRef, renderA3SheetCanvas, supplierTemplate, artworkCode, activeSide]);
+
+  // Envia Espelho Ao Vivo (debounced 120ms) da Prancha A3 Dimona para o Passo 6
+  useEffect(() => {
+    if (!onLiveA3Preview) return;
+    const timer = window.setTimeout(() => {
+      const w = supplierTemplate.exportWidthPx || 3508;
+      const h = supplierTemplate.exportHeightPx || 4961;
+      const previewW = 480;
+      const previewH = Math.round(previewW * (h / w));
+      const sheet = renderA3SheetCanvas(previewW, previewH);
+      if (!sheet) {
+        onLiveA3Preview(null);
+        return;
+      }
+      onLiveA3Preview({
+        dataUrl: sheet.toDataURL('image/png'),
+        label: `${supplierTemplate.shortName} ${supplierTemplate.printWidthCm}×${supplierTemplate.printHeightCm}cm · ${supplierTemplate.dpi} DPI (${activeSide === 'front' ? 'Frente' : 'Costas'})`,
+        widthPx: w,
+        heightPx: h,
+        side: activeSide,
+      });
+    }, 120);
+    return () => window.clearTimeout(timer);
+  }, [
+    onLiveA3Preview,
+    renderA3SheetCanvas,
+    supplierTemplate,
+    activeSide,
+    artColorTint,
+    removeLightBg,
+    logoTick,
+    specialArtTick,
+    effectiveArtworkImageUrl,
+  ]);
 
   // Carrega a imagem da arte para o Canvas (suporta também restauração de Camisa Salva)
   useEffect(() => {
@@ -2986,6 +3212,26 @@ export default function AvaMockupStudio({
                     ))}
                   </div>
                 </div>
+
+                {/* Etiqueta Interna Silkada na Gola */}
+                <label
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '6px',
+                    fontSize: '11px',
+                    color: '#27272A',
+                    cursor: 'pointer',
+                    alignSelf: 'flex-start',
+                  }}
+                >
+                  <input
+                    type="checkbox"
+                    checked={showNeckLabel}
+                    onChange={(e) => setShowNeckLabel(e.target.checked)}
+                  />
+                  Etiqueta interna silkada na gola (AVA · 100% Algodão)
+                </label>
               </div>
             );
           })()}

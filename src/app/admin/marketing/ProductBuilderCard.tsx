@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import styles from '../admin-cockpit.module.css';
 import studioStyles from './marketing-studio.module.css';
 import {
@@ -16,7 +16,7 @@ import {
   ProductGridItem,
 } from '@/lib/productGrid';
 import { setRuntimeDimonaSkuTable } from '@/lib/dimonaSkuCatalog';
-import AvaMockupStudio from './AvaMockupStudio';
+import AvaMockupStudio, { type LiveA3PreviewPayload } from './AvaMockupStudio';
 import ProductGridGallery from './ProductGridGallery';
 
 interface MagnificRefItem {
@@ -102,6 +102,9 @@ export default function ProductBuilderCard({
   );
   const [sendingJuridico, setSendingJuridico] = useState(false);
   const [step6Status, setStep6Status] = useState<string | null>(null);
+  const [step6PreviewMode, setStep6PreviewMode] = useState<'original' | 'a3_live'>('a3_live');
+  const [liveA3Preview, setLiveA3Preview] = useState<LiveA3PreviewPayload | null>(null);
+  const exportA3PngRef = useRef<(() => void) | null>(null);
 
   // Passo 8 · Galeria / Grade persistida no PostgreSQL + Artes salvas no servidor
   const [gridItems, setGridItems] = useState<ProductGridItem[]>([]);
@@ -1413,15 +1416,82 @@ export default function ProductBuilderCard({
             </div>
 
             <div className={studioStyles.artStageRow}>
-              <div className={studioStyles.artPreviewBox}>
-                {generatedArtUrl ? (
-                  <img
-                    src={generatedArtUrl}
-                    alt={artworkTitle}
-                    className={studioStyles.artPreviewImg}
-                  />
-                ) : (
-                  <span className={studioStyles.stepMeta}>Prévia da Arte</span>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                <div style={{ display: 'inline-flex', gap: '4px', flexWrap: 'wrap' }}>
+                  <button
+                    type="button"
+                    onClick={() => setStep6PreviewMode('a3_live')}
+                    className={`${studioStyles.artTypeBtn} ${
+                      step6PreviewMode === 'a3_live' ? studioStyles.artTypeBtnActive : ''
+                    }`}
+                    style={{ padding: '2px 8px', fontSize: '10.5px' }}
+                    title="Espelho ao vivo da prancha A3 (29×42cm · 300 DPI · PNG transparente) refletindo as edições do Passo 7"
+                  >
+                    Prancha A3 Dimona (Ao Vivo)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setStep6PreviewMode('original')}
+                    className={`${studioStyles.artTypeBtn} ${
+                      step6PreviewMode === 'original' ? studioStyles.artTypeBtnActive : ''
+                    }`}
+                    style={{ padding: '2px 8px', fontSize: '10.5px' }}
+                    title="Visualizar a imagem original bruta gerada/importada"
+                  >
+                    Arte Original
+                  </button>
+                </div>
+
+                <div
+                  className={studioStyles.artPreviewBox}
+                  style={
+                    step6PreviewMode === 'a3_live'
+                      ? {
+                          aspectRatio: '29 / 42',
+                          backgroundImage:
+                            'linear-gradient(45deg, #E4E4E7 25%, transparent 25%), linear-gradient(-45deg, #E4E4E7 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #E4E4E7 75%), linear-gradient(-45deg, transparent 75%, #E4E4E7 75%)',
+                          backgroundSize: '14px 14px',
+                          backgroundPosition: '0 0, 0 7px, 7px -7px, -7px 0',
+                          backgroundColor: '#F4F4F5',
+                        }
+                      : undefined
+                  }
+                >
+                  {step6PreviewMode === 'a3_live' && liveA3Preview?.dataUrl ? (
+                    <img
+                      src={liveA3Preview.dataUrl}
+                      alt={`Prancha A3 ${artworkTitle}`}
+                      className={studioStyles.artPreviewImg}
+                      style={{ width: '100%', height: '100%', objectFit: 'contain' }}
+                    />
+                  ) : generatedArtUrl ? (
+                    <img
+                      src={generatedArtUrl}
+                      alt={artworkTitle}
+                      className={studioStyles.artPreviewImg}
+                    />
+                  ) : (
+                    <span className={studioStyles.stepMeta}>
+                      {step6PreviewMode === 'a3_live' ? 'Prancha A3 (PNG Transparente)' : 'Prévia da Arte'}
+                    </span>
+                  )}
+                </div>
+
+                {step6PreviewMode === 'a3_live' && liveA3Preview && (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                    <span style={{ fontSize: '10px', color: '#52525B' }}>
+                      {liveA3Preview.label} · {liveA3Preview.widthPx}×{liveA3Preview.heightPx}px · PNG Transparente
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => exportA3PngRef.current?.()}
+                      className={styles.btnSecondary}
+                      style={{ padding: '4px 8px', fontSize: '11px', width: '100%' }}
+                      title="Baixa o PNG transparente exato em A3 300 DPI pronto para enviar à Dimona"
+                    >
+                      Baixar PNG A3 300 DPI (Dimona)
+                    </button>
+                  </div>
                 )}
               </div>
 
@@ -1524,6 +1594,8 @@ export default function ProductBuilderCard({
               setGridItems(items);
               onNotify?.(msg);
             }}
+            onLiveA3Preview={setLiveA3Preview}
+            exportA3PngRef={exportA3PngRef}
           />
 
           {/* PASSO 8 · PRÉVIA TÉCNICA DA GRADE (ARTE ATUAL LIMPA AO INICIAR NOVA ARTE, SEM APAGAR O BANCO) */}
