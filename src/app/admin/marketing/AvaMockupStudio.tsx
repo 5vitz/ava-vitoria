@@ -1223,69 +1223,9 @@ export default function AvaMockupStudio({
   const skipNextModelResetRef = useRef<boolean>(false);
   const draftHydratedRef = useRef<boolean>(false);
 
-  // Restaura automaticamente a bancada exatamente como o usuário deixou antes do reload/deploy
+  // Nova instância do site nasce sempre com a bancada limpa (obras salvas são recuperadas via "Camisas Salvas")
   useEffect(() => {
-    try {
-      const raw = window.localStorage.getItem('ava_mockup_studio_draft_v1');
-      if (raw) {
-        const draft = JSON.parse(raw);
-        if (draft && typeof draft === 'object') {
-          if (draft.supplierId) setSelectedSupplierId(draft.supplierId);
-          if (draft.modelId && draft.modelId !== selectedModelId) {
-            skipNextModelResetRef.current = true;
-            setSelectedModelId(draft.modelId);
-          }
-          const spec = getDimonaModelSpec(draft.modelId || selectedModelId);
-          if (draft.previewColorCode) {
-            const c = spec.colors.find((col) => col.code === draft.previewColorCode);
-            if (c) setPreviewColor(c);
-          }
-          if (Array.isArray(draft.selectedColorCodes) && draft.selectedColorCodes.length > 0) {
-            setSelectedColorCodes(draft.selectedColorCodes);
-          }
-          if (Array.isArray(draft.selectedSizes) && draft.selectedSizes.length > 0) {
-            setSelectedSizes(draft.selectedSizes);
-          }
-          if (draft.activeSide === 'front' || draft.activeSide === 'back') {
-            setActiveSide(draft.activeSide);
-          }
-          if (draft.placement?.front && draft.placement?.back) {
-            setPlacement(draft.placement);
-          }
-          if (draft.artColorTint !== undefined) {
-            setArtColorTint(draft.artColorTint);
-          }
-          if (typeof draft.removeLightBg === 'boolean') {
-            setRemoveLightBg(draft.removeLightBg);
-          }
-          if (typeof draft.showRedGuide === 'boolean') {
-            setShowRedGuide(draft.showRedGuide);
-          }
-          if (typeof draft.savedMockupName === 'string') {
-            setSavedMockupName(draft.savedMockupName);
-          }
-          if (draft.logoLayers && (draft.logoLayers.front || draft.logoLayers.back)) {
-            setLogoLayers(draft.logoLayers);
-            (['front', 'back'] as const).forEach((side) => {
-              const cfg = draft.logoLayers[side];
-              if (!cfg?.src) return;
-              const img = new Image();
-              img.crossOrigin = 'anonymous';
-              img.onload = () => {
-                logoImgRefs.current[side] = img;
-                setLogoTick((t) => t + 1);
-              };
-              img.src = cfg.src;
-            });
-          }
-        }
-      }
-    } catch {
-      // Silencioso se localStorage estiver vazio ou corrompido
-    } finally {
-      draftHydratedRef.current = true;
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    draftHydratedRef.current = true;
   }, []);
 
   // Auto-save contínuo da bancada no localStorage (volta idêntico após F5 ou deploy!)

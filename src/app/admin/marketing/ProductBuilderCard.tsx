@@ -108,6 +108,7 @@ export default function ProductBuilderCard({
   const [activeBuilderTab, setActiveBuilderTab] = useState<
     'briefing' | 'prompt' | 'finish' | 'studio' | 'grid'
   >('briefing');
+  const [showStep3RefPicker, setShowStep3RefPicker] = useState(false);
   const [removingBg, setRemovingBg] = useState(false);
   const [convertingBw, setConvertingBw] = useState(false);
   const [refineChatInput, setRefineChatInput] = useState('');
@@ -135,39 +136,9 @@ export default function ProductBuilderCard({
 
   const DRAFT_STORAGE_KEY = 'ava_product_builder_draft_v2';
 
-  // Restaura automaticamente o rascunho v2 (ou aproveita arte/título da v1 se for a 1ª vez)
+  // Toda nova instância do site nasce com o palco 100% limpo; para continuar uma obra, usa-se "Recuperar Arte Salva"
   useEffect(() => {
-    try {
-      const rawV2 = window.localStorage.getItem(DRAFT_STORAGE_KEY);
-      if (rawV2) {
-        const parsed = JSON.parse(rawV2);
-        if (parsed.artworkCode) setArtworkCode(parsed.artworkCode);
-        if (parsed.artworkTitle) setArtworkTitle(parsed.artworkTitle);
-        if (parsed.artType) setArtType(parsed.artType);
-        if (parsed.writingPrompt?.subject) setWritingPrompt(parsed.writingPrompt);
-        if (Array.isArray(parsed.disabledBlocks)) setDisabledBlocks(new Set(parsed.disabledBlocks));
-        if (Array.isArray(parsed.customKeys)) setCustomKeys(parsed.customKeys);
-        if (parsed.generatedArtUrl) setGeneratedArtUrl(parsed.generatedArtUrl);
-        if (parsed.artSha256) setArtSha256(parsed.artSha256);
-        if (parsed.juridicoStatus) setJuridicoStatus(parsed.juridicoStatus);
-        if (parsed.promptSavedAt) setPromptSavedAt(parsed.promptSavedAt);
-      } else {
-        const rawV1 = window.localStorage.getItem('ava_product_builder_draft_v1');
-        if (rawV1) {
-          const parsed = JSON.parse(rawV1);
-          if (parsed.artworkCode) setArtworkCode(parsed.artworkCode);
-          if (parsed.artworkTitle) setArtworkTitle(parsed.artworkTitle);
-          if (parsed.artType) setArtType(parsed.artType);
-          if (parsed.generatedArtUrl) setGeneratedArtUrl(parsed.generatedArtUrl);
-          if (parsed.artSha256) setArtSha256(parsed.artSha256);
-          if (parsed.juridicoStatus) setJuridicoStatus(parsed.juridicoStatus);
-        }
-      }
-    } catch {
-      // ignore
-    } finally {
-      setDraftHydrated(true);
-    }
+    setDraftHydrated(true);
   }, []);
 
   // Salva automaticamente o rascunho no navegador a cada alteração
@@ -1269,13 +1240,73 @@ export default function ProductBuilderCard({
                   />
                 )}
                 <span style={{ fontSize: '12px', fontWeight: 700, color: '#1D1D1F' }}>
-                  Obra Ativa: {artworkCode || 'SEM-COD'} · {artworkTitle || 'Sem nome'}
+                  {generatedArtUrl
+                    ? `Obra Ativa: ${artworkCode || 'SEM-COD'} · ${artworkTitle || 'Sem nome'}`
+                    : 'Bancada Limpa — Nova Obra'}
                 </span>
                 <span style={{ fontSize: '11px', color: '#52525B' }}>
                   {collectionName} ({collectionSeason} {collectionYear})
                 </span>
               </div>
               <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                {savedArts.length > 0 && (
+                  <select
+                    value={savedArts.some((a) => a.url === generatedArtUrl) ? generatedArtUrl : ''}
+                    onChange={(e) => {
+                      const picked = savedArts.find((a) => a.url === e.target.value);
+                      if (!picked) return;
+                      setGeneratedArtUrl(picked.url);
+                      setArtSha256(picked.sha256);
+                      if (picked.label) setArtworkTitle(picked.label);
+                      if (picked.artworkCode) setArtworkCode(picked.artworkCode);
+                      setShowStep3RefPicker(false);
+                      const friendly = picked.label
+                        ? `${picked.label} (${picked.artworkCode || 'ART'})`
+                        : picked.filename;
+                      setStep6Status(`Arte recuperada: ${friendly}.`);
+                      onNotify?.(`Arte "${friendly}" recuperada! Navegue pelas abas para continuar de onde parou.`);
+                    }}
+                    className={studioStyles.refLimitSelect}
+                    style={{ maxWidth: '250px', fontSize: '11px', padding: '4px 8px' }}
+                    title="Recuperar uma arte salva para continuar trabalhando em qualquer aba"
+                  >
+                    <option value="">Recuperar Arte Salva ({savedArts.length}/10)</option>
+                    {savedArts.map((a) => {
+                      const dt = new Date(a.createdAt).toLocaleString('pt-BR', {
+                        day: '2-digit',
+                        month: '2-digit',
+                        hour: '2-digit',
+                        minute: '2-digit',
+                      });
+                      const dpiTag = a.is300Dpi ? '300 DPI' : 'Original';
+                      const displayName = a.label
+                        ? `${a.label} (${a.artworkCode || 'ART'}) · ${dpiTag} — ${dt}`
+                        : `Sem nome (${a.artworkCode || 'ART'}) · ${dpiTag} — ${dt}`;
+                      return (
+                        <option key={a.filename} value={a.url}>
+                          {displayName}
+                        </option>
+                      );
+                    })}
+                  </select>
+                )}
+
+                {generatedArtUrl && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      handleStartNewArtwork();
+                      setShowStep3RefPicker(false);
+                      setActiveBuilderTab('briefing');
+                    }}
+                    className={styles.btnSecondary}
+                    style={{ padding: '4px 9px', fontSize: '11px' }}
+                    title="Limpa a bancada (preservando tudo que foi salvo) e volta para a Aba 1 com os 3 passos completos"
+                  >
+                    + Nova Obra
+                  </button>
+                )}
+
                 <span
                   style={{
                     fontSize: '10.5px',
@@ -1287,10 +1318,7 @@ export default function ProductBuilderCard({
                     border: artSha256 ? '1px solid rgba(22, 163, 74, 0.35)' : '1px solid rgba(0,0,0,0.10)',
                   }}
                 >
-                  {artSha256 ? 'Arte + SHA-256 ✓' : 'Aguardando Arte'}
-                </span>
-                <span style={{ fontSize: '10.5px', color: '#52525B' }}>
-                  {gridItems.length} SKU(s) na Grade
+                  {artSha256 ? 'Arte + SHA-256 ✓' : 'Sem Arte'}
                 </span>
               </div>
             </div>
@@ -1381,22 +1409,51 @@ export default function ProductBuilderCard({
             </div>
           </div>
 
-          {/* PASSO 3 · ESCOLHA DA IMAGEM DE REFERÊNCIA */}
+          {/* PASSO 3 · ESCOLHA DA IMAGEM DE REFERÊNCIA (oculto quando já há obra ativa até clicar em "+ Gerar Nova Imagem") */}
+          {generatedArtUrl && !showStep3RefPicker ? (
+            <div className={studioStyles.stepBlock}>
+              <div className={studioStyles.stepHeader} style={{ marginBottom: 0 }}>
+                <span className={studioStyles.stepMeta}>
+                  Obra ativa carregada (<strong>{artworkCode}</strong>). Navegue pelas abas 2 a 5 para continuar ou abra uma nova referência.
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setShowStep3RefPicker(true)}
+                  className={styles.btnPrimary}
+                  style={{ fontSize: '11.5px', padding: '6px 12px', whiteSpace: 'nowrap' }}
+                >
+                  + Gerar Nova Imagem
+                </button>
+              </div>
+            </div>
+          ) : (
           <div className={studioStyles.stepBlock}>
             <div className={studioStyles.stepHeader}>
               <h3 className={studioStyles.stepTitle}>3 - Imagem de Referência</h3>
-              <label className={styles.btnSecondary} style={{ cursor: 'pointer' }}>
-                Enviar Arte / Referência Local
-                <input
-                  type="file"
-                  accept="image/*"
-                  style={{ display: 'none' }}
-                  onChange={(e) => {
-                    handleLocalFileUpload(e, true);
-                    e.currentTarget.value = '';
-                  }}
-                />
-              </label>
+              <div className={styles.flexRowStart}>
+                {generatedArtUrl && (
+                  <button
+                    type="button"
+                    onClick={() => setShowStep3RefPicker(false)}
+                    className={styles.btnSecondary}
+                    style={{ fontSize: '11px', padding: '5px 10px' }}
+                  >
+                    Ocultar
+                  </button>
+                )}
+                <label className={styles.btnSecondary} style={{ cursor: 'pointer' }}>
+                  Enviar Arte / Referência Local
+                  <input
+                    type="file"
+                    accept="image/*"
+                    style={{ display: 'none' }}
+                    onChange={(e) => {
+                      handleLocalFileUpload(e, true);
+                      e.currentTarget.value = '';
+                    }}
+                  />
+                </label>
+              </div>
             </div>
 
             <form onSubmit={handleSearchReferences} className={styles.flexRowStart}>
@@ -1534,6 +1591,7 @@ export default function ProductBuilderCard({
               </div>
             )}
           </div>
+          )}
           </div>
 
           {/* ABA 2 · PROMPT & CRIAÇÃO IA (PASSOS 4 E 5) */}
