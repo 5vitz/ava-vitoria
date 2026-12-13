@@ -612,22 +612,31 @@ export default function TypographicAgentCard({
   };
 
   return (
-    <section className={`${styles.sectionCard} ${!openCard ? styles.sectionCardCollapsed : ''}`}>
-      <button
-        type="button"
+    <section className={styles.moduleCard}>
+      <div
+        className={styles.accordionHeaderBar}
         onClick={() => setOpenCard((v) => !v)}
-        className={styles.accordionHeader}
-        aria-expanded={openCard}
       >
         <div className={styles.accordionTitleGroup}>
-          <span className={styles.accordionTitle}>
-            AGENTE TIPOGRÁFICO · FRASES, FILOSOFIA AVA &amp; FONTES
-          </span>
+          <h2 className={styles.cardHeadingNoBorder}>
+            TIPOGRAFIA - Agente Tipográfico, Filosofia AVA &amp; Fontes
+          </h2>
         </div>
-        <span className={`${styles.accordionChevron} ${openCard ? styles.accordionChevronOpen : ''}`}>
-          ▼
-        </span>
-      </button>
+
+        <div className={styles.accordionRightGroup} onClick={(e) => e.stopPropagation()}>
+          <button
+            type="button"
+            onClick={() => setOpenCard((v) => !v)}
+            className={`${styles.accordionToggleBtn} ${
+              openCard ? styles.accordionToggleBtnOpen : ''
+            }`}
+            aria-label={openCard ? 'Recolher' : 'Expandir'}
+            title={openCard ? 'Recolher' : 'Expandir'}
+          >
+            {openCard ? '▴' : '▾'}
+          </button>
+        </div>
+      </div>
 
       {openCard && (
         <div className={styles.accordionBody} style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
