@@ -7,11 +7,14 @@ import {
   DIMONA_CATALOG_ITEMS,
   createZeroDimonaCounts,
 } from '@/lib/workflowState';
-import ProductBuilderCard from './ProductBuilderCard';
+import ProductBuilderCard, { type IncomingTypoArtPayload } from './ProductBuilderCard';
+import TypographicAgentCard from './TypographicAgentCard';
 
 export default function MarketingPage() {
   const [feedback, setFeedback] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [incomingTypoArt, setIncomingTypoArt] = useState<IncomingTypoArtPayload | null>(null);
+  const [hasActiveStudioArt, setHasActiveStudioArt] = useState(false);
 
   // Controle de Accordions da Fase 0 (todos nascem recolhidos)
   const [openFase0, setOpenFase0] = useState(false);
@@ -485,7 +488,19 @@ export default function MarketingPage() {
         </section>
 
         {/* =================================================================== */}
-        {/* CARD 2 · PRODUTO - PROMPT TO IMAGE, STUDIO & GRADE                  */}
+        {/* CARD 2 · AGENTE TIPOGRÁFICO (FRASES, FILOSOFIA AVA & FONTES)        */}
+        {/* =================================================================== */}
+        <TypographicAgentCard
+          collectionName={colName}
+          collectionTheme={colTheme}
+          collectionConcept={colMessage}
+          hasActiveStudioArt={hasActiveStudioArt}
+          onSendToStudio={(payload) => setIncomingTypoArt(payload)}
+          onNotify={showToast}
+        />
+
+        {/* =================================================================== */}
+        {/* CARD 3 · PRODUTO - PROMPT TO IMAGE, STUDIO & GRADE                  */}
         {/* =================================================================== */}
         <ProductBuilderCard
           collectionName={colName}
@@ -497,6 +512,8 @@ export default function MarketingPage() {
             .filter(([, qty]) => Number(qty) > 0)
             .map(([id]) => id)}
           totalMixPieces={totalMixPieces}
+          incomingTypoArt={incomingTypoArt}
+          onActiveArtChange={setHasActiveStudioArt}
           onNotify={showToast}
         />
       </main>

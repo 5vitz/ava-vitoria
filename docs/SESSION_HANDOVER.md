@@ -4,7 +4,50 @@ Este documento é a nossa âncora de persistência para as sessões de planejame
 
 ---
 
-## 1. O que realizamos nesta sessão (Estado Atual — 11/12/2026 · Tarde/Noite)
+## 1. O que realizamos nesta sessão (Estado Atual — 13/12/2026 · Tarde)
+
+*   **✍️ `DEPTO 07` — NOVO CARD RETRÁTIL `AGENTE TIPOGRÁFICO` (FRASES, FILOSOFIA AVA & FONTES) + PONTE 300 DPI PARA O PALCO DO MOCKUP ✅:**
+    *   **Separação de Responsabilidades + Composição Pura:** Criado o Card 2 retrátil ([`TypographicAgentCard.tsx`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/admin/marketing/TypographicAgentCard.tsx)) entre `Concepção` (Card 1) e `Bancada Imagética & Studio` (Card 3 — `Prompt to Image` / JSON Visual v2 100% intocado) em [`src/app/admin/marketing/page.tsx`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/admin/marketing/page.tsx).
+    *   **Base de Conhecimento Viva no PostgreSQL ([`src/lib/typographicKnowledge.ts`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/lib/typographicKnowledge.ts) & [`/api/admin/typographic-agent/knowledge`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/api/admin/typographic-agent/knowledge/route.ts)):** Pré-semeada e editável (`História 20+ anos`, `Filosofia & Pilares`, `Antifilosofia — o que a AVA nunca diria`, `Notas da Coleção` e `Caderno de Frases Aprovadas`), com botão 1-clique para **indexação única via Gemini Vision das 32 fotos do Mural `/sobre-nos`** (`public/imagens/mural/mural_1..32.png`).
+    *   **Mesa Criativa do Agente Tipográfico ([`/api/admin/typographic-agent/chat`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/api/admin/typographic-agent/chat/route.ts)):** Gemini sob demanda (zero consumo em standby), parâmetros `Idioma (PT/EN/Mix)`, `Aplicação (Frente+Costas / Só Frente / Só Costas)` e `Tom`, 4 atalhos rápidos e retorno de propostas estruturadas clicáveis (`Usar Frente + Costas`, `Só Frente`, `Só Costas`, `Salvar no Caderno`).
+    *   **Compositor Tipográfico 300 DPI + Fontes ([`src/lib/avaFonts.ts`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/lib/avaFonts.ts) & [`/api/admin/typographic-agent/render-save`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/api/admin/typographic-agent/render-save/route.ts)):** Compartilha o catálogo de 60+ fontes + `Exotc350` + upload de fontes customizadas via `/api/fonts`, preview ao vivo sobre fundo xadrez transparente, alinhamento, peso, `CAIXA ALTA`, entrelinha, tracking, render PNG transparente `300 DPI` com auto-trim salvo em `data/media-uploads/` (servido via `/api/media/`) + `SHA-256` real.
+    *   **Palco Convergente no [`AvaMockupStudio.tsx`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/admin/marketing/AvaMockupStudio.tsx) & [`ProductBuilderCard.tsx`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/admin/marketing/ProductBuilderCard.tsx):** Suporte a `backArtworkImageUrl` (frases independentes Frente e Costas na mesma camisa) e `incomingOverlay` (composição híbrida **Frase + Imagem** sobreposta na 2ª camada manipulável do Studio). Validado com `npx tsc --noEmit` (**0 erros**).
+*   **🎯 PRÓXIMAS TAREFAS:**
+    1. **Testar o `Agente Tipográfico` no `Depto 07`:** rodar a indexação única das 32 fotos do Mural `/sobre-nos`, criar e aprovar as primeiras frases com o Tripoint e validar o envio para o `AvaMockupStudio` (Frente + Costas e modo híbrido).
+    2. **E-mail oficial para `atendimento@camisadimona.com.br`:** confirmar tabela Dropsimples, padrão sem etiqueta na nuca e orçamento do kit de etiqueta interna (`PDF vetorizado 8×8 cm` do Tripoint).
+    3. **Deploy na VPS Contabo (`./scripts/deploy.sh` — ato soberano do Genera)** + **1ª Compra Real E2E pelo site (`https://avasemlimites.com.br`)** + **Virada Oficial do Bling (`Homologação ➔ Produção`)**.
+
+---
+
+## 1.0-AAAAAAAAAAAAAAAAAAA. Histórico da Sessão Anterior (12/12/2026 · Noite)
+
+*   **🏭 CONTA OFICIAL PJ DA AVA NA DIMONA (DROPSIMPLES) CRIADA + API v2 + WEBHOOK + CARTÃO VIRTUAL CADASTRADO ✅:**
+    *   Criada a conta oficial PJ da **AVA Sem Limites** na Dimona (`avasemlimites@gmail.com` · CNPJ `55.197.681/0001-11` · IE `084432438`), separando definitivamente a operação da empresa da conta pessoal do Genera (garantindo acesso à tabela B2B Dropsimples: ~R$ 55 frente / R$ 73 frente + costas).
+    *   Gerada a nova **`DIMONA_API_KEY` PJ oficial**, atualizada e deduplicada na linha 18 do [`.env`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/.env#L18) (pronta para sincronização automática via [`scripts/deploy.sh`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/scripts/deploy.sh#L77-L79)).
+    *   Configurado o **Webhook oficial** da Dimona apontando para `https://avasemlimites.com.br/api/webhooks/dimona` ([`src/app/api/webhooks/dimona/route.ts`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/api/webhooks/dimona/route.ts)).
+    *   Cadastrado o **cartão virtual PJ (`**** 7666` · val. `12/33`)** na Dimona, mantendo **`Pagamento Automático` DESATIVADO** propositalmente como trava de segurança para conferência visual (preço de lojista, SKU e posicionamento) no 1º pedido real.
+    *   **"Trio Ternura" 100% conectado (APIzado):** **Bling ERP v3 (`e-CNPJ A1` + NF-e SEFAZ-ES)** + **Mercado Pago Checkout Pro Produção** + **Dimona Dropsimples API v2 (PJ AVA)**.
+*   **💳 AUDITORIA DO FLUXO DE CHECKOUT NO SITE — 100% IMPLANTADO ✅:**
+    *   Auditados [`CartDrawer.tsx`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/components/CartDrawer.tsx), [`/api/checkout`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/api/checkout/route.ts), [`mercadopagoClient.ts`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/lib/mercadopagoClient.ts), [`/api/webhooks/mercadopago`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/api/webhooks/mercadopago/route.ts) e [`/pedido/retorno`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/pedido/retorno/page.tsx): ciclo completo de sacola, ViaCEP, frete real, Checkout Pro (PIX/Cartão), webhook anti-fraude e injeção automática na Esteira (`1_AGUARDANDO_NFE`) confirmado 100% pronto.
+*   **🎨 TRATAMENTO OFICIAL DIMONA A3 300 DPI + MOCKUPS TÉCNICOS LISOS — `AVA GOOD GOES ON` (ESTONADA VERDE MUSGO · GG · SKU `10122114911`) ✅:**
+    *   Convertidas as artes de `public/imagens/AvaNovaEra/` do formato antigo (`4200×4800`, frente centralizada em preto) para o padrão oficial **Dimona A3 (`3508×4961 px` · `300 DPI` · RGBA transparente)** com tinta **Off-White Marfim (`#ECE6D6`)** fiel às referências:
+        *   [`AVA_Good_Goes_On_Dimona_Frente_A3_300DPI.png`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/public/imagens/AvaNovaEra/AVA_Good_Goes_On_Dimona_Frente_A3_300DPI.png) — reposicionada fora do centro para o peito direito de quem veste (`8,5 × 4,2 cm`), alinhada pixel a pixel com o mockup.
+        *   [`AVA_Good_Goes_On_Dimona_Costas_A3_300DPI.png`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/public/imagens/AvaNovaEra/AVA_Good_Goes_On_Dimona_Costas_A3_300DPI.png) — `27,8 × 29,4 cm` no alto das costas com margem lateral segura no A3.
+        *   [`AVA_Good_Goes_On_Mockup_Tecnico_VerdeMusgo_Frente.png`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/public/imagens/AvaNovaEra/AVA_Good_Goes_On_Mockup_Tecnico_VerdeMusgo_Frente.png) e [`AVA_Good_Goes_On_Mockup_Tecnico_VerdeMusgo_Costas.png`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/public/imagens/AvaNovaEra/AVA_Good_Goes_On_Mockup_Tecnico_VerdeMusgo_Costas.png) — moldes técnicos lisos (sem dobras) tingidos em **Verde Musgo Estonado (`#3F4A3C`)**.
+    *   Originais movidos pelo Genera para `public/imagens/AvaNovaEra/ORIGINAL/`. SKU oficial confirmado em [`dimonaOfficialSkus.ts`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/lib/dimonaOfficialSkus.ts): `Estonada Prime T-Shirt · Verde Musgo · GG` = **`10122114911`**.
+*   **🏷️ ALINHAMENTO OFICIAL DE ETIQUETA INTERNA NA DIMONA (DROPSIMPLES):**
+    *   Verificadas regras oficiais: kit de transfer térmico interno na gola (`PDF vetorizado` · `máx. 8×8 cm` · `1 cor`) com setup único a partir de **~R$ 900,00 (até 2× no cartão ou boleto)** + **`R$ 2,00/peça`** na aplicação (prazo até 45 dias); opção gratuita *sem etiqueta na nuca* via e-mail para `atendimento@camisadimona.com.br` (pendente confirmar se o tamanho `P–XGG` permanece na etiqueta lateral obrigatória INMETRO).
+    *   Genera alinhando com **Tripoint** e sócios a contratação imediata do kit de etiqueta oficial da AVA em 2× usando saldo da conta da AVA.
+*   **🎯 PRÓXIMAS TAREFAS (SEGUNDA-FEIRA — FECHAMENTO DA COLEÇÃO COM TRIPOINT & ABERTURA DA LOJA):**
+    1. **E-mail oficial para `atendimento@camisadimona.com.br` (de `avasemlimites@gmail.com`):** confirmar tabela Dropsimples + padrão sem etiqueta na nuca (checando indicação do tamanho) + enviar o **PDF vetorizado (`8×8 cm` · 1 cor)** do Tripoint para orçamento do kit de etiqueta interna AVA.
+    2. **Fechar a coleção com o Tripoint** (artes A3 300 DPI + cadastro na Vitrine `/admin/grid-manager`) e rodar **`./scripts/deploy.sh`** (ato soberano do Genera) para subir a nova `DIMONA_API_KEY` PJ e os arquivos novos para a VPS.
+    3. **1ª Compra Real E2E pelo site (`https://avasemlimites.com.br`):** Vitrine (`AVA Good Goes On` · Estonada Verde Musgo · GG) ➔ Mercado Pago Checkout Pro (PIX) ➔ Webhook ➔ `Depto 02` (Fluxo de Caixa + NF-e Bling) ➔ `Depto 04` Dimona (conferir valor de lojista no painel antes de liberar o pagamento).
+    4. **Virada Oficial de Produção no Bling (`2 - Homologação` ➔ `1 - Produção`)** + abertura oficial da loja pública.
+    5. **🎨 Criar o `Agente Estilista AVA` (`Depto 07 · Marketing de Produto`):** Base de Conhecimento Viva no PostgreSQL (20+ anos da AVA + indexação das 32 fotos do Mural `/sobre-nos`) com os 2 modos criativos (`Coleção Só de Frases` e `Coleção de Imagens Autorais` em `JSON Visual v2`).
+
+---
+
+## 1.0-AAAAAAAAAAAAAAAAAA. Histórico da Sessão Anterior (11/12/2026 · Tarde/Noite)
 
 *   **🔐 `e-CNPJ A1` EMITIDO, INSTALADO NO BLING (`A1 - Servidor` · VÁLIDO ATÉ `09/12/2027`) & BLINDADO NO COFRE ✅:**
     *   Recuperado o código de emissão `QVD792` (Protocolo `VHX-ZKKM-FH9`), emitido e baixado o arquivo `.pfx` na **AC SyngularID** (`docs/DOCS_EMPRESA/55.197.681 GUSTAVO HAUEISEN ZIMERER PERPETUO_55197681000111.pfx`, protegido fora do Git pelo `.gitignore`).
@@ -30,10 +73,16 @@ Este documento é a nossa âncora de persistência para as sessões de planejame
         *   Quando já existe obra ativa, o **Passo 3 (`Imagem de Referência`)** oculta automaticamente e dá lugar ao botão **`+ Gerar Nova Imagem`** (revelando o Passo 3 sob demanda).
         *   Novo botão 1-clique **`P&B Alto Contraste`** (e intenção `GRAYSCALE_HIGH_CONTRAST` no Chat): converte os pixels da imagem atual preservando 100% da pose e transparência PNG + novo SHA-256 (zero alucinação).
         *   `GENERATE_MYSTIC_IMAGE` agora recebe `structure_reference` (`structure_strength: 60`) quando disparado pelo Chat de Reajuste Criativo, preservando silhueta e enquadramento; e `artLoadedTick` sincroniza instantaneamente o Espelho Ao Vivo A3 no `onload`. Validado com `npx tsc --noEmit` (**0 erros**).
-*   **🎯 PRÓXIMAS TAREFAS:**
-    1. **Deploy das novidades locais na VPS Contabo** (ato soberano do Genera) e validação visual do modo **`Artístico`** + revisão dos moldes com o Tripoint.
-    2. **Teste E2E Completo (PIX + Webhook + Fluxo de Caixa + NF-e automática pelo painel AVA):** Vitrine (`CartDrawer` + Frete) ➔ Mercado Pago Checkout Pro (PIX) ➔ Webhook ➔ `Depto 02` ➔ NF-e Bling ➔ `Depto 04` Dimona.
-    3. **Virada Oficial de Produção no Bling:** Trocar ambiente NF-e de `2 - Homologação` ➔ `1 - Produção` no momento da abertura pública da loja.
+*   **🎯 PRÓXIMAS TAREFAS (PRÓXIMA SESSÃO — 12/12/2026):**
+    1. **🎨 Criar o `Agente Estilista AVA` (em alinhamento no `Depto 07 · Marketing de Produto`):**
+       * **Base de Conhecimento Viva (PostgreSQL, editável, sob demanda / zero consumo em Standby — padrão `Dr. Lex`, `Dr. Counter` e `Eva`):** alimentada pelos **20+ anos de história da AVA** (`Sobre Nós`, valores `Atitude · Valorização · Amizade`, Vitória-ES, ruas, música, skate, comunidade, textos/vídeos históricos) + **indexação única via Gemini Vision das 32 fotos reais do Mural (`/sobre-nos`, `public/imagens/mural/mural_1..32.png`)**.
+       * **2 Modos Criativos plugados direto no `Depto 07`:**
+         * **Coleção Só de Frases (Tipográfica):** frases autorais com o DNA da AVA + direção tipográfica + sugestão de cor de malha Estonada + botão 1-clique **`Enviar p/ Aba 2 (Prompt & Criação IA) ➔`**.
+         * **Coleção de Imagens Autorais:** conceitos visuais cruzando a história da AVA com a estética desejada, já devolvendo o **`JSON Visual v2`** pronto para carregar na Aba 2.
+       * **Alinhar antes de codar:** (a) Local no `Depto 07` (Card Retrátil próprio vs. Aba 1); (b) Textos/vídeos históricos dos 20+ anos para semear a Base de Conhecimento; (c) Batismo do Agente na Mesa Redonda.
+    2. **Validação visual do deploy das 5 Abas + `P&B Alto Contraste` + Etiqueta reposicionada** no `Depto 07` (e revisão dos moldes artísticos com o Tripoint).
+    3. **Teste E2E Completo (PIX + Webhook + Fluxo de Caixa + NF-e automática pelo painel AVA):** Vitrine (`CartDrawer` + Frete) ➔ Mercado Pago Checkout Pro (PIX) ➔ Webhook ➔ `Depto 02` ➔ NF-e Bling ➔ `Depto 04` Dimona.
+    4. **Virada Oficial de Produção no Bling:** Trocar ambiente NF-e de `2 - Homologação` ➔ `1 - Produção` no momento da abertura pública da loja.
 
 ---
 

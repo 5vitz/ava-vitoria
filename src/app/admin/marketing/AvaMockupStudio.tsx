@@ -36,6 +36,8 @@ interface AvaMockupStudioProps {
   artworkTitle: string;
   artType: PrimaryArtType;
   artworkImageUrl: string;
+  backArtworkImageUrl?: string;
+  incomingOverlay?: { id: string; frontUrl?: string; backUrl?: string } | null;
   sha256Hash: string;
   juridicoStatus: 'PENDING' | 'SENT' | 'REGISTERED_OTS';
   activeMixModelIds: string[];
@@ -596,6 +598,8 @@ export default function AvaMockupStudio({
   artworkTitle,
   artType,
   artworkImageUrl,
+  backArtworkImageUrl,
+  incomingOverlay,
   sha256Hash,
   juridicoStatus,
   activeMixModelIds,
@@ -1266,9 +1270,57 @@ export default function AvaMockupStudio({
     savedMockupName,
   ]);
 
+  const lastAppliedOverlayIdRef = useRef<string | null>(null);
+
   useEffect(() => {
-    setEffectiveArtworkImageUrl(artworkImageUrl);
-  }, [artworkImageUrl]);
+    const sideUrl =
+      activeSide === 'back' && backArtworkImageUrl
+        ? backArtworkImageUrl
+        : artworkImageUrl || backArtworkImageUrl || '';
+    processedArtCacheRef.current.clear();
+    tintedArtCacheRef.current = null;
+    setEffectiveArtworkImageUrl(sideUrl);
+  }, [artworkImageUrl, backArtworkImageUrl, activeSide]);
+
+  useEffect(() => {
+    if (backArtworkImageUrl) {
+      setPlacement((prev) => ({
+        ...prev,
+        front: { ...prev.front, enabled: Boolean(artworkImageUrl) },
+        back: { ...prev.back, enabled: true },
+      }));
+      if (!artworkImageUrl) {
+        setActiveSide('back');
+      }
+    }
+  }, [backArtworkImageUrl, artworkImageUrl]);
+
+  useEffect(() => {
+    if (!incomingOverlay || !incomingOverlay.id) return;
+    if (lastAppliedOverlayIdRef.current === incomingOverlay.id) return;
+    lastAppliedOverlayIdRef.current = incomingOverlay.id;
+
+    if (incomingOverlay.frontUrl) {
+      applyLogoToSide('front', incomingOverlay.frontUrl, {
+        xPercent: 50,
+        yPercent: 72,
+        scalePercent: 68,
+        autoContrast: false,
+      });
+    }
+    if (incomingOverlay.backUrl) {
+      applyLogoToSide('back', incomingOverlay.backUrl, {
+        xPercent: 50,
+        yPercent: 50,
+        scalePercent: 74,
+        autoContrast: false,
+      });
+      setPlacement((prev) => ({ ...prev, back: { ...prev.back, enabled: true } }));
+      if (!incomingOverlay.frontUrl) {
+        setActiveSide('back');
+      }
+    }
+  }, [incomingOverlay, applyLogoToSide]);
 
   useEffect(() => {
     let active = true;

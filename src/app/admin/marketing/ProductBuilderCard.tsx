@@ -26,6 +26,15 @@ interface MagnificRefItem {
   type: string;
 }
 
+export interface IncomingTypoArtPayload {
+  id: string;
+  mode: 'replace' | 'overlay';
+  title: string;
+  frontImageUrl?: string;
+  backImageUrl?: string;
+  sha256: string;
+}
+
 interface ProductBuilderCardProps {
   collectionName: string;
   collectionSeason: string;
@@ -34,6 +43,8 @@ interface ProductBuilderCardProps {
   collectionConcept: string;
   activeMixModelIds: string[];
   totalMixPieces: number;
+  incomingTypoArt?: IncomingTypoArtPayload | null;
+  onActiveArtChange?: (hasActiveArt: boolean) => void;
   onNotify?: (msg: string) => void;
 }
 
@@ -54,6 +65,8 @@ export default function ProductBuilderCard({
   collectionConcept,
   activeMixModelIds,
   totalMixPieces,
+  incomingTypoArt,
+  onActiveArtChange,
   onNotify,
 }: ProductBuilderCardProps) {
   const [openCard, setOpenCard] = useState(false);
@@ -96,7 +109,45 @@ export default function ProductBuilderCard({
   const [generatingArt, setGeneratingArt] = useState(false);
   const [upscalingArt, setUpscalingArt] = useState(false);
   const [generatedArtUrl, setGeneratedArtUrl] = useState<string>('');
+  const [backArtUrl, setBackArtUrl] = useState<string>('');
+  const [overlayTypoArt, setOverlayTypoArt] = useState<{
+    id: string;
+    frontUrl?: string;
+    backUrl?: string;
+  } | null>(null);
+  const lastTypoPayloadIdRef = useRef<string | null>(null);
   const [artSha256, setArtSha256] = useState<string>('');
+
+  useEffect(() => {
+    onActiveArtChange?.(Boolean(generatedArtUrl));
+  }, [generatedArtUrl, onActiveArtChange]);
+
+  useEffect(() => {
+    if (!incomingTypoArt || !incomingTypoArt.id) return;
+    if (lastTypoPayloadIdRef.current === incomingTypoArt.id) return;
+    lastTypoPayloadIdRef.current = incomingTypoArt.id;
+
+    if (incomingTypoArt.mode === 'replace') {
+      setArtType('TYPOGRAPHY');
+      setArtworkTitle(incomingTypoArt.title || 'Frase Autoral AVA');
+      setArtworkCode(`TP${String(Date.now()).slice(-2)}`);
+      setGeneratedArtUrl(incomingTypoArt.frontImageUrl || incomingTypoArt.backImageUrl || '');
+      setBackArtUrl(incomingTypoArt.backImageUrl || '');
+      setOverlayTypoArt(null);
+      setArtSha256(incomingTypoArt.sha256 || '');
+      setJuridicoStatus('PENDING');
+      setStep6Status('Frase 300 DPI recebida do Agente Tipográfico — pronta no Studio!');
+    } else {
+      setOverlayTypoArt({
+        id: incomingTypoArt.id,
+        frontUrl: incomingTypoArt.frontImageUrl,
+        backUrl: incomingTypoArt.backImageUrl,
+      });
+      setStep6Status('Frase 300 DPI sobreposta como camada combinável no Studio!');
+    }
+    setOpenCard(true);
+    setActiveBuilderTab('studio');
+  }, [incomingTypoArt]);
   const [juridicoStatus, setJuridicoStatus] = useState<'PENDING' | 'SENT' | 'REGISTERED_OTS'>(
     'PENDING'
   );
@@ -2139,6 +2190,8 @@ export default function ProductBuilderCard({
             artworkTitle={artworkTitle}
             artType={artType}
             artworkImageUrl={generatedArtUrl}
+            backArtworkImageUrl={backArtUrl || undefined}
+            incomingOverlay={overlayTypoArt}
             sha256Hash={artSha256}
             juridicoStatus={juridicoStatus}
             activeMixModelIds={activeMixModelIds}
