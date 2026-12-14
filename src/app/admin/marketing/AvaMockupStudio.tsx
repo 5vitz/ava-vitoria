@@ -1775,12 +1775,12 @@ export default function AvaMockupStudio({
     ctx.restore();
   }, [drawScene, previewColor.hex, activeSide, showRedGuide]);
 
-  // Salva PNG abrindo janela "Salvar como..." para escolher pasta (Chrome/Edge/Brave) com fallback para Downloads
+  // Salva PNG abrindo janela "Salvar como..." ANTES do render pesado (garante 100% de ativação do gesto de clique no Chrome/Edge/Brave)
   const saveCanvasPngWithPicker = useCallback(
     async (
-      canvas: HTMLCanvasElement,
+      buildCanvas: () => HTMLCanvasElement | null,
       suggestedName: string
-    ): Promise<'saved' | 'cancelled' | 'fallback'> => {
+    ): Promise<'saved' | 'cancelled' | 'fallback' | 'empty'> => {
       const pickerFn = (
         window as unknown as {
           showSaveFilePicker?: (opts: {
@@ -1797,10 +1797,13 @@ export default function AvaMockupStudio({
 
       if (typeof pickerFn === 'function') {
         try {
+          // Abre a janela "Salvar como..." imediatamente no clique do usuário (antes de gerar 3508×4961 px)
           const fileHandle = await pickerFn({
             suggestedName,
             types: [{ description: 'Imagem PNG Transparente', accept: { 'image/png': ['.png'] } }],
           });
+          const canvas = buildCanvas();
+          if (!canvas) return 'empty';
           const blob = await new Promise<Blob | null>((resolve) =>
             canvas.toBlob((b) => resolve(b), 'image/png')
           );
@@ -1813,10 +1816,12 @@ export default function AvaMockupStudio({
           if (err && typeof err === 'object' && 'name' in err && (err as { name?: string }).name === 'AbortError') {
             return 'cancelled';
           }
-          // Se o navegador bloquear o picker por algum motivo, cai no download padrão
+          // Se o navegador bloquear o picker (ex.: política ou contexto não-HTTPS), cai no download padrão
         }
       }
 
+      const canvas = buildCanvas();
+      if (!canvas) return 'empty';
       const url = canvas.toDataURL('image/png');
       const a = document.createElement('a');
       a.href = url;
@@ -1828,22 +1833,28 @@ export default function AvaMockupStudio({
   );
 
   const handleDownloadArtisticPng = useCallback(async () => {
-    const off = document.createElement('canvas');
-    off.width = CANVAS_W * CANVAS_DPR;
-    off.height = CANVAS_H * CANVAS_DPR;
-    const ctx = off.getContext('2d');
-    if (!ctx) return;
-    ctx.save();
-    ctx.setTransform(CANVAS_DPR, 0, 0, CANVAS_DPR, 0, 0);
-    ctx.imageSmoothingEnabled = true;
-    ctx.imageSmoothingQuality = 'high';
-    drawScene(ctx, previewColor.hex, activeSide, false, 'artistic');
-    ctx.restore();
     const safeCode = (artworkCode || 'AVA').replace(/[^a-zA-Z0-9_-]/g, '');
     const fileName = `mockup-artistico-${safeCode}-${previewColor.code}-${activeSide}.png`;
-    const result = await saveCanvasPngWithPicker(off, fileName);
-    if (result === 'cancelled') return;
-    setStatusMsg('Mockup Artístico (1800×2220 PNG) salvo com sucesso!');
+    const result = await saveCanvasPngWithPicker(() => {
+      const off = document.createElement('canvas');
+      off.width = CANVAS_W * CANVAS_DPR;
+      off.height = CANVAS_H * CANVAS_DPR;
+      const ctx = off.getContext('2d');
+      if (!ctx) return null;
+      ctx.save();
+      ctx.setTransform(CANVAS_DPR, 0, 0, CANVAS_DPR, 0, 0);
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      drawScene(ctx, previewColor.hex, activeSide, false, 'artistic');
+      ctx.restore();
+      return off;
+    }, fileName);
+    if (result === 'cancelled' || result === 'empty') return;
+    setStatusMsg(
+      result === 'saved'
+        ? 'Mockup Artístico (1800×2220 PNG) salvo na pasta escolhida!'
+        : 'Mockup Artístico salvo em Downloads (este navegador bloqueia o seletor de pasta — ative "Perguntar onde salvar" nas Configurações do navegador).'
+    );
   }, [drawScene, previewColor.hex, previewColor.code, activeSide, artworkCode, saveCanvasPngWithPicker]);
 
   // Renderiza a Prancha A3 Dimona (PNG 100% transparente, sem dobras) refletindo Arte + Logo + Cores + Posição do Passo 7
@@ -1909,24 +1920,43 @@ export default function AvaMockupStudio({
 
   // Download direto da arte da fábrica: PNG 100% transparente no gabarito A3 300 DPI (sem camiseta)
   const handleDownloadFactoryA3Png = useCallback(async () => {
-    const w = supplierTemplate.exportWidthPx || 3508;
-    const h = supplierTemplate.exportHeightPx || 4961;
-    const sheet = renderA3SheetCanvas(w, h);
-    if (!sheet) {
+    const hasSomething = Boolean(
+      (placement[activeSide].enabled && effectiveArtworkImageUrl) || logoLayers[activeSide]
+    );
+    if (!hasSomething) {
       setStatusMsg(
         `Nenhuma arte ou logo ativa na ${activeSide === 'front' ? 'Frente' : 'Costas'} para exportar.`
       );
       return;
     }
+    const w = supplierTemplate.exportWidthPx || 3508;
+    const h = supplierTemplate.exportHeightPx || 4961;
     const safeCode = (artworkCode || 'AVA').replace(/[^a-zA-Z0-9_-]/g, '');
     const sideTag = activeSide === 'front' ? 'frente' : 'costas';
     const fileName = `arte-fabrica-${supplierTemplate.shortName.toLowerCase()}-300dpi-${safeCode}-${sideTag}.png`;
-    const result = await saveCanvasPngWithPicker(sheet, fileName);
+    const result = await saveCanvasPngWithPicker(() => renderA3SheetCanvas(w, h), fileName);
     if (result === 'cancelled') return;
+    if (result === 'empty') {
+      setStatusMsg(
+        `Nenhuma arte ou logo ativa na ${activeSide === 'front' ? 'Frente' : 'Costas'} para exportar.`
+      );
+      return;
+    }
     setStatusMsg(
-      `Arte da fábrica salva (${supplierTemplate.shortName} ${w}×${h} px · ${supplierTemplate.dpi} DPI · PNG transparente · ${activeSide === 'front' ? 'Frente' : 'Costas'}).`
+      result === 'saved'
+        ? `Arte da fábrica salva na pasta escolhida (${supplierTemplate.shortName} ${w}×${h} px · ${supplierTemplate.dpi} DPI · PNG transparente · ${activeSide === 'front' ? 'Frente' : 'Costas'}).`
+        : `Arte da fábrica salva em Downloads (${supplierTemplate.shortName} ${w}×${h} px · ${supplierTemplate.dpi} DPI). Para escolher a pasta neste navegador, ative "Perguntar onde salvar cada arquivo" nas Configurações.`
     );
-  }, [renderA3SheetCanvas, supplierTemplate, artworkCode, activeSide, saveCanvasPngWithPicker]);
+  }, [
+    placement,
+    activeSide,
+    effectiveArtworkImageUrl,
+    logoLayers,
+    supplierTemplate,
+    artworkCode,
+    saveCanvasPngWithPicker,
+    renderA3SheetCanvas,
+  ]);
 
   // Expõe download real A3 300 DPI (3508×4961 px · PNG transparente) para o botão do Passo 6
   useEffect(() => {

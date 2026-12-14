@@ -4,6 +4,7 @@ import { prisma } from "@/lib/db";
 import ProductGrid from "@/app/components/ProductGrid";
 import CartStatus from "@/app/components/CartStatus";
 import SalesChannelsSection from "@/app/components/SalesChannelsSection";
+import HeroSlideshow from "@/app/components/HeroSlideshow";
 import styles from "./page.module.css";
 
 export const dynamic = "force-dynamic";
@@ -85,16 +86,9 @@ export default async function Home() {
   return (
     <div className={styles.page}>
       <main className={styles.main}>
-        {/* Seção Hero / Banner Principal */}
+        {/* Seção Hero / Banner Principal (Slideshow Editorial com 3 artes no Desktop) */}
         <section className={styles.hero}>
-          <Image
-            src="/imagens/HERO/hero-orange-vitoria-bw.png"
-            alt="AVA Sem Limites Banner Desktop"
-            fill
-            priority
-            sizes="(max-width: 768px) 0vw, 100vw"
-            className={styles.heroImageDesktop}
-          />
+          <HeroSlideshow />
 
           {/* Versão Card para Celular (Mesmo padrão dos cards de produto) */}
           <div className={styles.heroCardMobile}>
