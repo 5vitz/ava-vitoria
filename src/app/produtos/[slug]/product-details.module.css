@@ -62,11 +62,11 @@
   }
 }
 
-/* Moldura do Card de Imagem (Proporção 9:16 Balenciaga em Fundo Off-White #FEFCF5) */
+/* Moldura do Card de Imagem (Proporção 1:1 estilo High Company: elimina o vão branco entre camisetas e foca na peça) */
 .imageCard {
   position: relative;
   width: 100%;
-  aspect-ratio: 9 / 16;
+  aspect-ratio: 1 / 1;
   background: #FEFCF5;
   border: none;
   overflow: hidden;
@@ -74,6 +74,7 @@
 
 .productImage {
   object-fit: cover;
+  object-position: center;
   transition: transform 0.5s ease;
   mix-blend-mode: multiply;
 }

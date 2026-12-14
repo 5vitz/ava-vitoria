@@ -1209,50 +1209,33 @@ export default function AvaMockupStudio({
     aspect: 1,
   });
 
-  // Carrega os Moldes Mestres oficiais AVA (Técnicos PNG + Artísticos com dobras & Displacement Map)
+  // Carrega os Moldes Mestres definitivos AVA (Frente e Costas 9:16 em 2× Retina com recorte limpo + tingimento Estonada)
   useEffect(() => {
-    const drawTransparentMaster = (img: HTMLImageElement): HTMLCanvasElement | null => {
-      const c = document.createElement('canvas');
-      c.width = CANVAS_W;
-      c.height = CANVAS_H;
-      const ctx = c.getContext('2d');
-      if (!ctx) return null;
-      ctx.clearRect(0, 0, CANVAS_W, CANVAS_H);
-      ctx.drawImage(img, 0, 0, CANVAS_W, CANVAS_H);
-      return c;
-    };
-
     const frontImg = new Image();
     frontImg.crossOrigin = 'anonymous';
     frontImg.onload = () => {
-      baseFrontCanvasRef.current = drawTransparentMaster(frontImg);
-      setBaseLoadedTick((t) => t + 1);
+      const asset = prepareArtisticGarmentAssets(frontImg);
+      if (asset) {
+        baseFrontCanvasRef.current = asset.cutoutCanvas;
+        artisticFrontAssetRef.current = asset;
+        tintedGarmentCacheRef.current.clear();
+        setBaseLoadedTick((t) => t + 1);
+      }
     };
-    frontImg.src = '/imagens/mockups/tshirt_master_front.png';
+    frontImg.src = '/imagens/AvaNovaEra/AVA_Mockup_Mestre_Branca_Frente_9x16.png';
 
     const backImg = new Image();
     backImg.crossOrigin = 'anonymous';
     backImg.onload = () => {
-      baseBackCanvasRef.current = drawTransparentMaster(backImg);
-      setBaseLoadedTick((t) => t + 1);
+      const asset = prepareArtisticGarmentAssets(backImg);
+      if (asset) {
+        baseBackCanvasRef.current = asset.cutoutCanvas;
+        artisticBackAssetRef.current = asset;
+        tintedGarmentCacheRef.current.clear();
+        setBaseLoadedTick((t) => t + 1);
+      }
     };
-    backImg.src = '/imagens/mockups/tshirt_master_back.png';
-
-    const artFrontImg = new Image();
-    artFrontImg.crossOrigin = 'anonymous';
-    artFrontImg.onload = () => {
-      artisticFrontAssetRef.current = prepareArtisticGarmentAssets(artFrontImg);
-      setBaseLoadedTick((t) => t + 1);
-    };
-    artFrontImg.src = '/imagens/mockups/tshirt_artistic_front.jpg';
-
-    const artBackImg = new Image();
-    artBackImg.crossOrigin = 'anonymous';
-    artBackImg.onload = () => {
-      artisticBackAssetRef.current = prepareArtisticGarmentAssets(artBackImg);
-      setBaseLoadedTick((t) => t + 1);
-    };
-    artBackImg.src = '/imagens/mockups/tshirt_artistic_back.jpg';
+    backImg.src = '/imagens/AvaNovaEra/AVA_Mockup_Mestre_Branca_Costas_9x16.png';
 
     const labelImg = new Image();
     labelImg.crossOrigin = 'anonymous';
