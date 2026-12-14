@@ -220,6 +220,8 @@ export default function ProductDetailsClient({ product }: ProductDetailsClientPr
     (v) => v.size === selectedSize && v.color === selectedColor
   );
 
+  const cepInputRef = React.useRef<HTMLInputElement | null>(null);
+
   const selectedShippingOption =
     shippingResult && shippingResult.options[selectedShippingIdx]
       ? shippingResult.options[selectedShippingIdx]
@@ -228,20 +230,25 @@ export default function ProductDetailsClient({ product }: ProductDetailsClientPr
   const handleAddToCart = () => {
     if (!selectedSize || !selectedColor || !selectedVariant) return;
 
-    if (cepInput.replace(/\D/g, "").length === 8 && shippingResult && selectedShippingOption) {
-      try {
-        window.sessionStorage.setItem(
-          "ava_selected_shipping_v1",
-          JSON.stringify({
-            cep: cepInput.replace(/\D/g, ""),
-            service: selectedShippingOption.service,
-            options: shippingResult.options,
-            selectedIdx: selectedShippingIdx,
-          })
-        );
-      } catch {
-        // Silencioso
-      }
+    if (cepInput.replace(/\D/g, "").length !== 8 || !shippingResult || !selectedShippingOption) {
+      setShippingError("Por favor, defina o Frete antes da compra!");
+      cepInputRef.current?.focus();
+      return;
+    }
+
+    setShippingError(null);
+    try {
+      window.sessionStorage.setItem(
+        "ava_selected_shipping_v1",
+        JSON.stringify({
+          cep: cepInput.replace(/\D/g, ""),
+          service: selectedShippingOption.service,
+          options: shippingResult.options,
+          selectedIdx: selectedShippingIdx,
+        })
+      );
+    } catch {
+      // Silencioso
     }
 
     const imageUrl =
@@ -401,6 +408,7 @@ export default function ProductDetailsClient({ product }: ProductDetailsClientPr
           <div className={styles.shippingBox}>
             <form onSubmit={handleCalculateShipping} className={styles.cepRow}>
               <input
+                ref={cepInputRef}
                 type="text"
                 inputMode="numeric"
                 value={cepInput}
