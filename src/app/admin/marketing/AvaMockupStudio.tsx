@@ -1822,26 +1822,37 @@ export default function AvaMockupStudio({
     ]
   );
 
+  // Download direto da arte da fábrica: PNG 100% transparente no gabarito A3 300 DPI (sem camiseta)
+  const handleDownloadFactoryA3Png = useCallback(() => {
+    const w = supplierTemplate.exportWidthPx || 3508;
+    const h = supplierTemplate.exportHeightPx || 4961;
+    const sheet = renderA3SheetCanvas(w, h);
+    if (!sheet) {
+      setStatusMsg(
+        `Nenhuma arte ou logo ativa na ${activeSide === 'front' ? 'Frente' : 'Costas'} para exportar.`
+      );
+      return;
+    }
+    const url = sheet.toDataURL('image/png');
+    const a = document.createElement('a');
+    a.href = url;
+    const safeCode = (artworkCode || 'AVA').replace(/[^a-zA-Z0-9_-]/g, '');
+    const sideTag = activeSide === 'front' ? 'frente' : 'costas';
+    a.download = `arte-fabrica-${supplierTemplate.shortName.toLowerCase()}-300dpi-${safeCode}-${sideTag}.png`;
+    a.click();
+    setStatusMsg(
+      `Arte da fábrica baixada (${supplierTemplate.shortName} ${w}×${h} px · ${supplierTemplate.dpi} DPI · PNG transparente · ${activeSide === 'front' ? 'Frente' : 'Costas'}).`
+    );
+  }, [renderA3SheetCanvas, supplierTemplate, artworkCode, activeSide]);
+
   // Expõe download real A3 300 DPI (3508×4961 px · PNG transparente) para o botão do Passo 6
   useEffect(() => {
     if (!exportA3PngRef) return;
-    exportA3PngRef.current = () => {
-      const w = supplierTemplate.exportWidthPx || 3508;
-      const h = supplierTemplate.exportHeightPx || 4961;
-      const sheet = renderA3SheetCanvas(w, h);
-      if (!sheet) return;
-      const url = sheet.toDataURL('image/png');
-      const a = document.createElement('a');
-      a.href = url;
-      const safeCode = (artworkCode || 'AVA').replace(/[^a-zA-Z0-9_-]/g, '');
-      a.download = `arte-A3-300dpi-${safeCode}-${activeSide}.png`;
-      a.click();
-      setStatusMsg(`Prancha A3 300 DPI (${w}×${h} px · PNG transparente) baixada!`);
-    };
+    exportA3PngRef.current = handleDownloadFactoryA3Png;
     return () => {
       exportA3PngRef.current = null;
     };
-  }, [exportA3PngRef, renderA3SheetCanvas, supplierTemplate, artworkCode, activeSide]);
+  }, [exportA3PngRef, handleDownloadFactoryA3Png]);
 
   const [artLoadedTick, setArtLoadedTick] = useState(0);
 
@@ -3837,8 +3848,8 @@ export default function AvaMockupStudio({
             );
           })()}
 
-          {/* Botões de Ação: Técnico (Gerar Grade) vs. Artístico (Baixar Mockup Artístico PNG) */}
-          <div className={styles.flexRowStart} style={{ marginTop: '4px', gap: '8px' }}>
+          {/* Botões de Ação: Técnico (Gerar Grade) vs. Artístico (Baixar Mockup Artístico PNG) + Arte da Fábrica A3 300 DPI */}
+          <div className={styles.flexRowStart} style={{ marginTop: '4px', gap: '8px', flexWrap: 'wrap' }}>
             {studioMode === 'technical' ? (
               <button
                 type="button"
@@ -3861,6 +3872,19 @@ export default function AvaMockupStudio({
                 Baixar Mockup Artístico (PNG)
               </button>
             )}
+
+            <button
+              type="button"
+              disabled={
+                savingGrid ||
+                (!(placement[activeSide].enabled && effectiveArtworkImageUrl) && !logoLayers[activeSide])
+              }
+              onClick={handleDownloadFactoryA3Png}
+              className={styles.btnSecondary}
+              title={`Exporta somente a arte posicionada dentro do tracejado vermelho em PNG transparente ${supplierTemplate.dpi} DPI (${supplierTemplate.exportWidthPx}×${supplierTemplate.exportHeightPx} px), sem a camiseta — pronto para enviar à fábrica`}
+            >
+              Baixar Arte Fábrica ({activeSide === 'front' ? 'Frente' : 'Costas'} · PNG {supplierTemplate.dpi} DPI)
+            </button>
 
             <button
               type="button"
