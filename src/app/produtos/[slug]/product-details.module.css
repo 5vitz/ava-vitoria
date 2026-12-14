@@ -82,10 +82,10 @@
   transform: scale(1.01);
 }
 
-/* Card das Informações e Compra (Coluna da Direita FIXA no Desktop, sem barra de rolagem interna) */
+/* Card das Informações e Compra (Coluna da Direita FIXA logo abaixo do Header de 135px, sem barra de rolagem interna) */
 .detailsColumn {
   position: sticky;
-  top: 0;
+  top: 135px;
   display: flex;
   flex-direction: column;
   gap: 16px;
