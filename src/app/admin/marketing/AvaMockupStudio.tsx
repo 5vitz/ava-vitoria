@@ -714,7 +714,7 @@ export default function AvaMockupStudio({
     logoLayers.back?.colorTint,
   ]);
 
-  // Aplica tingimento do Espectro Total (preservando luzes, sombras e penas) sobre o canvas já recortado
+  // Aplica tingimento do Espectro Total com calibração perceptual (funciona igual em frases planas e pinturas com volume)
   const applyArtTintOnCanvas = useCallback(
     (source: HTMLCanvasElement, baseKey: string, tint: LayerColorTint): HTMLCanvasElement => {
       if (tint === null) return source;
@@ -731,24 +731,51 @@ export default function AvaMockupStudio({
       const imgData = ctx.getImageData(0, 0, out.width, out.height);
       const d = imgData.data;
 
+      // Analisa a faixa real de luminância para distinguir tipografia/arte plana de pintura com volume
+      let minLum = 1;
+      let maxLum = 0;
+      let solidCount = 0;
+      for (let i = 0; i < d.length; i += 4) {
+        if (d[i + 3] < 40) continue;
+        const lum = (0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]) / 255;
+        if (lum < minLum) minLum = lum;
+        if (lum > maxLum) maxLum = lum;
+        solidCount++;
+      }
+      const lumRange = solidCount > 0 ? maxLum - minLum : 0;
+      const isFlatArtwork = lumRange < 0.28;
+
+      // Calibração perceptual de luminosidade/saturação por faixa do espectro (evita azul escuro/morto e amarelo amarronzado)
+      const hueNorm = typeof tint === 'number' ? ((tint % 360) + 360) % 360 : 0;
+      const spectrumSat = hueNorm >= 42 && hueNorm <= 74 ? 0.98 : 0.94;
+      const spectrumBaseL =
+        hueNorm >= 205 && hueNorm <= 278
+          ? 0.58
+          : hueNorm >= 42 && hueNorm <= 74
+            ? 0.54
+            : 0.52;
+
       for (let i = 0; i < d.length; i += 4) {
         const a = d[i + 3];
         if (a === 0) continue;
         const lum = (0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]) / 255;
+        const normLum = lumRange > 0.01 ? Math.max(0, Math.min(1, (lum - minLum) / lumRange)) : 0.5;
+
         if (tint === 'WHITE') {
-          const v = Math.round(205 + lum * 50);
+          const v = isFlatArtwork ? 250 : Math.round(208 + normLum * 47);
           d[i] = v;
           d[i + 1] = v;
           d[i + 2] = v;
         } else if (tint === 'BLACK') {
-          const v = Math.round(12 + lum * 80);
+          const v = isFlatArtwork ? 14 : Math.round(12 + normLum * 76);
           d[i] = v;
           d[i + 1] = v;
           d[i + 2] = v;
         } else {
-          // Preserva volume/sombras da pintura na nova faixa do espectro
-          const l = Math.max(0.14, Math.min(0.88, lum));
-          const [nr, ng, nb] = hslToRgb(tint, 0.85, l);
+          const targetL = isFlatArtwork
+            ? spectrumBaseL
+            : Math.max(0.24, Math.min(0.82, spectrumBaseL - 0.24 + normLum * 0.52));
+          const [nr, ng, nb] = hslToRgb(hueNorm, spectrumSat, targetL);
           d[i] = nr;
           d[i + 1] = ng;
           d[i + 2] = nb;
@@ -976,7 +1003,15 @@ export default function AvaMockupStudio({
         } else if (cfg.colorTint === 'BLACK') {
           solidRgb = [12, 12, 14];
         } else if (typeof cfg.colorTint === 'number') {
-          solidRgb = hslToRgb(cfg.colorTint, 0.9, 0.56);
+          const hueNorm = ((cfg.colorTint % 360) + 360) % 360;
+          const sat = hueNorm >= 42 && hueNorm <= 74 ? 0.98 : 0.94;
+          const light =
+            hueNorm >= 205 && hueNorm <= 278
+              ? 0.58
+              : hueNorm >= 42 && hueNorm <= 74
+                ? 0.54
+                : 0.52;
+          solidRgb = hslToRgb(hueNorm, sat, light);
         } else if (cfg.autoContrast) {
           solidRgb = darkGarment ? [255, 255, 255] : [12, 12, 14];
         }
@@ -1740,7 +1775,59 @@ export default function AvaMockupStudio({
     ctx.restore();
   }, [drawScene, previewColor.hex, activeSide, showRedGuide]);
 
-  const handleDownloadArtisticPng = useCallback(() => {
+  // Salva PNG abrindo janela "Salvar como..." para escolher pasta (Chrome/Edge/Brave) com fallback para Downloads
+  const saveCanvasPngWithPicker = useCallback(
+    async (
+      canvas: HTMLCanvasElement,
+      suggestedName: string
+    ): Promise<'saved' | 'cancelled' | 'fallback'> => {
+      const pickerFn = (
+        window as unknown as {
+          showSaveFilePicker?: (opts: {
+            suggestedName?: string;
+            types?: Array<{ description: string; accept: Record<string, string[]> }>;
+          }) => Promise<{
+            createWritable: () => Promise<{
+              write: (data: Blob) => Promise<void>;
+              close: () => Promise<void>;
+            }>;
+          }>;
+        }
+      ).showSaveFilePicker;
+
+      if (typeof pickerFn === 'function') {
+        try {
+          const fileHandle = await pickerFn({
+            suggestedName,
+            types: [{ description: 'Imagem PNG Transparente', accept: { 'image/png': ['.png'] } }],
+          });
+          const blob = await new Promise<Blob | null>((resolve) =>
+            canvas.toBlob((b) => resolve(b), 'image/png')
+          );
+          if (!blob) throw new Error('Falha ao gerar PNG.');
+          const writable = await fileHandle.createWritable();
+          await writable.write(blob);
+          await writable.close();
+          return 'saved';
+        } catch (err: unknown) {
+          if (err && typeof err === 'object' && 'name' in err && (err as { name?: string }).name === 'AbortError') {
+            return 'cancelled';
+          }
+          // Se o navegador bloquear o picker por algum motivo, cai no download padrão
+        }
+      }
+
+      const url = canvas.toDataURL('image/png');
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = suggestedName;
+      a.click();
+      return 'fallback';
+    },
+    []
+  );
+
+  const handleDownloadArtisticPng = useCallback(async () => {
     const off = document.createElement('canvas');
     off.width = CANVAS_W * CANVAS_DPR;
     off.height = CANVAS_H * CANVAS_DPR;
@@ -1752,14 +1839,12 @@ export default function AvaMockupStudio({
     ctx.imageSmoothingQuality = 'high';
     drawScene(ctx, previewColor.hex, activeSide, false, 'artistic');
     ctx.restore();
-    const url = off.toDataURL('image/png');
-    const a = document.createElement('a');
-    a.href = url;
     const safeCode = (artworkCode || 'AVA').replace(/[^a-zA-Z0-9_-]/g, '');
-    a.download = `mockup-artistico-${safeCode}-${previewColor.code}-${activeSide}.png`;
-    a.click();
-    setStatusMsg('Mockup Artístico (1800×2220 PNG) baixado com sucesso!');
-  }, [drawScene, previewColor.hex, previewColor.code, activeSide, artworkCode]);
+    const fileName = `mockup-artistico-${safeCode}-${previewColor.code}-${activeSide}.png`;
+    const result = await saveCanvasPngWithPicker(off, fileName);
+    if (result === 'cancelled') return;
+    setStatusMsg('Mockup Artístico (1800×2220 PNG) salvo com sucesso!');
+  }, [drawScene, previewColor.hex, previewColor.code, activeSide, artworkCode, saveCanvasPngWithPicker]);
 
   // Renderiza a Prancha A3 Dimona (PNG 100% transparente, sem dobras) refletindo Arte + Logo + Cores + Posição do Passo 7
   const renderA3SheetCanvas = useCallback(
@@ -1823,7 +1908,7 @@ export default function AvaMockupStudio({
   );
 
   // Download direto da arte da fábrica: PNG 100% transparente no gabarito A3 300 DPI (sem camiseta)
-  const handleDownloadFactoryA3Png = useCallback(() => {
+  const handleDownloadFactoryA3Png = useCallback(async () => {
     const w = supplierTemplate.exportWidthPx || 3508;
     const h = supplierTemplate.exportHeightPx || 4961;
     const sheet = renderA3SheetCanvas(w, h);
@@ -1833,22 +1918,22 @@ export default function AvaMockupStudio({
       );
       return;
     }
-    const url = sheet.toDataURL('image/png');
-    const a = document.createElement('a');
-    a.href = url;
     const safeCode = (artworkCode || 'AVA').replace(/[^a-zA-Z0-9_-]/g, '');
     const sideTag = activeSide === 'front' ? 'frente' : 'costas';
-    a.download = `arte-fabrica-${supplierTemplate.shortName.toLowerCase()}-300dpi-${safeCode}-${sideTag}.png`;
-    a.click();
+    const fileName = `arte-fabrica-${supplierTemplate.shortName.toLowerCase()}-300dpi-${safeCode}-${sideTag}.png`;
+    const result = await saveCanvasPngWithPicker(sheet, fileName);
+    if (result === 'cancelled') return;
     setStatusMsg(
-      `Arte da fábrica baixada (${supplierTemplate.shortName} ${w}×${h} px · ${supplierTemplate.dpi} DPI · PNG transparente · ${activeSide === 'front' ? 'Frente' : 'Costas'}).`
+      `Arte da fábrica salva (${supplierTemplate.shortName} ${w}×${h} px · ${supplierTemplate.dpi} DPI · PNG transparente · ${activeSide === 'front' ? 'Frente' : 'Costas'}).`
     );
-  }, [renderA3SheetCanvas, supplierTemplate, artworkCode, activeSide]);
+  }, [renderA3SheetCanvas, supplierTemplate, artworkCode, activeSide, saveCanvasPngWithPicker]);
 
   // Expõe download real A3 300 DPI (3508×4961 px · PNG transparente) para o botão do Passo 6
   useEffect(() => {
     if (!exportA3PngRef) return;
-    exportA3PngRef.current = handleDownloadFactoryA3Png;
+    exportA3PngRef.current = () => {
+      void handleDownloadFactoryA3Png();
+    };
     return () => {
       exportA3PngRef.current = null;
     };
@@ -3515,7 +3600,7 @@ export default function AvaMockupStudio({
                       cursor: 'pointer',
                       border: '1px solid rgba(0,0,0,0.20)',
                       background:
-                        'linear-gradient(90deg, #FF0000 0%, #FF7F00 16%, #FFFF00 33%, #00D040 50%, #00C8FF 66%, #2050FF 82%, #8F00FF 94%, #FF0080 100%)',
+                        'linear-gradient(90deg, #FF0000 0%, #FFFF00 16.67%, #00E040 33.33%, #00D4FF 50%, #245BFF 66.67%, #D400FF 83.33%, #FF0000 100%)',
                     }}
                     title="Arraste do Vermelho ao Violeta para recolorir a camada selecionada em tempo real"
                   />
