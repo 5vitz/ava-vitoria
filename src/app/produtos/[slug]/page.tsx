@@ -67,35 +67,33 @@ export default async function ProductPage({ params }: ProductPageProps) {
 
   const firstImage = images[0];
   const remainingImages = images.slice(1);
-  const totalItemsCount = 1 + 1 + remainingImages.length;
-  const isOdd = totalItemsCount % 2 !== 0;
 
   return (
     <div className={styles.pageWrapper}>
       <div className={styles.container}>
-        {/* Grid Unificado de 2 Colunas com bordas compartilhadas de 1px */}
+        {/* Grid Unificado de 2 Colunas: Fotos roláveis à esquerda | Compra fixa (sticky) à direita */}
         <div className={styles.unifiedGrid}>
-          {/* Linha 1 - Coluna 1: Primeira Foto (reage ao clique nas bolinhas de cor) */}
-          <ProductPrimaryImage defaultImageUrl={firstImage} alt={product.name} />
+          {/* Coluna 1 (Esquerda): Todas as artes/fotos empilhadas para rolagem editorial */}
+          <div className={styles.galleryColumn}>
+            <ProductPrimaryImage defaultImageUrl={firstImage} alt={product.name} />
 
-          {/* Linha 1 - Coluna 2: Detalhes e Compra */}
-          <ProductDetailsClient product={serializedProduct} />
+            {remainingImages.map((imageUrl, idx) => (
+              <div key={idx} className={styles.imageCard}>
+                <Image
+                  src={imageUrl}
+                  alt={`${product.name} - foto ${idx + 2}`}
+                  fill
+                  sizes="(max-width: 768px) 100vw, 50vw"
+                  className={styles.productImage}
+                />
+              </div>
+            ))}
+          </div>
 
-          {/* Linhas seguintes: Fotos Adicionais */}
-          {remainingImages.map((imageUrl, idx) => (
-            <div key={idx} className={styles.imageCard}>
-              <Image
-                src={imageUrl}
-                alt={`${product.name} - foto ${idx + 2}`}
-                fill
-                sizes="(max-width: 768px) 100vw, 50vw"
-                className={styles.productImage}
-              />
-            </div>
-          ))}
-
-          {/* Célula em branco para manter alinhamento perfeito se a quantidade total de cards for ímpar */}
-          {isOdd && <div className={styles.emptyCard} />}
+          {/* Coluna 2 (Direita): Detalhes e Compra sempre visíveis (sticky) */}
+          <div className={styles.detailsSidebar}>
+            <ProductDetailsClient product={serializedProduct} />
+          </div>
         </div>
 
         {/* Botão Voltar ao Topo */}

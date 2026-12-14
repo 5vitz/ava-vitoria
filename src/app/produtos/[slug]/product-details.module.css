@@ -27,6 +27,21 @@
   width: 100%;
 }
 
+/* Coluna 1 (Esquerda): Galeria vertical rolável com divisória sutil de 1px entre fotos */
+.galleryColumn {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  background: rgba(0, 0, 0, 0.12);
+  min-width: 0;
+}
+
+/* Coluna 2 (Direita): Trilho contínuo Off-White onde o bloco de compra desliza fixo (sticky) */
+.detailsSidebar {
+  background: #FEFCF5;
+  min-width: 0;
+}
+
 @media (max-width: 768px) {
   .unifiedGrid {
     display: flex;
@@ -34,16 +49,18 @@
     gap: 1px;
   }
 
-  .detailsColumn {
+  .detailsSidebar {
     order: 1; /* No celular, o card de Tamanho, Cor e Compra fica em 1º lugar no topo */
   }
 
-  .imageCard {
-    order: 2; /* A primeira foto do produto fica logo abaixo do card de compra */
+  .galleryColumn {
+    order: 2; /* As fotos do produto ficam logo abaixo do card de compra */
   }
 
-  .emptyCard {
-    display: none;
+  .detailsColumn {
+    position: static;
+    max-height: none;
+    overflow-y: visible;
   }
 }
 
@@ -67,23 +84,18 @@
   transform: scale(1.01);
 }
 
-/* Célula em branco para fechar a linha se a quantidade for ímpar */
-.emptyCard {
-  width: 100%;
-  height: 100%;
-  background: #FEFCF5;
-  box-sizing: border-box;
-}
-
-/* Card das Informações e Compra (Coluna da Direita na Linha 1 - Fundo Off-White #FEFCF5) */
+/* Card das Informações e Compra (Coluna da Direita FIXA no Desktop - Fundo Off-White #FEFCF5) */
 .detailsColumn {
+  position: sticky;
+  top: 0;
+  max-height: 100vh;
+  overflow-y: auto;
   display: flex;
   flex-direction: column;
   gap: 20px;
   background: #FEFCF5;
   border: none;
   padding: 35px 30px;
-  height: 100%;
   justify-content: flex-start;
   box-sizing: border-box;
 }
