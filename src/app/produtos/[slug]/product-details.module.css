@@ -59,8 +59,6 @@
 
   .detailsColumn {
     position: static;
-    max-height: none;
-    overflow-y: visible;
   }
 }
 
@@ -84,18 +82,16 @@
   transform: scale(1.01);
 }
 
-/* Card das Informações e Compra (Coluna da Direita FIXA no Desktop - Fundo Off-White #FEFCF5) */
+/* Card das Informações e Compra (Coluna da Direita FIXA no Desktop, sem barra de rolagem interna) */
 .detailsColumn {
   position: sticky;
   top: 0;
-  max-height: 100vh;
-  overflow-y: auto;
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: 16px;
   background: #FEFCF5;
   border: none;
-  padding: 35px 30px;
+  padding: 28px 30px;
   justify-content: flex-start;
   box-sizing: border-box;
 }
@@ -412,53 +408,60 @@
   color: #B91C1C;
 }
 
-/* 3 Abas Minimalistas: COMPOSIÇÃO | MEDIDAS | INSTRUÇÕES DE LAVAGEM */
-.infoTabsWrapper {
-  margin-top: 8px;
+/* Acordeões Minimalistas Retráteis (estilo High Company — fechados por padrão) */
+.accordionList {
+  margin-top: 6px;
+  border-top: 1px solid rgba(0, 0, 0, 0.12);
   display: flex;
   flex-direction: column;
-  gap: 14px;
 }
 
-.infoTabsBar {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 22px;
+.accordionItem {
   border-bottom: 1px solid rgba(0, 0, 0, 0.12);
-  padding-bottom: 8px;
 }
 
-.infoTabBtn {
+.accordionTrigger {
+  width: 100%;
   background: transparent;
   border: none;
-  padding: 4px 0 8px 0;
-  margin-bottom: -9px;
+  padding: 13px 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
   font-family: var(--font-body);
-  font-size: 0.76rem;
-  font-weight: 500;
-  letter-spacing: 0.8px;
-  text-transform: uppercase;
-  color: rgba(0, 0, 0, 0.62);
+  font-size: 0.82rem;
+  font-weight: 600;
+  letter-spacing: 0.3px;
+  color: #111111;
   cursor: pointer;
-  border-bottom: 2px solid transparent;
-  transition: color 0.2s ease, border-color 0.2s ease;
+  text-align: left;
+  transition: opacity 0.2s ease;
 }
 
-.infoTabBtn:hover {
-  color: #000000;
+.accordionTrigger:hover {
+  opacity: 0.7;
 }
 
-.infoTabBtnActive {
-  color: #000000;
-  font-weight: 700;
-  border-bottom-color: #000000;
+.accordionChevron {
+  font-size: 1rem;
+  line-height: 1;
+  color: #111111;
+  display: inline-block;
+  transform: translateY(-2px);
+  transition: transform 0.2s ease;
 }
 
-.infoTabContent {
+.accordionChevronOpen {
+  transform: rotate(180deg) translateY(-2px);
+}
+
+.accordionBody {
+  padding: 0 0 14px 0;
   font-family: var(--font-body);
-  font-size: 0.84rem;
+  font-size: 0.82rem;
   line-height: 1.65;
-  color: rgba(0, 0, 0, 0.82);
+  color: rgba(0, 0, 0, 0.8);
 }
 
 .measureTable {

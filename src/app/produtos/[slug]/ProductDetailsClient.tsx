@@ -144,10 +144,13 @@ export default function ProductDetailsClient({ product }: ProductDetailsClientPr
     options: ShippingOption[];
   } | null>(null);
 
-  // 3 Abas Minimalistas (COMPOSIÇÃO | MEDIDAS | INSTRUÇÕES DE LAVAGEM)
-  const [activeInfoTab, setActiveInfoTab] = useState<"COMPOSICAO" | "MEDIDAS" | "LAVAGEM">(
-    "COMPOSICAO"
+  // 3 Acordeões Minimalistas retráteis (fechados por padrão — estilo High Company)
+  const [openAccordion, setOpenAccordion] = useState<"COMPOSICAO" | "MEDIDAS" | "LAVAGEM" | null>(
+    null
   );
+  const toggleAccordion = (key: "COMPOSICAO" | "MEDIDAS" | "LAVAGEM") => {
+    setOpenAccordion((prev) => (prev === key ? null : key));
+  };
 
   useEffect(() => {
     setMounted(true);
@@ -416,53 +419,56 @@ export default function ProductDetailsClient({ product }: ProductDetailsClientPr
             )}
           </div>
 
-          {/* 5. As 3 Abas Minimalistas: COMPOSIÇÃO | MEDIDAS | INSTRUÇÕES DE LAVAGEM */}
-          <div className={styles.infoTabsWrapper}>
-            <div className={styles.infoTabsBar}>
-              <button
-                type="button"
-                onClick={() => setActiveInfoTab("COMPOSICAO")}
-                className={`${styles.infoTabBtn} ${
-                  activeInfoTab === "COMPOSICAO" ? styles.infoTabBtnActive : ""
-                }`}
-              >
-                Composição
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveInfoTab("MEDIDAS")}
-                className={`${styles.infoTabBtn} ${
-                  activeInfoTab === "MEDIDAS" ? styles.infoTabBtnActive : ""
-                }`}
-              >
-                Medidas
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveInfoTab("LAVAGEM")}
-                className={`${styles.infoTabBtn} ${
-                  activeInfoTab === "LAVAGEM" ? styles.infoTabBtnActive : ""
-                }`}
-              >
-                Instruções de Lavagem
-              </button>
-            </div>
-
-            <div className={styles.infoTabContent}>
-              {(() => {
-                const spec = resolveDimonaGarmentSpec(product.product_category, product.name);
-                if (activeInfoTab === "COMPOSICAO") {
-                  return (
-                    <div>
+          {/* 5. Acordeões Minimalistas Retráteis (fechados por padrão — zero barra de rolagem) */}
+          {(() => {
+            const spec = resolveDimonaGarmentSpec(product.product_category, product.name);
+            return (
+              <div className={styles.accordionList}>
+                <div className={styles.accordionItem}>
+                  <button
+                    type="button"
+                    onClick={() => toggleAccordion("COMPOSICAO")}
+                    className={styles.accordionTrigger}
+                    aria-expanded={openAccordion === "COMPOSICAO"}
+                  >
+                    <span>Detalhes e Composição</span>
+                    <span
+                      className={`${styles.accordionChevron} ${
+                        openAccordion === "COMPOSICAO" ? styles.accordionChevronOpen : ""
+                      }`}
+                      aria-hidden="true"
+                    >
+                      ⌄
+                    </span>
+                  </button>
+                  {openAccordion === "COMPOSICAO" && (
+                    <div className={styles.accordionBody}>
                       {spec.composition.map((line, i) => (
                         <div key={i}>{line}</div>
                       ))}
                     </div>
-                  );
-                }
-                if (activeInfoTab === "MEDIDAS") {
-                  return (
-                    <div>
+                  )}
+                </div>
+
+                <div className={styles.accordionItem}>
+                  <button
+                    type="button"
+                    onClick={() => toggleAccordion("MEDIDAS")}
+                    className={styles.accordionTrigger}
+                    aria-expanded={openAccordion === "MEDIDAS"}
+                  >
+                    <span>Medidas</span>
+                    <span
+                      className={`${styles.accordionChevron} ${
+                        openAccordion === "MEDIDAS" ? styles.accordionChevronOpen : ""
+                      }`}
+                      aria-hidden="true"
+                    >
+                      ⌄
+                    </span>
+                  </button>
+                  {openAccordion === "MEDIDAS" && (
+                    <div className={styles.accordionBody}>
                       <table className={styles.measureTable}>
                         <thead>
                           <tr>
@@ -485,18 +491,37 @@ export default function ProductDetailsClient({ product }: ProductDetailsClientPr
                         * Referência oficial {spec.label}. As medidas podem variar até 2 cm devido à confecção.
                       </div>
                     </div>
-                  );
-                }
-                return (
-                  <div>
-                    {spec.careInstructions.map((line, i) => (
-                      <div key={i}>• {line}</div>
-                    ))}
-                  </div>
-                );
-              })()}
-            </div>
-          </div>
+                  )}
+                </div>
+
+                <div className={styles.accordionItem}>
+                  <button
+                    type="button"
+                    onClick={() => toggleAccordion("LAVAGEM")}
+                    className={styles.accordionTrigger}
+                    aria-expanded={openAccordion === "LAVAGEM"}
+                  >
+                    <span>Instruções de Lavagem</span>
+                    <span
+                      className={`${styles.accordionChevron} ${
+                        openAccordion === "LAVAGEM" ? styles.accordionChevronOpen : ""
+                      }`}
+                      aria-hidden="true"
+                    >
+                      ⌄
+                    </span>
+                  </button>
+                  {openAccordion === "LAVAGEM" && (
+                    <div className={styles.accordionBody}>
+                      {spec.careInstructions.map((line, i) => (
+                        <div key={i}>• {line}</div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+            );
+          })()}
         </div>
       ) : (
         <div
