@@ -16,10 +16,10 @@
   gap: 30px;
 }
 
-/* Grid Unificado de 2 Colunas com Linhas Divisórias Compartilhadas de 1px */
+/* Grid Unificado de 2 Colunas (Proporção editorial High Company: galeria ampla à esquerda + compra compacta fixa à direita) */
 .unifiedGrid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1.32fr) minmax(340px, 0.95fr);
   gap: 1px;
   background: rgba(0, 0, 0, 0.12);
   border: 1px solid rgba(0, 0, 0, 0.12);
@@ -82,28 +82,28 @@
   transform: scale(1.01);
 }
 
-/* Card das Informações e Compra (Coluna da Direita FIXA logo abaixo do Header de 135px, sem barra de rolagem interna) */
+/* Card das Informações e Compra (Coluna da Direita FIXA logo abaixo do Header de 135px, 100% visível sem cortar) */
 .detailsColumn {
   position: sticky;
   top: 135px;
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 12px;
   background: #FEFCF5;
   border: none;
-  padding: 28px 30px;
+  padding: 18px 26px 20px 26px;
   justify-content: flex-start;
   box-sizing: border-box;
 }
 
 .backLink {
   font-family: var(--font-body);
-  font-size: 0.75rem;
-  color: rgba(0, 0, 0, 0.6);
+  font-size: 0.7rem;
+  color: rgba(0, 0, 0, 0.58);
   text-transform: uppercase;
   letter-spacing: 1px;
   display: inline-block;
-  margin-bottom: 5px;
+  margin-bottom: 0;
   transition: color 0.3s ease;
 }
 
@@ -111,20 +111,26 @@
   color: #000000;
 }
 
+.titleBlock {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
 .name {
   font-family: var(--font-title);
   font-weight: var(--font-title-weight);
-  font-size: 1.8rem;
+  font-size: 1.45rem;
   text-transform: uppercase;
   color: #000000;
-  letter-spacing: 1.5px;
+  letter-spacing: 1.4px;
   margin: 0;
-  line-height: 1.2;
+  line-height: 1.15;
 }
 
 .price {
   font-family: var(--font-body);
-  font-size: 1.2rem;
+  font-size: 1.05rem;
   color: #000000;
   font-weight: 500;
   margin: 0;
@@ -133,32 +139,33 @@
 .divider {
   border: 0;
   border-top: 1px solid rgba(0, 0, 0, 0.12);
-  margin: 5px 0;
+  margin: 2px 0;
 }
 
 .description {
   font-family: var(--font-body);
   font-weight: var(--font-body-weight);
-  font-size: 0.9rem;
-  color: rgba(0, 0, 0, 0.75);
-  line-height: 1.6;
+  font-size: 0.82rem;
+  color: rgba(0, 0, 0, 0.78);
+  line-height: 1.55;
+  margin: 0 0 8px 0;
 }
 
 .optionsSection {
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: 12px;
 }
 
 .optionGroup {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 6px;
 }
 
 .optionLabel {
   font-family: var(--font-body);
-  font-size: 0.75rem;
+  font-size: 0.7rem;
   text-transform: uppercase;
   letter-spacing: 1px;
   color: rgba(0, 0, 0, 0.65);
@@ -167,24 +174,24 @@
 .selectorGrid {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px;
+  gap: 8px;
 }
 
 .sizeButton {
   background: transparent;
   border: 1px solid rgba(0, 0, 0, 0.2);
   color: #000000;
-  min-width: 45px;
-  height: 45px;
+  min-width: 38px;
+  height: 38px;
   display: flex;
   align-items: center;
   justify-content: center;
   font-family: var(--font-body);
-  font-size: 0.85rem;
+  font-size: 0.8rem;
   font-weight: 400;
   cursor: pointer;
-  transition: all 0.3s ease;
-  padding: 0 10px;
+  transition: all 0.2s ease;
+  padding: 0 8px;
 }
 
 .sizeButton:hover:not(.sizeButtonActive):not(:disabled) {
@@ -277,8 +284,8 @@
 /* Linha Quantidade (- 1 +) + Botão COMPRAR */
 .buyRow {
   display: grid;
-  grid-template-columns: 140px 1fr;
-  gap: 12px;
+  grid-template-columns: 120px 1fr;
+  gap: 10px;
   align-items: stretch;
 }
 
@@ -288,17 +295,17 @@
   justify-content: space-between;
   background: rgba(0, 0, 0, 0.05);
   border: 1px solid rgba(0, 0, 0, 0.14);
-  height: 48px;
-  padding: 0 8px;
+  height: 42px;
+  padding: 0 6px;
 }
 
 .qtyBtn {
   background: transparent;
   border: none;
   color: #000000;
-  font-size: 1.15rem;
-  width: 32px;
-  height: 36px;
+  font-size: 1.05rem;
+  width: 28px;
+  height: 32px;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
@@ -307,20 +314,20 @@
 
 .qtyValue {
   font-family: var(--font-body);
-  font-size: 0.9rem;
+  font-size: 0.86rem;
   font-weight: 600;
   color: #000000;
 }
 
 .buyBtn {
-  height: 48px;
+  height: 42px;
   background: #111111;
   color: #FEFCF5;
   border: 1px solid #111111;
   font-family: var(--font-body);
-  font-size: 0.82rem;
+  font-size: 0.78rem;
   font-weight: 600;
-  letter-spacing: 1.6px;
+  letter-spacing: 1.5px;
   text-transform: uppercase;
   cursor: pointer;
   transition: opacity 0.2s ease;
@@ -340,12 +347,12 @@
 .shippingBox {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
 }
 
 .cepRow {
   display: grid;
-  grid-template-columns: 1fr 132px;
+  grid-template-columns: 1fr 118px;
   border: 1px solid rgba(0, 0, 0, 0.45);
   background: #FFFFFF;
 }
@@ -353,9 +360,9 @@
 .cepInput {
   border: none;
   outline: none;
-  padding: 12px 14px;
+  padding: 9px 12px;
   font-family: var(--font-body);
-  font-size: 0.84rem;
+  font-size: 0.8rem;
   color: #000000;
   background: transparent;
 }
@@ -410,7 +417,7 @@
 
 /* Acordeões Minimalistas Retráteis (estilo High Company — fechados por padrão) */
 .accordionList {
-  margin-top: 6px;
+  margin-top: 2px;
   border-top: 1px solid rgba(0, 0, 0, 0.12);
   display: flex;
   flex-direction: column;
@@ -424,13 +431,13 @@
   width: 100%;
   background: transparent;
   border: none;
-  padding: 13px 0;
+  padding: 10px 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
   font-family: var(--font-body);
-  font-size: 0.82rem;
+  font-size: 0.78rem;
   font-weight: 600;
   letter-spacing: 0.3px;
   color: #111111;

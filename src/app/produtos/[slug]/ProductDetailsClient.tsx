@@ -279,16 +279,14 @@ export default function ProductDetailsClient({ product }: ProductDetailsClientPr
         ← Voltar ao catálogo
       </Link>
 
-      <h1 className={styles.name}>{product.name}</h1>
-      <span className={styles.price}>
-        {Number(product.price) > 0
-          ? `R$ ${Number(product.price).toFixed(2).replace(".", ",")}`
-          : "Lookbook Editorial"}
-      </span>
-
-      <hr className={styles.divider} />
-
-      {product.description && <p className={styles.description}>{product.description}</p>}
+      <div className={styles.titleBlock}>
+        <h1 className={styles.name}>{product.name}</h1>
+        <span className={styles.price}>
+          {Number(product.price) > 0
+            ? `R$ ${Number(product.price).toFixed(2).replace(".", ",")}`
+            : "Lookbook Editorial"}
+        </span>
+      </div>
 
       {Number(product.price) > 0 ? (
         <div className={styles.optionsSection}>
@@ -443,6 +441,9 @@ export default function ProductDetailsClient({ product }: ProductDetailsClientPr
                   </button>
                   {openAccordion === "COMPOSICAO" && (
                     <div className={styles.accordionBody}>
+                      {product.description && (
+                        <p className={styles.description}>{product.description}</p>
+                      )}
                       {spec.composition.map((line, i) => (
                         <div key={i}>{line}</div>
                       ))}
