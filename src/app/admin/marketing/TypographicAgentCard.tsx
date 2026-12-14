@@ -248,6 +248,76 @@ export default function TypographicAgentCard({
   const [installingFont, setInstallingFont] = useState(false);
   const [materializing, setMaterializing] = useState(false);
   const [localStatus, setLocalStatus] = useState<string | null>(null);
+  const [selectedSavedPhraseId, setSelectedSavedPhraseId] = useState<string>('');
+
+  const formatSavedPhraseLabel = (frontText: string, backText: string) => {
+    const cleanF = frontText.replace(/\s+/g, ' ').trim();
+    const cleanB = backText.replace(/\s+/g, ' ').trim();
+    const clip = (txt: string, max: number) => (txt.length > max ? `${txt.slice(0, max)}…` : txt);
+    if (cleanF && cleanB) {
+      return `${clip(cleanF, 28)} / ${clip(cleanB, 28)} (F+C)`;
+    }
+    if (cleanF) return `${clip(cleanF, 48)} (Frente)`;
+    return `${clip(cleanB, 48)} (Costas)`;
+  };
+
+  const handleLoadSavedPhrase = (phraseId: string) => {
+    setSelectedSavedPhraseId(phraseId);
+    const found = kb?.approvedPhrases.find((p) => p.id === phraseId);
+    if (!found) return;
+    setFrontCfg((prev) => ({ ...prev, text: found.frontText || '' }));
+    setBackCfg((prev) => ({ ...prev, text: found.backText || '' }));
+    setEditorSide(found.frontText ? 'front' : 'back');
+    setLocalStatus('Frase recuperada do Caderno e carregada no Compositor.');
+  };
+
+  const handleDeleteSavedPhrase = async () => {
+    if (!selectedSavedPhraseId) return;
+    try {
+      const res = await fetch('/api/admin/typographic-agent/knowledge', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'DELETE_PHRASE', id: selectedSavedPhraseId }),
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        setKb(data.knowledge);
+        setSelectedSavedPhraseId('');
+        setLocalStatus('Frase removida do Caderno.');
+        onNotify?.('Frase removida do Caderno no PostgreSQL.');
+      }
+    } catch {
+      setLocalStatus('Erro ao excluir frase do Caderno.');
+    }
+  };
+
+  const handleSaveCurrentToNotebook = async () => {
+    const f = frontCfg.text.trim();
+    const b = backCfg.text.trim();
+    if (!f && !b) return;
+    try {
+      const res = await fetch('/api/admin/typographic-agent/knowledge', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'APPROVE_PHRASE',
+          frontText: f,
+          backText: b,
+          rationale: 'Salva diretamente do Compositor Tipográfico',
+          collectionName,
+        }),
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        setKb(data.knowledge);
+        if (data.entry?.id) setSelectedSavedPhraseId(data.entry.id);
+        setLocalStatus('Frase atual salva na lista de Recuperação!');
+        onNotify?.('Frase salva no Caderno de Recuperação!');
+      }
+    } catch {
+      setLocalStatus('Erro ao salvar frase no Caderno.');
+    }
+  };
 
   const loadedFontsRef = useRef<Set<string>>(new Set(['Exotc350']));
   const previewCanvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -1099,6 +1169,62 @@ export default function TypographicAgentCard({
                   COSTAS {backCfg.text.trim() ? '●' : ''}
                 </button>
               </div>
+            </div>
+
+            {/* Faixa de Recuperação de Frases Salvas (identificação automática pelo início da frase) */}
+            <div
+              style={{
+                display: 'flex',
+                gap: '8px',
+                flexWrap: 'wrap',
+                alignItems: 'center',
+                padding: '8px 10px',
+                background: '#FFFFFF',
+                border: '1px solid rgba(0, 0, 0, 0.1)',
+                borderRadius: '4px',
+              }}
+            >
+              <span style={{ fontSize: '11px', fontWeight: 700, color: '#55555B', whiteSpace: 'nowrap' }}>
+                Recuperar Frase Salva ({kb?.approvedPhrases.length || 0}):
+              </span>
+              <select
+                value={selectedSavedPhraseId}
+                onChange={(e) => handleLoadSavedPhrase(e.target.value)}
+                className={styles.formInput}
+                style={{ flex: 1, minWidth: '220px', fontSize: '11.5px', padding: '5px 8px' }}
+              >
+                <option value="">
+                  {kb && kb.approvedPhrases.length > 0
+                    ? 'Selecione uma frase salva pelo início...'
+                    : 'Nenhuma frase salva no Caderno ainda'}
+                </option>
+                {(kb?.approvedPhrases || []).map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {formatSavedPhraseLabel(p.frontText, p.backText)}
+                  </option>
+                ))}
+              </select>
+              <button
+                type="button"
+                disabled={!frontCfg.text.trim() && !backCfg.text.trim()}
+                onClick={() => void handleSaveCurrentToNotebook()}
+                className={styles.btnSecondary}
+                style={{ fontSize: '11px', padding: '5px 10px', whiteSpace: 'nowrap' }}
+                title="Salva a frase atual do Compositor na lista de Recuperação"
+              >
+                + Salvar Frase Atual
+              </button>
+              {selectedSavedPhraseId && (
+                <button
+                  type="button"
+                  onClick={() => void handleDeleteSavedPhrase()}
+                  className={styles.btnSecondary}
+                  style={{ fontSize: '11px', padding: '5px 10px', color: '#991B1B' }}
+                  title="Remove a frase selecionada do Caderno"
+                >
+                  Excluir
+                </button>
+              )}
             </div>
 
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: '14px' }}>

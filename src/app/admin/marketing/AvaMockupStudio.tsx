@@ -1108,6 +1108,17 @@ export default function AvaMockupStudio({
     setStatusMsg(`Logo removida (${activeSide === 'front' ? 'Frente' : 'Costas'}).`);
   }, [activeSide]);
 
+  const handleRemoveArtFromActiveSide = useCallback(() => {
+    setPlacement((prev) => ({
+      ...prev,
+      [activeSide]: { ...prev[activeSide], enabled: false },
+    }));
+    setActiveLayer(logoLayers[activeSide] ? 'logo' : 'art');
+    setStatusMsg(
+      `Arte removida (${activeSide === 'front' ? 'Frente' : 'Costas'}). Clique em "+ Reexibir Arte" para restaurar.`
+    );
+  }, [activeSide, logoLayers]);
+
   const [placement, setPlacement] = useState<StudioPlacementConfig>({
     front: { xPercent: 50, yPercent: 34, scalePercent: 84, enabled: true },
     back: { xPercent: 50, yPercent: 30, scalePercent: 84, enabled: false },
@@ -2509,8 +2520,14 @@ export default function AvaMockupStudio({
     setShowRedGuide(true);
     setArtVariantMode('AUTO');
     setArtColorTint(null);
+    loadedImgRef.current = null;
+    processedArtCacheRef.current.clear();
+    tintedArtCacheRef.current = null;
+    setEffectiveArtworkImageUrl('');
+    setArtLoadedTick((t) => t + 1);
     logoImgRefs.current = { front: null, back: null };
     setLogoLayers({ front: null, back: null });
+    setLogoTick((t) => t + 1);
     setSavedMockupName('');
     setSelectedSavedMockupId('');
     setPlacement({
@@ -2826,10 +2843,23 @@ export default function AvaMockupStudio({
               onDragLeave={handleCanvasDragLeave}
               onDrop={handleCanvasDrop}
               onKeyDown={(e) => {
-                if ((e.key === 'Delete' || e.key === 'Backspace') && isEditingLogo) {
-                  e.preventDefault();
-                  handleRemoveLogoFromActiveSide();
-                  return;
+                if (e.key === 'Delete' || e.key === 'Backspace') {
+                  if (activeLayer === 'both') {
+                    e.preventDefault();
+                    handleRemoveArtFromActiveSide();
+                    if (currentLogoCfg) handleRemoveLogoFromActiveSide();
+                    return;
+                  }
+                  if (isEditingLogo) {
+                    e.preventDefault();
+                    handleRemoveLogoFromActiveSide();
+                    return;
+                  }
+                  if (currentSideCfg.enabled && effectiveArtworkImageUrl) {
+                    e.preventDefault();
+                    handleRemoveArtFromActiveSide();
+                    return;
+                  }
                 }
                 if (
                   e.key !== 'ArrowLeft' &&
@@ -3003,18 +3033,33 @@ export default function AvaMockupStudio({
               >
                 Costas {placement.back.enabled || logoLayers.back ? '✓' : '(Opcional)'}
               </button>
-              {activeSide === 'back' && (
+              {(artworkImageUrl || backArtworkImageUrl || effectiveArtworkImageUrl) && (
                 <button
                   type="button"
-                  onClick={() =>
+                  onClick={() => {
+                    const nextEnabled = !placement[activeSide].enabled;
+                    if (nextEnabled && !effectiveArtworkImageUrl) {
+                      const sideUrl =
+                        activeSide === 'back' && backArtworkImageUrl
+                          ? backArtworkImageUrl
+                          : artworkImageUrl || backArtworkImageUrl || '';
+                      if (sideUrl) setEffectiveArtworkImageUrl(sideUrl);
+                    }
                     setPlacement((prev) => ({
                       ...prev,
-                      back: { ...prev.back, enabled: !prev.back.enabled },
-                    }))
-                  }
+                      [activeSide]: { ...prev[activeSide], enabled: nextEnabled },
+                    }));
+                    setStatusMsg(
+                      nextEnabled
+                        ? `Arte exibida (${activeSide === 'front' ? 'Frente' : 'Costas'}).`
+                        : `Arte removida (${activeSide === 'front' ? 'Frente' : 'Costas'}).`
+                    );
+                  }}
                   className={styles.btnSecondary}
                 >
-                  {placement.back.enabled ? 'Ocultar Arte nas Costas' : '+ Exibir Arte nas Costas'}
+                  {placement[activeSide].enabled
+                    ? `Remover Arte (${activeSide === 'front' ? 'Frente' : 'Costas'})`
+                    : `+ Exibir Arte (${activeSide === 'front' ? 'Frente' : 'Costas'})`}
                 </button>
               )}
             </div>

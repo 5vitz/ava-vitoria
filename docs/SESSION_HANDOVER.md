@@ -4,6 +4,20 @@ Este documento é a nossa âncora de persistência para as sessões de planejame
 
 ---
 
+## 🧭 0. CONSTRUCTOR — Direcionador Arquitetural de Médio Prazo (Holding Multi-Lojas)
+
+> **Visão Estratégica do Genera:** A **AVA Sem Limites** é a **Loja #1 (Case Modelo)** de uma futura **Holding de Marcas Digitais Próprias** (inicialmente **5 lojas**, depois **10+ lojas**, cada uma atendendo a um nicho específico), todas conectadas via API ao mesmo Cockpit central — com potencial de, no futuro, abrir também para marcas externas.
+
+**Regras de Construção (Zero Overengineering Hoje · Preparado para Escalar Amanhã):**
+1. **Nada chumbado em código novo:** Nome da marca, identidade, filosofia, Base de Conhecimento, fontes e tema devem sempre vir de configuração/PostgreSQL (nunca hardcoded na lógica de negócio).
+2. **Desacoplamento via API (`/api/...`):** Manter o frontend (Vitrine) consumindo dados limpos via API, facilitando que futuros frontends/domínios de outras lojas pluguem no mesmo motor central (arquitetura *Headless*).
+3. **Separação clara entre Camada da Holding e Camada da Marca:**
+   - **Holding (compartilhada entre as lojas):** Cockpit Admin, Bling ERP/NF-e, Mercado Pago, Dimona PoD, Cofre, Financeiro/`Dr. Counter`, Jurídico/`Dr. Lex`, Motor de Criação IA & `AvaMockupStudio`.
+   - **Marca / Loja (isolável por `storeId`/`storeSlug` no futuro):** Vitrine/Domínio, Design System/Fontes, Coleções/Produtos, Base de Conhecimento do Agente Tipográfico e `Eva` SAC.
+4. **Foco do Presente:** Validar 100% a **Loja #1 (AVA Sem Limites)** vendendo e operando redonda antes de ativar a chave Multi-Tenant.
+
+---
+
 ## 1. O que realizamos nesta sessão (Estado Atual — 13/12/2026 · Tarde)
 
 *   **✍️ `DEPTO 07` — NOVO CARD RETRÁTIL `AGENTE TIPOGRÁFICO` (FRASES, FILOSOFIA AVA & FONTES) + PONTE 300 DPI PARA O PALCO DO MOCKUP ✅:**

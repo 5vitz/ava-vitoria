@@ -152,6 +152,15 @@ export async function POST(req: Request) {
       return NextResponse.json({ success: true, knowledge: updated, entry });
     }
 
+    if (body?.action === 'DELETE_PHRASE') {
+      const phraseId = String(body.id || '').trim();
+      const current = await loadTypographicKnowledgeBase();
+      const updated = await saveTypographicKnowledgeBase({
+        approvedPhrases: current.approvedPhrases.filter((p) => p.id !== phraseId),
+      });
+      return NextResponse.json({ success: true, knowledge: updated });
+    }
+
     if (body?.action !== 'INDEX_MURAL') {
       return NextResponse.json({ success: false, error: 'Ação inválida.' }, { status: 400 });
     }
