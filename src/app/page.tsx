@@ -126,7 +126,11 @@ export default async function Home() {
       </main>
 
       <footer id="footer" className={styles.footer}>
-        © {new Date().getFullYear()} AVA VITÓRIA. Todos os direitos reservados.
+        <span>© {new Date().getFullYear()} AVA VITÓRIA. Todos os direitos reservados.</span>
+        {" · "}
+        <a href="/rastreio" style={{ color: "inherit", textDecoration: "underline", textUnderlineOffset: "3px" }}>
+          Rastrear Pedido
+        </a>
       </footer>
     </div>
   );

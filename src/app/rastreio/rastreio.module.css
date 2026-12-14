@@ -1,0 +1,318 @@
+/* Página Pública de Rastreamento de Pedidos — Estética da Subtração AVA Sem Limites */
+
+.pageWrapper {
+  background: linear-gradient(180deg, #E2E2E4 0%, #C0C0C5 100%);
+  width: 100%;
+  min-height: calc(100vh - 135px);
+  color: #000000;
+  padding: 48px 20px 72px 20px;
+}
+
+.container {
+  max-width: 760px;
+  width: 100%;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.card {
+  background: #FEFCF5;
+  border: 1px solid rgba(0, 0, 0, 0.12);
+  padding: 36px 32px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.backLink {
+  font-family: var(--font-body);
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  color: rgba(0, 0, 0, 0.6);
+  text-decoration: none;
+  align-self: flex-start;
+  transition: color 0.2s ease;
+}
+
+.backLink:hover {
+  color: #000000;
+}
+
+.title {
+  font-family: var(--font-title);
+  font-weight: var(--font-title-weight);
+  font-size: 1.7rem;
+  text-transform: uppercase;
+  letter-spacing: 1.5px;
+  margin: 0;
+  color: #000000;
+}
+
+.subtitle {
+  font-family: var(--font-body);
+  font-size: 0.88rem;
+  color: rgba(0, 0, 0, 0.68);
+  line-height: 1.55;
+  margin: 0;
+}
+
+.formGrid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+}
+
+.fieldGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.label {
+  font-family: var(--font-body);
+  font-size: 0.72rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  color: rgba(0, 0, 0, 0.7);
+}
+
+.input {
+  height: 44px;
+  padding: 0 14px;
+  border: 1px solid rgba(0, 0, 0, 0.35);
+  background: #FFFFFF;
+  color: #000000;
+  font-family: var(--font-body);
+  font-size: 0.9rem;
+  outline: none;
+  transition: border-color 0.2s ease;
+}
+
+.input:focus {
+  border-color: #000000;
+}
+
+.submitBtn {
+  height: 46px;
+  background: #111111;
+  color: #FEFCF5;
+  border: 1px solid #111111;
+  font-family: var(--font-body);
+  font-size: 0.8rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 1.6px;
+  cursor: pointer;
+  transition: opacity 0.2s ease;
+}
+
+.submitBtn:hover:not(:disabled) {
+  opacity: 0.86;
+}
+
+.submitBtn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.errorBox {
+  padding: 12px 14px;
+  border: 1px solid rgba(185, 28, 28, 0.35);
+  background: rgba(185, 28, 28, 0.06);
+  color: #991B1B;
+  font-family: var(--font-body);
+  font-size: 0.84rem;
+}
+
+/* Resultado do Rastreio */
+.resultHeader {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.12);
+}
+
+.orderCodeTitle {
+  font-family: var(--font-title);
+  font-size: 1.25rem;
+  font-weight: 700;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  margin: 0;
+}
+
+.orderMeta {
+  font-size: 0.78rem;
+  color: rgba(0, 0, 0, 0.62);
+  margin-top: 4px;
+}
+
+.statusBadge {
+  display: inline-flex;
+  align-items: center;
+  padding: 6px 12px;
+  background: #111111;
+  color: #FEFCF5;
+  font-size: 0.72rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+}
+
+/* Linha do Tempo de 4 Etapas */
+.timeline {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+}
+
+.step {
+  padding: 12px 10px;
+  border: 1px solid rgba(0, 0, 0, 0.12);
+  background: rgba(0, 0, 0, 0.02);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.stepDone {
+  border-color: #111111;
+  background: #111111;
+  color: #FEFCF5;
+}
+
+.stepNum {
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  opacity: 0.7;
+}
+
+.stepName {
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+/* Bloco do Código de Rastreio + Link SEDEX/PAC */
+.trackingBox {
+  border: 1px solid rgba(0, 0, 0, 0.2);
+  background: #FFFFFF;
+  padding: 18px 20px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 14px;
+}
+
+.trackingLabel {
+  font-size: 0.7rem;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  color: rgba(0, 0, 0, 0.6);
+}
+
+.trackingCode {
+  font-family: monospace;
+  font-size: 1.1rem;
+  font-weight: 700;
+  letter-spacing: 1.2px;
+  color: #000000;
+  margin-top: 2px;
+}
+
+.trackingActions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.secondaryBtn {
+  height: 40px;
+  padding: 0 14px;
+  background: transparent;
+  color: #111111;
+  border: 1px solid rgba(0, 0, 0, 0.35);
+  font-family: var(--font-body);
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+}
+
+.secondaryBtn:hover {
+  border-color: #000000;
+  background: rgba(0, 0, 0, 0.04);
+}
+
+.primaryLinkBtn {
+  height: 40px;
+  padding: 0 18px;
+  background: #111111;
+  color: #FEFCF5;
+  border: 1px solid #111111;
+  font-family: var(--font-body);
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 1.2px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+}
+
+.primaryLinkBtn:hover {
+  opacity: 0.86;
+}
+
+.pendingTrackingNote {
+  font-size: 0.82rem;
+  color: rgba(0, 0, 0, 0.68);
+  padding: 12px 14px;
+  border: 1px dashed rgba(0, 0, 0, 0.25);
+  background: rgba(0, 0, 0, 0.02);
+}
+
+.itemsList {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  border-top: 1px solid rgba(0, 0, 0, 0.12);
+  padding-top: 14px;
+}
+
+.itemRow {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 0.84rem;
+  color: rgba(0, 0, 0, 0.85);
+}
+
+@media (max-width: 640px) {
+  .card {
+    padding: 24px 18px;
+  }
+
+  .formGrid {
+    grid-template-columns: 1fr;
+  }
+
+  .timeline {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}

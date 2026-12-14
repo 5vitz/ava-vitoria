@@ -143,6 +143,7 @@ export default function ProductDetailsClient({ product }: ProductDetailsClientPr
     destination: string;
     options: ShippingOption[];
   } | null>(null);
+  const [selectedShippingIdx, setSelectedShippingIdx] = useState<number>(0);
 
   // 3 Acordeões Minimalistas retráteis (fechados por padrão — estilo High Company)
   const [openAccordion, setOpenAccordion] = useState<"COMPOSICAO" | "MEDIDAS" | "LAVAGEM" | null>(
@@ -219,8 +220,29 @@ export default function ProductDetailsClient({ product }: ProductDetailsClientPr
     (v) => v.size === selectedSize && v.color === selectedColor
   );
 
+  const selectedShippingOption =
+    shippingResult && shippingResult.options[selectedShippingIdx]
+      ? shippingResult.options[selectedShippingIdx]
+      : null;
+
   const handleAddToCart = () => {
     if (!selectedSize || !selectedColor || !selectedVariant) return;
+
+    if (cepInput.replace(/\D/g, "").length === 8 && shippingResult && selectedShippingOption) {
+      try {
+        window.sessionStorage.setItem(
+          "ava_selected_shipping_v1",
+          JSON.stringify({
+            cep: cepInput.replace(/\D/g, ""),
+            service: selectedShippingOption.service,
+            options: shippingResult.options,
+            selectedIdx: selectedShippingIdx,
+          })
+        );
+      } catch {
+        // Silencioso
+      }
+    }
 
     const imageUrl =
       product.images.length > 0 ? product.images[0].image_url : "/imagens/COLECAO/01.jpg";
@@ -264,6 +286,7 @@ export default function ProductDetailsClient({ product }: ProductDetailsClientPr
         destination: data.destination,
         options: data.options || [],
       });
+      setSelectedShippingIdx(0);
     } catch {
       setShippingError("Erro de conexão ao consultar o frete.");
     } finally {
@@ -400,19 +423,49 @@ export default function ProductDetailsClient({ product }: ProductDetailsClientPr
             {shippingResult && (
               <div className={styles.shippingResults}>
                 <div className={styles.shippingDest}>
-                  Entrega para <strong>{shippingResult.destination}</strong> (já inclui produção sob demanda)
+                  Entrega para <strong>{shippingResult.destination}</strong> (selecione a opção desejada)
                 </div>
-                {shippingResult.options.map((opt) => (
-                  <div key={opt.service} className={styles.shippingOptionRow}>
-                    <div>
-                      <strong>{opt.service}</strong>
-                      <div style={{ fontSize: "0.72rem", color: "rgba(0,0,0,0.6)" }}>
-                        {opt.daysMin} a {opt.daysMax} dias úteis
+                {shippingResult.options.map((opt, idx) => {
+                  const isSelected = idx === selectedShippingIdx;
+                  return (
+                    <label
+                      key={opt.service}
+                      className={`${styles.shippingOptionRow} ${
+                        isSelected ? styles.shippingOptionRowActive : ""
+                      }`}
+                    >
+                      <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                        <input
+                          type="radio"
+                          name="ava-product-shipping"
+                          checked={isSelected}
+                          onChange={() => setSelectedShippingIdx(idx)}
+                          style={{ accentColor: "#111111", cursor: "pointer" }}
+                        />
+                        <div>
+                          <strong>{opt.service}</strong>
+                          <div style={{ fontSize: "0.72rem", color: "rgba(0,0,0,0.6)" }}>
+                            {opt.daysMin} a {opt.daysMax} dias úteis
+                          </div>
+                        </div>
                       </div>
-                    </div>
-                    <strong>R$ {opt.price.toFixed(2).replace(".", ",")}</strong>
+                      <strong>R$ {opt.price.toFixed(2).replace(".", ",")}</strong>
+                    </label>
+                  );
+                })}
+                {selectedShippingOption && (
+                  <div className={styles.shippingTotalRow}>
+                    <span>
+                      Total ({quantity}× + {selectedShippingOption.service})
+                    </span>
+                    <strong>
+                      R${" "}
+                      {(Number(product.price) * quantity + Number(selectedShippingOption.price))
+                        .toFixed(2)
+                        .replace(".", ",")}
+                    </strong>
                   </div>
-                ))}
+                )}
               </div>
             )}
           </div>

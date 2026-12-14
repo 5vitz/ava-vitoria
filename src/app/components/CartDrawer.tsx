@@ -89,7 +89,7 @@ export default function CartDrawer() {
     }
   };
 
-  // Gerenciamento de ciclo de abertura/fechamento
+  // Gerenciamento de ciclo de abertura/fechamento + sincronização do frete escolhido na página do produto
   useEffect(() => {
     if (!isOpen) {
       const timer = setTimeout(() => {
@@ -101,6 +101,40 @@ export default function CartDrawer() {
     } else {
       setOrderId(null);
       setIsCheckoutMode(false);
+      try {
+        const raw = window.sessionStorage.getItem("ava_selected_shipping_v1");
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          const digits = String(parsed?.cep || "").replace(/\D/g, "");
+          if (digits.length === 8) {
+            const formatted = `${digits.slice(0, 5)}-${digits.slice(5)}`;
+            setShippingCep(formatted);
+            if (Array.isArray(parsed.options) && parsed.options.length > 0) {
+              setShippingOptions(parsed.options);
+              const idx =
+                typeof parsed.selectedIdx === "number" &&
+                parsed.selectedIdx >= 0 &&
+                parsed.selectedIdx < parsed.options.length
+                  ? parsed.selectedIdx
+                  : 0;
+              setSelectedShippingIdx(idx);
+            }
+            fetch(`https://viacep.com.br/ws/${digits}/json/`)
+              .then((r) => (r.ok ? r.json() : null))
+              .then((data) => {
+                if (data && !data.erro) {
+                  setShippingStreet((prev) => prev || data.logradouro || "");
+                  setShippingNeighborhood((prev) => prev || data.bairro || "");
+                  setShippingCity((prev) => prev || data.localidade || "");
+                  setShippingUf((prev) => prev || data.uf || "");
+                }
+              })
+              .catch(() => {});
+          }
+        }
+      } catch {
+        // Silencioso
+      }
     }
   }, [isOpen]);
 
