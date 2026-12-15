@@ -185,13 +185,18 @@ function prepareEditorialPhotoAssets(img: HTMLImageElement): ArtisticGarmentAsse
 
   cCtx.imageSmoothingEnabled = true;
   cCtx.imageSmoothingQuality = 'high';
-  // Enquadra a foto 3:4 ampliada (~1.24×) com o topo dos dreads próximo ao limite superior,
-  // maximizando o tronco da camiseta e deixando margem confortável entre o tracejado A3 e as costuras
-  const scale = Math.max(hiW / natW, hiH / natH) * 1.24;
-  const drawW = natW * scale;
-  const drawH = natH * scale;
+  // Preenche o fundo exato da foto (#FEFCF5) para enquadramento proporcional 100% invisível nas laterais
+  cCtx.fillStyle = '#FEFCF5';
+  cCtx.fillRect(0, 0, hiW, hiH);
+
+  // Conta geométrica exata para foto 864×1152 (3:4) em palco 600×740 (1:1 = 600×600):
+  // Topo dos dreads (6.9%) -> y=13px | Gola (34.7%) -> y=212px | Barra (86.4%) -> y=582px (cabe inteira no 1:1!)
+  const targetH = 715 * ARTISTIC_GARMENT_SCALE;
+  const scale = targetH / natH;
+  const drawW = Math.round(natW * scale);
+  const drawH = Math.round(natH * scale);
   const drawX = Math.round((hiW - drawW) / 2);
-  const drawY = -Math.round(hiH * 0.075);
+  const drawY = -Math.round(36 * ARTISTIC_GARMENT_SCALE);
   cCtx.drawImage(img, drawX, drawY, drawW, drawH);
 
   // Calcula luminância média exclusivamente na área do torso da camiseta (x: 30%..70%, y: 34%..78%)
@@ -1540,9 +1545,11 @@ export default function AvaMockupStudio({
   const getPrintBoxForSide = useCallback(
     (side: 'front' | 'back') => {
       if (studioMode === 'artistic' && modelSpec.garmentSilhouette === 'tshirt') {
+        // Proporção exata Dimona A3 (29×42 cm = 0.6905) na escala 5.28 px/cm:
+        // 4 dedos (~40px) abaixo da gola (212px -> 252px) e base em 475px (100% dentro do 1:1 de 600px!)
         return side === 'front'
-          ? { x: 201, y: 305, w: 198, h: 287 }
-          : { x: 201, y: 288, w: 198, h: 287 };
+          ? { x: 223, y: 252, w: 154, h: 223 }
+          : { x: 223, y: 218, w: 154, h: 223 };
       }
       if (modelSpec.garmentSilhouette === 'cap') return supplierTemplate.boxes.cap[side];
       if (modelSpec.garmentSilhouette === 'cropped') return supplierTemplate.boxes.cropped[side];
