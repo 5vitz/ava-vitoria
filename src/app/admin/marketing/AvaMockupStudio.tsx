@@ -633,6 +633,8 @@ export default function AvaMockupStudio({
   const modelSpec = getDimonaModelSpec(selectedModelId);
 
   const [studioMode, setStudioMode] = useState<StudioMode>('technical');
+  const [stageAspect, setStageAspect] = useState<'9:16' | '1:1'>('9:16');
+  const stageLogicalH = stageAspect === '1:1' ? CANVAS_W : CANVAS_H;
   const [activeSide, setActiveSide] = useState<'front' | 'back'>('front');
   const [activeLayer, setActiveLayer] = useState<ActiveStudioLayer>('art');
   const [showRedGuide, setShowRedGuide] = useState<boolean>(true);
@@ -1814,30 +1816,72 @@ export default function AvaMockupStudio({
     []
   );
 
-  const handleDownloadArtisticPng = useCallback(async () => {
-    const safeCode = (artworkCode || 'AVA').replace(/[^a-zA-Z0-9_-]/g, '');
-    const fileName = `mockup-artistico-${safeCode}-${previewColor.code}-${activeSide}.png`;
-    const result = await saveCanvasPngWithPicker(() => {
+  const buildFramedMockupCanvas = useCallback(
+    (mode: StudioMode, aspect: '9:16' | '1:1'): HTMLCanvasElement | null => {
+      const outW = CANVAS_W * CANVAS_DPR; // 1800px
+      const outH = aspect === '1:1' ? CANVAS_W * CANVAS_DPR : Math.round((outW * 16) / 9); // 1800×1800 ou 1800×3200
       const off = document.createElement('canvas');
-      off.width = CANVAS_W * CANVAS_DPR;
-      off.height = CANVAS_H * CANVAS_DPR;
+      off.width = outW;
+      off.height = outH;
       const ctx = off.getContext('2d');
       if (!ctx) return null;
+
       ctx.save();
-      ctx.setTransform(CANVAS_DPR, 0, 0, CANVAS_DPR, 0, 0);
+      if (mode === 'artistic') {
+        if (artisticBg === 'offwhite') {
+          ctx.fillStyle = '#FEFCF5';
+          ctx.fillRect(0, 0, outW, outH);
+        } else if (artisticBg === 'white') {
+          ctx.fillStyle = '#FFFFFF';
+          ctx.fillRect(0, 0, outW, outH);
+        } else {
+          ctx.clearRect(0, 0, outW, outH);
+        }
+      } else {
+        ctx.fillStyle = '#F7F7FA';
+        ctx.fillRect(0, 0, outW, outH);
+      }
+
+      // Em 9:16 (Vitrine), posiciona a camiseta no terço superior deixando o respiro inferior limpo para preço/tamanho/cor
+      const offsetY = aspect === '9:16' ? Math.round(outH * 0.08) : 0;
+      ctx.setTransform(CANVAS_DPR, 0, 0, CANVAS_DPR, 0, offsetY);
       ctx.imageSmoothingEnabled = true;
       ctx.imageSmoothingQuality = 'high';
-      drawScene(ctx, previewColor.hex, activeSide, false, 'artistic');
+      drawScene(ctx, previewColor.hex, activeSide, false, mode);
       ctx.restore();
       return off;
-    }, fileName);
-    if (result === 'cancelled' || result === 'empty') return;
-    setStatusMsg(
-      result === 'saved'
-        ? 'Mockup Artístico (1800×2220 PNG) salvo na pasta escolhida!'
-        : 'Mockup Artístico salvo em Downloads (este navegador bloqueia o seletor de pasta — ative "Perguntar onde salvar" nas Configurações do navegador).'
-    );
-  }, [drawScene, previewColor.hex, previewColor.code, activeSide, artworkCode, saveCanvasPngWithPicker]);
+    },
+    [artisticBg, drawScene, previewColor.hex, activeSide]
+  );
+
+  const handleDownloadFramedMockupPng = useCallback(
+    async (mode: StudioMode = studioMode) => {
+      const safeCode = (artworkCode || 'AVA').replace(/[^a-zA-Z0-9_-]/g, '');
+      const aspectTag = stageAspect === '1:1' ? '1x1' : '9x16';
+      const modeTag = mode === 'artistic' ? 'artistico' : 'tecnico';
+      const dimsLabel = stageAspect === '1:1' ? '1800×1800' : '1800×3200';
+      const fileName = `mockup-${modeTag}-${safeCode}-${previewColor.code}-${activeSide}-${aspectTag}.png`;
+      const result = await saveCanvasPngWithPicker(
+        () => buildFramedMockupCanvas(mode, stageAspect),
+        fileName
+      );
+      if (result === 'cancelled' || result === 'empty') return;
+      setStatusMsg(
+        result === 'saved'
+          ? `Mockup ${mode === 'artistic' ? 'Artístico' : 'Técnico'} ${stageAspect} (${dimsLabel} PNG) salvo na pasta escolhida!`
+          : `Mockup ${stageAspect} (${dimsLabel} PNG) salvo em Downloads.`
+      );
+    },
+    [
+      studioMode,
+      artworkCode,
+      stageAspect,
+      previewColor.code,
+      activeSide,
+      saveCanvasPngWithPicker,
+      buildFramedMockupCanvas,
+    ]
+  );
 
   // Renderiza a Prancha A3 Dimona (PNG 100% transparente, sem dobras) refletindo Arte + Logo + Cores + Posição do Passo 7
   const renderA3SheetCanvas = useCallback(
@@ -2008,10 +2052,10 @@ export default function AvaMockupStudio({
     img.src = effectiveArtworkImageUrl;
   }, [effectiveArtworkImageUrl, renderToStageCanvas]);
 
-  // Redesenha sempre que qualquer estado visual mudar
+  // Redesenha sempre que qualquer estado visual ou enquadramento (9:16 | 1:1) mudar
   useEffect(() => {
     renderToStageCanvas();
-  }, [placement, logoLayers, activeLayer, renderToStageCanvas]);
+  }, [placement, logoLayers, activeLayer, stageAspect, renderToStageCanvas]);
 
   // Ao aumentar o zoom, centraliza o scroll na área do tracejado vermelho (peito)
   useEffect(() => {
@@ -2032,7 +2076,7 @@ export default function AvaMockupStudio({
     const rect = canvas.getBoundingClientRect();
     return {
       x: (clientX - rect.left) * (CANVAS_W / rect.width),
-      y: (clientY - rect.top) * (CANVAS_H / rect.height),
+      y: (clientY - rect.top) * (stageLogicalH / rect.height),
     };
   };
 
@@ -2892,6 +2936,31 @@ export default function AvaMockupStudio({
           >
             Artístico
           </button>
+
+          <span style={{ width: '1px', height: '18px', background: 'rgba(0,0,0,0.16)', margin: '0 4px' }} />
+
+          <button
+            type="button"
+            onClick={() => setStageAspect('9:16')}
+            className={`${studioStyles.artTypeBtn} ${
+              stageAspect === '9:16' ? studioStyles.artTypeBtnActive : ''
+            }`}
+            style={{ padding: '4px 11px', fontSize: '11.5px', fontWeight: 700 }}
+            title="Formato vertical 9:16 para a Vitrine e Grade (com espaço inferior para preço, tamanho e cor)"
+          >
+            9:16 · Vitrine
+          </button>
+          <button
+            type="button"
+            onClick={() => setStageAspect('1:1')}
+            className={`${studioStyles.artTypeBtn} ${
+              stageAspect === '1:1' ? studioStyles.artTypeBtnActive : ''
+            }`}
+            style={{ padding: '4px 11px', fontSize: '11.5px', fontWeight: 700 }}
+            title="Formato quadrado 1:1 justo na camiseta para a galeria da Página de Compra"
+          >
+            1:1 · Compra
+          </button>
         </div>
         <span className={studioStyles.stepMeta}>
           {studioMode === 'technical'
@@ -2930,7 +2999,7 @@ export default function AvaMockupStudio({
             <canvas
               ref={canvasRef}
               width={CANVAS_W * CANVAS_DPR}
-              height={CANVAS_H * CANVAS_DPR}
+              height={stageLogicalH * CANVAS_DPR}
               tabIndex={0}
               className={studioStyles.studioCanvas}
               style={{
@@ -3680,21 +3749,32 @@ export default function AvaMockupStudio({
                   disabled={savingGrid || (!effectiveArtworkImageUrl && !logoLayers.front && !logoLayers.back)}
                   onClick={handleApplyToMixAndSaveGrid}
                   className={styles.btnSecondary}
+                  title="Gera a Grade da coleção sempre no padrão 9:16 da Vitrine"
                 >
                   {savingGrid
                     ? 'Gerando Mockups & Gravando Grade...'
                     : `Aplicar & Gerar Grade (${totalVariationsPreview} variações)`}
+                </button>
+
+                <button
+                  type="button"
+                  disabled={!effectiveArtworkImageUrl && !logoLayers.front && !logoLayers.back}
+                  onClick={() => handleDownloadFramedMockupPng('technical')}
+                  className={styles.btnSecondary}
+                  title={`Exporta o mockup atual no formato ${stageAspect} (${stageAspect === '1:1' ? '1800×1800' : '1800×3200'} PNG) sem o tracejado`}
+                >
+                  Baixar Mockup ({stageAspect})
                 </button>
               </>
             ) : (
               <button
                 type="button"
                 disabled={!effectiveArtworkImageUrl && !logoLayers.front && !logoLayers.back}
-                onClick={handleDownloadArtisticPng}
+                onClick={() => handleDownloadFramedMockupPng('artistic')}
                 className={styles.btnPrimary}
-                title="Exporta o mockup artístico em alta resolução (1800×2220 PNG) sem o tracejado"
+                title={`Exporta o mockup artístico no formato ${stageAspect} (${stageAspect === '1:1' ? '1800×1800' : '1800×3200'} PNG) sem o tracejado`}
               >
-                Baixar Mockup Artístico (PNG)
+                Baixar Mockup Artístico ({stageAspect})
               </button>
             )}
 
