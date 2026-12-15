@@ -1182,11 +1182,10 @@ export default function ProductBuilderCard({
       });
 
       setJuridicoStatus('REGISTERED_OTS');
-      setStep6Status('Composição final registrada no Blockchain (Depto 01 · Jurídico) e salva na Central de Arquivos > Artes.');
-      onNotify?.('Composição final registrada no Blockchain (SHA-256 enviado ao Depto 01 · Jurídico)!');
+      setStep6Status('Arte Final salva e protocolada automaticamente no Depto 01 · Jurídico.');
       loadGridItems();
     } catch (err: any) {
-      onNotify?.(err?.message || 'Erro ao registrar no Blockchain.');
+      console.error('Erro no protocolo automático do Jurídico:', err);
     } finally {
       setSendingJuridico(false);
     }
@@ -1529,7 +1528,7 @@ export default function ProductBuilderCard({
                   }}
                 >
                   {juridicoStatus === 'REGISTERED_OTS'
-                    ? 'Blockchain ✓'
+                    ? 'Arte Final ✓'
                     : generatedArtUrl
                     ? 'Arte Pronta'
                     : 'Sem Arte'}

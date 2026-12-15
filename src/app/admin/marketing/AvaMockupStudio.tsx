@@ -2570,6 +2570,20 @@ export default function AvaMockupStudio({
         setSavedMockups(data.savedMockups);
         if (data.savedMockup?.id) setSelectedSavedMockupId(data.savedMockup.id);
         setSavedMockupName(finalName);
+
+        // Processo jurídico automático nos bastidores: gera SHA-256 da Arte Final aprovada e protocola no Depto 01 · Jurídico
+        if (onRegisterBlockchain) {
+          const w = supplierTemplate.exportWidthPx || 3508;
+          const h = supplierTemplate.exportHeightPx || 4961;
+          const sheet = renderA3SheetCanvas(w, h);
+          if (sheet) {
+            void onRegisterBlockchain({
+              compositionDataUrl: sheet.toDataURL('image/png'),
+              side: activeSide,
+            });
+          }
+        }
+
         setStatusMsg(data.message || `Arte Final "${finalName}" salva com sucesso.`);
       } else {
         setStatusMsg(data.error || 'Erro ao salvar Arte Final.');
@@ -3778,40 +3792,6 @@ export default function AvaMockupStudio({
               </button>
             )}
 
-            {onRegisterBlockchain && (
-              <button
-                type="button"
-                disabled={
-                  Boolean(registeringBlockchain) ||
-                  savingGrid ||
-                  (!(placement[activeSide].enabled && effectiveArtworkImageUrl) && !logoLayers[activeSide])
-                }
-                onClick={() => {
-                  const w = supplierTemplate.exportWidthPx || 3508;
-                  const h = supplierTemplate.exportHeightPx || 4961;
-                  const sheet = renderA3SheetCanvas(w, h);
-                  if (!sheet) {
-                    setStatusMsg(
-                      `Nenhuma arte ou logo ativa na ${activeSide === 'front' ? 'Frente' : 'Costas'} para registrar no Blockchain.`
-                    );
-                    return;
-                  }
-                  void onRegisterBlockchain({
-                    compositionDataUrl: sheet.toDataURL('image/png'),
-                    side: activeSide,
-                  });
-                }}
-                className={styles.btnSecondary}
-                title="Gera o SHA-256 oficial da Arte Final aprovada e envia o par probatório ao Depto 01 · Jurídico (Blockchain)"
-              >
-                {registeringBlockchain
-                  ? 'Registrando no Blockchain...'
-                  : juridicoStatus === 'REGISTERED_OTS'
-                  ? 'Registrado no Blockchain ✓'
-                  : 'Registro Blockchain (Jurídico)'}
-              </button>
-            )}
-
             <button
               type="button"
               disabled={savingGrid}
@@ -3822,17 +3802,6 @@ export default function AvaMockupStudio({
               Limpar Palco
             </button>
           </div>
-
-          {sha256Hash && juridicoStatus === 'REGISTERED_OTS' && (
-            <div style={{ marginTop: '4px' }}>
-              <label className={styles.formLabel} style={{ fontSize: '10.5px', marginBottom: '2px' }}>
-                SHA-256 Registrado no Blockchain — {artworkTitle || 'Sem nome'} ({artworkCode || 'SEM-COD'})
-              </label>
-              <div className={studioStyles.shaBox} style={{ fontSize: '10.5px' }}>
-                {sha256Hash}
-              </div>
-            </div>
-          )}
 
           {statusMsg && <div className={studioStyles.stepMeta}>{statusMsg}</div>}
         </div>
