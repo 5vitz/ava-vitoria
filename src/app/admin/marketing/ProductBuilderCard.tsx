@@ -159,7 +159,8 @@ export default function ProductBuilderCard({
   const [activeBuilderTab, setActiveBuilderTab] = useState<
     'briefing' | 'prompt' | 'finish' | 'studio' | 'grid'
   >('briefing');
-  const [showStep3RefPicker, setShowStep3RefPicker] = useState(false);
+  const [creationOrigin, setCreationOrigin] = useState<'import' | 'create' | null>(null);
+  const [isDraggingImportFile, setIsDraggingImportFile] = useState(false);
   const [removingBg, setRemovingBg] = useState(false);
   const [convertingBw, setConvertingBw] = useState(false);
   const [refineChatInput, setRefineChatInput] = useState('');
@@ -364,22 +365,16 @@ export default function ProductBuilderCard({
     }
   };
 
-  // Passo 3: Upload local de referência (ou arte pronta para teste direto no Studio)
-  const handleLocalFileUpload = (
-    e: React.ChangeEvent<HTMLInputElement>,
-    asDirectArt: boolean
-  ) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+  // Passo 1: Upload local de referência visual (asDirectArt=false) ou importação direta de arte pronta (asDirectArt=true)
+  const processLocalFile = (file: File, asDirectArt: boolean) => {
     const reader = new FileReader();
     reader.onload = async () => {
       const dataUrl = String(reader.result || '');
       if (!dataUrl) return;
       if (asDirectArt) {
-        // Sobe como arte final já gerada + calcula SHA-256 real + grava nome legível
         const baseName = file.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim();
-        const effectiveLabel =
-          artworkTitle && artworkTitle !== 'Obra 01' ? artworkTitle : baseName || artworkTitle;
+        const isDefaultTitle = !artworkTitle.trim() || /^Obra\s+\d+$/i.test(artworkTitle.trim());
+        const effectiveLabel = !isDefaultTitle ? artworkTitle.trim() : baseName || artworkTitle || 'Obra 01';
         if (effectiveLabel !== artworkTitle) setArtworkTitle(effectiveLabel);
 
         try {
@@ -399,8 +394,10 @@ export default function ProductBuilderCard({
             setGeneratedArtUrl(data.url);
             setArtSha256(data.sha256);
             setJuridicoStatus('PENDING');
-            setStep6Status(`Arte "${effectiveLabel}" carregada no Mockup (área de estampa) e salva na lista.`);
-            onNotify?.(`Arte "${effectiveLabel}" aplicada direto no Mockup da camiseta.`);
+            setCreationOrigin('import');
+            setActiveBuilderTab('finish');
+            setStep6Status(`Arte "${effectiveLabel}" importada, SHA-256 calculado e salva na lista.`);
+            onNotify?.(`Arte "${effectiveLabel}" importada! Seguindo para Acabamento & Registro.`);
             fetch('/api/admin/product-grid', { cache: 'no-store' })
               .then((r) => r.json())
               .then((g) => {
@@ -409,7 +406,7 @@ export default function ProductBuilderCard({
               .catch(() => {});
           }
         } catch {
-          onNotify?.('Erro ao carregar arte local.');
+          onNotify?.('Erro ao importar arte local.');
         }
       } else {
         setSelectedRef({
@@ -418,9 +415,19 @@ export default function ProductBuilderCard({
           previewUrl: dataUrl,
           type: 'local',
         });
+        onNotify?.(`Referência visual "${file.name}" carregada.`);
       }
     };
     reader.readAsDataURL(file);
+  };
+
+  const handleLocalFileUpload = (
+    e: React.ChangeEvent<HTMLInputElement>,
+    asDirectArt: boolean
+  ) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    processLocalFile(file, asDirectArt);
   };
 
   // Passo 4: Decompor Imagem de Referência -> Prompt de Leitura (JSON Visual v2 · 8 Blocos)
@@ -611,12 +618,16 @@ export default function ProductBuilderCard({
     setArtworkCode(nextCode);
     setArtworkTitle(`Obra ${String(nextNum).padStart(2, '0')}`);
     setGeneratedArtUrl('');
+    setBackArtUrl('');
+    setOverlayTypoArt(null);
     setArtSha256('');
     setJuridicoStatus('PENDING');
     setStep6Status(null);
     setSelectedRef(null);
     setReadingPrompt(null);
     setShowAllSavedGrid(false);
+    setCreationOrigin(null);
+    setActiveBuilderTab('briefing');
 
     try {
       window.localStorage.removeItem(DRAFT_STORAGE_KEY);
@@ -625,7 +636,7 @@ export default function ProductBuilderCard({
     }
 
     onNotify?.(
-      `Bancada limpa para nova arte (${nextCode}). Todas as artes anteriores continuam salvas no banco e no Depto 08!`
+      `Nova obra iniciada (${nextCode}). Escolha Importar Arte ou Criar Arte. Tudo o que já foi salvo permanece intacto.`
     );
   };
 
@@ -1262,7 +1273,7 @@ export default function ProductBuilderCard({
 
       {openCard && (
         <div className={styles.accordionBody} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-          {/* FAIXA FIXA DA OBRA ATIVA + MENU DE 5 ABAS CATEGORIZADAS */}
+          {/* FAIXA FIXA DA OBRA ATIVA + BARRA DE PASSOS DINÂMICA */}
           <div
             style={{
               display: 'flex',
@@ -1293,66 +1304,81 @@ export default function ProductBuilderCard({
                 <span style={{ fontSize: '12px', fontWeight: 700, color: '#1D1D1F' }}>
                   {generatedArtUrl
                     ? `Obra Ativa: ${artworkCode || 'SEM-COD'} · ${artworkTitle || 'Sem nome'}`
-                    : 'Bancada Limpa — Nova Obra'}
+                    : 'Palco Limpo — Nova Obra'}
                 </span>
                 <span style={{ fontSize: '11px', color: '#52525B' }}>
                   {collectionName} ({collectionSeason} {collectionYear})
                 </span>
               </div>
+
               <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
                 {savedArts.length > 0 && (
-                  <select
-                    value={savedArts.some((a) => a.url === generatedArtUrl) ? generatedArtUrl : ''}
-                    onChange={(e) => {
-                      const picked = savedArts.find((a) => a.url === e.target.value);
-                      if (!picked) return;
-                      setGeneratedArtUrl(picked.url);
-                      setArtSha256(picked.sha256);
-                      if (picked.label) setArtworkTitle(picked.label);
-                      if (picked.artworkCode) setArtworkCode(picked.artworkCode);
-                      setShowStep3RefPicker(false);
-                      const friendly = picked.label
-                        ? `${picked.label} (${picked.artworkCode || 'ART'})`
-                        : picked.filename;
-                      setStep6Status(`Arte recuperada: ${friendly}.`);
-                      onNotify?.(`Arte "${friendly}" recuperada! Navegue pelas abas para continuar de onde parou.`);
-                    }}
-                    className={studioStyles.refLimitSelect}
-                    style={{ maxWidth: '250px', fontSize: '11px', padding: '4px 8px' }}
-                    title="Recuperar uma arte salva para continuar trabalhando em qualquer aba"
-                  >
-                    <option value="">Recuperar Arte Salva ({savedArts.length}/10)</option>
-                    {savedArts.map((a) => {
-                      const dt = new Date(a.createdAt).toLocaleString('pt-BR', {
-                        day: '2-digit',
-                        month: '2-digit',
-                        hour: '2-digit',
-                        minute: '2-digit',
-                      });
-                      const dpiTag = a.is300Dpi ? '300 DPI' : 'Original';
-                      const displayName = a.label
-                        ? `${a.label} (${a.artworkCode || 'ART'}) · ${dpiTag} — ${dt}`
-                        : `Sem nome (${a.artworkCode || 'ART'}) · ${dpiTag} — ${dt}`;
-                      return (
-                        <option key={a.filename} value={a.url}>
-                          {displayName}
-                        </option>
-                      );
-                    })}
-                  </select>
+                  <>
+                    <select
+                      value={savedArts.some((a) => a.url === generatedArtUrl) ? generatedArtUrl : ''}
+                      onChange={(e) => {
+                        const picked = savedArts.find((a) => a.url === e.target.value);
+                        if (!picked) return;
+                        setGeneratedArtUrl(picked.url);
+                        setArtSha256(picked.sha256);
+                        if (picked.label) setArtworkTitle(picked.label);
+                        if (picked.artworkCode) setArtworkCode(picked.artworkCode);
+                        const friendly = picked.label
+                          ? `${picked.label} (${picked.artworkCode || 'ART'})`
+                          : picked.filename;
+                        setStep6Status(`Obra recuperada: ${friendly}.`);
+                        onNotify?.(`Obra "${friendly}" recuperada! Continue na tela atual ou navegue pelos passos.`);
+                      }}
+                      className={studioStyles.refLimitSelect}
+                      style={{ maxWidth: '250px', fontSize: '11px', padding: '4px 8px' }}
+                      title="Recuperar uma obra salva para continuar trabalhando sem sair da tela atual"
+                    >
+                      <option value="">Recuperar Obra Salva ({savedArts.length}/10)</option>
+                      {savedArts.map((a) => {
+                        const dt = new Date(a.createdAt).toLocaleString('pt-BR', {
+                          day: '2-digit',
+                          month: '2-digit',
+                          hour: '2-digit',
+                          minute: '2-digit',
+                        });
+                        const dpiTag = a.is300Dpi ? '300 DPI' : 'Original';
+                        const displayName = a.label
+                          ? `${a.label} (${a.artworkCode || 'ART'}) · ${dpiTag} — ${dt}`
+                          : `Sem nome (${a.artworkCode || 'ART'}) · ${dpiTag} — ${dt}`;
+                        return (
+                          <option key={a.filename} value={a.url}>
+                            {displayName}
+                          </option>
+                        );
+                      })}
+                    </select>
+
+                    {savedArts.some((a) => a.url === generatedArtUrl) && (
+                      <button
+                        type="button"
+                        onClick={handleDeleteSavedArt}
+                        className={styles.btnSecondary}
+                        style={{
+                          color: '#991B1B',
+                          borderColor: 'rgba(220, 38, 38, 0.45)',
+                          padding: '4px 9px',
+                          fontSize: '11px',
+                        }}
+                        title="Excluir a obra selecionada da lista Recuperar Obra Salva"
+                      >
+                        Excluir
+                      </button>
+                    )}
+                  </>
                 )}
 
-                {generatedArtUrl && (
+                {(generatedArtUrl || creationOrigin !== null) && (
                   <button
                     type="button"
-                    onClick={() => {
-                      handleStartNewArtwork();
-                      setShowStep3RefPicker(false);
-                      setActiveBuilderTab('briefing');
-                    }}
+                    onClick={handleStartNewArtwork}
                     className={styles.btnSecondary}
                     style={{ padding: '4px 9px', fontSize: '11px' }}
-                    title="Limpa a bancada (preservando tudo que foi salvo) e volta para a Aba 1 com os 3 passos completos"
+                    title="Inicia uma nova obra do zero no Passo 1 (preservando tudo que foi salvo)"
                   >
                     + Nova Obra
                   </button>
@@ -1375,14 +1401,20 @@ export default function ProductBuilderCard({
             </div>
 
             <div className={studioStyles.artTypeBar} style={{ gap: '6px' }}>
-              {(
-                [
-                  { id: 'briefing', label: '1 · Briefing & Referência' },
-                  { id: 'prompt', label: '2 · Prompt & Criação IA' },
-                  { id: 'finish', label: '3 · Acabamento & Registro' },
-                  { id: 'studio', label: '4 · Studio (Técnico | Artístico)' },
-                  { id: 'grid', label: `5 · Grade de Produtos (${gridItems.length})` },
-                ] as const
+              {(creationOrigin === 'create'
+                ? ([
+                    { id: 'briefing', label: '1 · Origem da Obra' },
+                    { id: 'prompt', label: '2 · Prompt to Image' },
+                    { id: 'finish', label: '3 · Acabamento & Registro' },
+                    { id: 'studio', label: '4 · Palco (Técnico | Artístico)' },
+                    { id: 'grid', label: `5 · Grade de Produtos (${gridItems.length})` },
+                  ] as const)
+                : ([
+                    { id: 'briefing', label: '1 · Origem da Obra' },
+                    { id: 'finish', label: '2 · Acabamento & Registro' },
+                    { id: 'studio', label: '3 · Palco (Técnico | Artístico)' },
+                    { id: 'grid', label: `4 · Grade de Produtos (${gridItems.length})` },
+                  ] as const)
               ).map((tab) => (
                 <button
                   key={tab.id}
@@ -1399,7 +1431,7 @@ export default function ProductBuilderCard({
             </div>
           </div>
 
-          {/* ABA 1 · BRIEFING & REFERÊNCIA (PASSOS 1, 2 E 3) */}
+          {/* PASSO 1 · ORIGEM DA OBRA (IDENTIDADE ÚNICA + IMPORTAR ARTE | CRIAR ARTE) */}
           <div
             style={{
               display: activeBuilderTab === 'briefing' ? 'flex' : 'none',
@@ -1407,93 +1439,139 @@ export default function ProductBuilderCard({
               gap: '14px',
             }}
           >
-          {/* PASSO 1 · PRÉ-REQUISITO: COLEÇÃO */}
-          <div className={studioStyles.stepBlock}>
-            <div className={studioStyles.stepHeader}>
-              <h3 className={studioStyles.stepTitle}>1 - Coleção (Pré-requisito)</h3>
-              <span className={studioStyles.stepMeta}>
-                {collectionName} · {collectionSeason} {collectionYear} · {totalMixPieces} peça(s) no Mix
-              </span>
-            </div>
-            <div className={styles.autoGridSmall}>
-              <div>
-                <label className={styles.formLabel}>Código da Arte</label>
-                <input
-                  type="text"
-                  value={artworkCode}
-                  onChange={(e) => setArtworkCode(e.target.value.toUpperCase())}
-                  placeholder="Ex: OP01"
-                  className={styles.formInput}
-                />
-              </div>
-              <div>
-                <label className={styles.formLabel}>Nome da Obra / Produto</label>
-                <input
-                  type="text"
-                  value={artworkTitle}
-                  onChange={(e) => setArtworkTitle(e.target.value)}
-                  placeholder="Ex: Vórtice 01"
-                  className={styles.formInput}
-                />
-              </div>
-            </div>
-          </div>
-
-          {/* PASSO 2 · DEFINIÇÃO PRIMÁRIA (5 TIPOS DE ARTE) */}
-          <div className={studioStyles.stepBlock}>
-            <div className={studioStyles.stepHeader}>
-              <h3 className={studioStyles.stepTitle}>2 - Tipo de Arte</h3>
-            </div>
-            <div className={studioStyles.artTypeBar}>
-              {PRIMARY_ART_TYPES.map((t) => (
-                <button
-                  key={t.id}
-                  type="button"
-                  onClick={() => handleSelectArtType(t.id)}
-                  className={`${studioStyles.artTypeBtn} ${
-                    artType === t.id ? studioStyles.artTypeBtnActive : ''
-                  }`}
-                >
-                  {t.label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* PASSO 3 · ESCOLHA DA IMAGEM DE REFERÊNCIA (oculto quando já há obra ativa até clicar em "+ Gerar Nova Imagem") */}
-          {generatedArtUrl && !showStep3RefPicker ? (
+            {/* IDENTIDADE ÚNICA DA OBRA (HERDADA EM TODOS OS PASSOS) */}
             <div className={studioStyles.stepBlock}>
-              <div className={studioStyles.stepHeader} style={{ marginBottom: 0 }}>
+              <div className={studioStyles.stepHeader}>
+                <h3 className={studioStyles.stepTitle}>Identidade da Obra</h3>
                 <span className={studioStyles.stepMeta}>
-                  Obra ativa carregada (<strong>{artworkCode}</strong>). Navegue pelas abas 2 a 5 para continuar ou abra uma nova referência.
+                  Definida aqui e herdada em todos os passos · Coleção: {collectionName}
                 </span>
+              </div>
+              <div className={styles.autoGridSmall}>
+                <div>
+                  <label className={styles.formLabel}>Nome da Obra / Produto</label>
+                  <input
+                    type="text"
+                    value={artworkTitle}
+                    onChange={(e) => setArtworkTitle(e.target.value)}
+                    placeholder="Ex: Good Goes On"
+                    className={styles.formInput}
+                  />
+                </div>
+                <div>
+                  <label className={styles.formLabel}>Código da Obra</label>
+                  <input
+                    type="text"
+                    value={artworkCode}
+                    onChange={(e) => setArtworkCode(e.target.value.toUpperCase())}
+                    placeholder="Ex: OP01"
+                    className={styles.formInput}
+                  />
+                </div>
+              </div>
+            </div>
+
+            {/* SELETOR SOBERANO: IMPORTAR ARTE vs. CRIAR ARTE (PROMPT TO IMAGE) */}
+            <div className={studioStyles.stepBlock}>
+              <div className={studioStyles.stepHeader}>
+                <h3 className={studioStyles.stepTitle}>Como deseja iniciar esta obra?</h3>
+              </div>
+
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))',
+                  gap: '10px',
+                }}
+              >
                 <button
                   type="button"
-                  onClick={() => setShowStep3RefPicker(true)}
-                  className={styles.btnPrimary}
-                  style={{ fontSize: '11.5px', padding: '6px 12px', whiteSpace: 'nowrap' }}
+                  onClick={() => setCreationOrigin('import')}
+                  className={`${studioStyles.artTypeBtn} ${
+                    creationOrigin === 'import' ? studioStyles.artTypeBtnActive : ''
+                  }`}
+                  style={{
+                    display: 'flex',
+                    flexDirection: 'column',
+                    alignItems: 'flex-start',
+                    textAlign: 'left',
+                    gap: '4px',
+                    padding: '14px 16px',
+                  }}
                 >
-                  + Gerar Nova Imagem
+                  <span style={{ fontSize: '13px', fontWeight: 700 }}>1 · Importar Arte</span>
+                  <span style={{ fontSize: '11.5px', fontWeight: 400, opacity: 0.85 }}>
+                    Já tenho o arquivo pronto (PNG, JPG ou WEBP) — pula direto para Acabamento &amp; Registro.
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setCreationOrigin('create')}
+                  className={`${studioStyles.artTypeBtn} ${
+                    creationOrigin === 'create' ? studioStyles.artTypeBtnActive : ''
+                  }`}
+                  style={{
+                    display: 'flex',
+                    flexDirection: 'column',
+                    alignItems: 'flex-start',
+                    textAlign: 'left',
+                    gap: '4px',
+                    padding: '14px 16px',
+                  }}
+                >
+                  <span style={{ fontSize: '13px', fontWeight: 700 }}>2 · Criar Arte (Prompt to Image)</span>
+                  <span style={{ fontSize: '11.5px', fontWeight: 400, opacity: 0.85 }}>
+                    Escolher referência visual, gerar prompt estruturado e criar a imagem com IA.
+                  </span>
                 </button>
               </div>
             </div>
-          ) : (
-          <div className={studioStyles.stepBlock}>
-            <div className={studioStyles.stepHeader}>
-              <h3 className={studioStyles.stepTitle}>3 - Imagem de Referência</h3>
-              <div className={styles.flexRowStart}>
-                {generatedArtUrl && (
-                  <button
-                    type="button"
-                    onClick={() => setShowStep3RefPicker(false)}
-                    className={styles.btnSecondary}
-                    style={{ fontSize: '11px', padding: '5px 10px' }}
-                  >
-                    Ocultar
-                  </button>
-                )}
-                <label className={styles.btnSecondary} style={{ cursor: 'pointer' }}>
-                  Enviar Arte / Referência Local
+
+            {/* CAMINHO A: IMPORTAR ARTE PRONTA */}
+            {creationOrigin === 'import' && (
+              <div className={studioStyles.stepBlock}>
+                <div className={studioStyles.stepHeader}>
+                  <h3 className={studioStyles.stepTitle}>Importar Arquivo da Arte</h3>
+                  <span className={studioStyles.stepMeta}>
+                    Ao importar, a obra é salva com o nome definido acima e segue para Acabamento &amp; Registro.
+                  </span>
+                </div>
+
+                <label
+                  onDragOver={(e) => {
+                    e.preventDefault();
+                    setIsDraggingImportFile(true);
+                  }}
+                  onDragLeave={() => setIsDraggingImportFile(false)}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    setIsDraggingImportFile(false);
+                    const file = e.dataTransfer.files?.[0];
+                    if (file) processLocalFile(file, true);
+                  }}
+                  style={{
+                    display: 'flex',
+                    flexDirection: 'column',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: '8px',
+                    padding: '28px 18px',
+                    borderRadius: '4px',
+                    border: isDraggingImportFile
+                      ? '2px dashed #991B1B'
+                      : '1px dashed rgba(0, 0, 0, 0.28)',
+                    background: isDraggingImportFile ? 'rgba(220, 38, 38, 0.06)' : '#FAFAFC',
+                    cursor: 'pointer',
+                    textAlign: 'center',
+                  }}
+                >
+                  <span style={{ fontSize: '13px', fontWeight: 700, color: '#1D1D1F' }}>
+                    Clique para escolher ou arraste a arte pronta aqui
+                  </span>
+                  <span style={{ fontSize: '11.5px', color: '#52525B' }}>
+                    PNG (recomendado com fundo transparente), JPG ou WEBP
+                  </span>
                   <input
                     type="file"
                     accept="image/*"
@@ -1505,144 +1583,209 @@ export default function ProductBuilderCard({
                   />
                 </label>
               </div>
-            </div>
+            )}
 
-            <form onSubmit={handleSearchReferences} className={styles.flexRowStart}>
-              <input
-                type="text"
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-                placeholder="Buscar referência (ex: op art geometric black white)..."
-                className={styles.formInput}
-              />
-              <select
-                value={searchLimit}
-                onChange={(e) => {
-                  const nextLimit = Number(e.target.value);
-                  setSearchLimit(nextLimit);
-                  if (showRefResults) {
-                    fetchReferencesPage(1, nextLimit);
-                  }
-                }}
-                className={studioStyles.refLimitSelect}
-                title="Imagens por página"
-              >
-                <option value={18}>18 / pág</option>
-                <option value={36}>36 / pág</option>
-                <option value={60}>60 / pág</option>
-                <option value={100}>100 / pág</option>
-              </select>
-              <button
-                type="submit"
-                disabled={searchingRefs}
-                className={styles.btnPrimary}
-              >
-                {searchingRefs ? 'Buscando...' : 'Buscar'}
-              </button>
-            </form>
-
-            {showRefResults && refResults.length > 0 && (
+            {/* CAMINHO B: CRIAR ARTE (PROMPT TO IMAGE) */}
+            {creationOrigin === 'create' && (
               <>
-                <div className={studioStyles.refToolbarRow}>
-                  <span className={studioStyles.stepMeta}>
-                    {refResults.length} resultado(s) · Página {searchPage}
-                  </span>
-                  <div className={styles.flexRowStart}>
-                    <button
-                      type="button"
-                      disabled={searchingRefs || searchPage <= 1}
-                      onClick={() => fetchReferencesPage(searchPage - 1, searchLimit)}
-                      className={styles.btnSecondary}
-                      style={{ padding: '4px 9px' }}
-                    >
-                      ‹
-                    </button>
-                    <button
-                      type="button"
-                      disabled={searchingRefs}
-                      onClick={() => fetchReferencesPage(searchPage + 1, searchLimit)}
-                      className={styles.btnSecondary}
-                      style={{ padding: '4px 9px' }}
-                    >
-                      ›
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setShowRefResults(false)}
-                      className={styles.btnSecondary}
-                      style={{ padding: '4px 10px' }}
-                    >
-                      Fechar ×
-                    </button>
+                <div className={studioStyles.stepBlock}>
+                  <div className={studioStyles.stepHeader}>
+                    <h3 className={studioStyles.stepTitle}>Tipo de Arte</h3>
                   </div>
-                </div>
-
-                <div className={studioStyles.refGrid}>
-                  {refResults.map((item) => {
-                    const isSel = selectedRef?.id === item.id;
-                    return (
-                      <div
-                        key={item.id}
-                        onClick={() => setSelectedRef(item)}
-                        className={`${studioStyles.refThumbCard} ${
-                          isSel ? studioStyles.refThumbCardSelected : ''
+                  <div className={studioStyles.artTypeBar}>
+                    {PRIMARY_ART_TYPES.map((t) => (
+                      <button
+                        key={t.id}
+                        type="button"
+                        onClick={() => handleSelectArtType(t.id)}
+                        className={`${studioStyles.artTypeBtn} ${
+                          artType === t.id ? studioStyles.artTypeBtnActive : ''
                         }`}
                       >
-                        <img
-                          src={item.previewUrl}
-                          alt={item.title}
-                          className={studioStyles.refThumbImg}
-                        />
-                        <span className={studioStyles.refThumbLabel}>{item.title}</span>
-                      </div>
-                    );
-                  })}
+                        {t.label}
+                      </button>
+                    ))}
+                  </div>
                 </div>
 
-                {/* Paginação inferior (logo após a última ocorrência para quem rola de cima para baixo) */}
-                <div className={studioStyles.refToolbarRow} style={{ marginTop: '6px' }}>
-                  <span className={studioStyles.stepMeta}>
-                    {refResults.length} resultado(s) · Página {searchPage}
-                  </span>
-                  <div className={styles.flexRowStart}>
-                    <button
-                      type="button"
-                      disabled={searchingRefs || searchPage <= 1}
-                      onClick={() => fetchReferencesPage(searchPage - 1, searchLimit)}
-                      className={styles.btnSecondary}
-                      style={{ padding: '4px 10px' }}
-                    >
-                      ‹ Anterior
-                    </button>
-                    <button
-                      type="button"
-                      disabled={searchingRefs}
-                      onClick={() => fetchReferencesPage(searchPage + 1, searchLimit)}
-                      className={styles.btnSecondary}
-                      style={{ padding: '4px 10px' }}
-                    >
-                      Próxima ›
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setShowRefResults(false)}
-                      className={styles.btnSecondary}
-                      style={{ padding: '4px 10px' }}
-                    >
-                      Fechar ×
-                    </button>
+                <div className={studioStyles.stepBlock}>
+                  <div className={studioStyles.stepHeader}>
+                    <h3 className={studioStyles.stepTitle}>Imagem de Referência</h3>
+                    <div className={styles.flexRowStart}>
+                      <label className={styles.btnSecondary} style={{ cursor: 'pointer' }}>
+                        Subir Referência Local
+                        <input
+                          type="file"
+                          accept="image/*"
+                          style={{ display: 'none' }}
+                          onChange={(e) => {
+                            handleLocalFileUpload(e, false);
+                            e.currentTarget.value = '';
+                          }}
+                        />
+                      </label>
+                    </div>
                   </div>
+
+                  <form onSubmit={handleSearchReferences} className={styles.flexRowStart}>
+                    <input
+                      type="text"
+                      value={searchTerm}
+                      onChange={(e) => setSearchTerm(e.target.value)}
+                      placeholder="Buscar referência (ex: op art geometric black white)..."
+                      className={styles.formInput}
+                    />
+                    <select
+                      value={searchLimit}
+                      onChange={(e) => {
+                        const nextLimit = Number(e.target.value);
+                        setSearchLimit(nextLimit);
+                        if (showRefResults) {
+                          fetchReferencesPage(1, nextLimit);
+                        }
+                      }}
+                      className={studioStyles.refLimitSelect}
+                      title="Imagens por página"
+                    >
+                      <option value={18}>18 / pág</option>
+                      <option value={36}>36 / pág</option>
+                      <option value={60}>60 / pág</option>
+                      <option value={100}>100 / pág</option>
+                    </select>
+                    <button
+                      type="submit"
+                      disabled={searchingRefs}
+                      className={styles.btnPrimary}
+                    >
+                      {searchingRefs ? 'Buscando...' : 'Buscar'}
+                    </button>
+                  </form>
+
+                  {showRefResults && refResults.length > 0 && (
+                    <>
+                      <div className={studioStyles.refToolbarRow}>
+                        <span className={studioStyles.stepMeta}>
+                          {refResults.length} resultado(s) · Página {searchPage}
+                        </span>
+                        <div className={styles.flexRowStart}>
+                          <button
+                            type="button"
+                            disabled={searchingRefs || searchPage <= 1}
+                            onClick={() => fetchReferencesPage(searchPage - 1, searchLimit)}
+                            className={styles.btnSecondary}
+                            style={{ padding: '4px 9px' }}
+                          >
+                            ‹
+                          </button>
+                          <button
+                            type="button"
+                            disabled={searchingRefs}
+                            onClick={() => fetchReferencesPage(searchPage + 1, searchLimit)}
+                            className={styles.btnSecondary}
+                            style={{ padding: '4px 9px' }}
+                          >
+                            ›
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setShowRefResults(false)}
+                            className={styles.btnSecondary}
+                            style={{ padding: '4px 10px' }}
+                          >
+                            Fechar ×
+                          </button>
+                        </div>
+                      </div>
+
+                      <div className={studioStyles.refGrid}>
+                        {refResults.map((item) => {
+                          const isSel = selectedRef?.id === item.id;
+                          return (
+                            <div
+                              key={item.id}
+                              onClick={() => setSelectedRef(item)}
+                              className={`${studioStyles.refThumbCard} ${
+                                isSel ? studioStyles.refThumbCardSelected : ''
+                              }`}
+                            >
+                              <img
+                                src={item.previewUrl}
+                                alt={item.title}
+                                className={studioStyles.refThumbImg}
+                              />
+                              <span className={studioStyles.refThumbLabel}>{item.title}</span>
+                            </div>
+                          );
+                        })}
+                      </div>
+
+                      {/* Paginação inferior */}
+                      <div className={studioStyles.refToolbarRow} style={{ marginTop: '6px' }}>
+                        <span className={studioStyles.stepMeta}>
+                          {refResults.length} resultado(s) · Página {searchPage}
+                        </span>
+                        <div className={styles.flexRowStart}>
+                          <button
+                            type="button"
+                            disabled={searchingRefs || searchPage <= 1}
+                            onClick={() => fetchReferencesPage(searchPage - 1, searchLimit)}
+                            className={styles.btnSecondary}
+                            style={{ padding: '4px 10px' }}
+                          >
+                            ‹ Anterior
+                          </button>
+                          <button
+                            type="button"
+                            disabled={searchingRefs}
+                            onClick={() => fetchReferencesPage(searchPage + 1, searchLimit)}
+                            className={styles.btnSecondary}
+                            style={{ padding: '4px 10px' }}
+                          >
+                            Próxima ›
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setShowRefResults(false)}
+                            className={styles.btnSecondary}
+                            style={{ padding: '4px 10px' }}
+                          >
+                            Fechar ×
+                          </button>
+                        </div>
+                      </div>
+                    </>
+                  )}
+
+                  {selectedRef && (
+                    <div className={styles.flexRowBetween} style={{ gap: '10px', flexWrap: 'wrap', marginTop: '6px' }}>
+                      <div style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
+                        <img
+                          src={selectedRef.previewUrl}
+                          alt={selectedRef.title}
+                          style={{
+                            width: '36px',
+                            height: '36px',
+                            objectFit: 'cover',
+                            borderRadius: '3px',
+                            border: '1px solid rgba(0,0,0,0.15)',
+                          }}
+                        />
+                        <span className={studioStyles.stepMeta}>
+                          Referência selecionada: <strong>{selectedRef.title}</strong>
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setActiveBuilderTab('prompt')}
+                        className={styles.btnPrimary}
+                      >
+                        Avançar para Prompt to Image ➔
+                      </button>
+                    </div>
+                  )}
                 </div>
               </>
             )}
-
-            {selectedRef && (
-              <div className={studioStyles.stepMeta}>
-                Referência selecionada: <strong>{selectedRef.title}</strong>
-              </div>
-            )}
-          </div>
-          )}
           </div>
 
           {/* ABA 2 · PROMPT & CRIAÇÃO IA (PASSOS 4 E 5) */}

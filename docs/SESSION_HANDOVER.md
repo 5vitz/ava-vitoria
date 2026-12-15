@@ -18,7 +18,32 @@ Este documento é a nossa âncora de persistência para as sessões de planejame
 
 ---
 
-## 1. O que realizamos nesta sessão (Estado Atual — 13/12/2026 · Tarde)
+## 1. O que realizamos nesta sessão (Estado Atual — 14/12/2026 · Tarde/Noite)
+
+*   **🎞️ VITRINE (`/`) — HERO SLIDESHOW EDITORIAL COM 3 ARTES ([`HeroSlideshow.tsx`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/components/HeroSlideshow.tsx), [`HeroSlideshow.module.css`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/components/HeroSlideshow.module.css) & [`src/app/page.tsx`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/page.tsx)) ✅:**
+    *   Hero desktop convertido em Slideshow crossfade (`0.9s`, troca a cada `6s`, pausa no hover, setas sutis no hover e 3 indicadores minimalistas na base) com `hero-orange-vitoria-bw.png`, `Chuva_Help.PNG` e `Skate_Help.PNG`, preservando a retícula halftone e o card Mobile.
+*   **🛍️ PÁGINA DE COMPRA (`/produtos/[slug]`) — LAYOUT EDITORIAL HIGH COMPANY + FRETE SELECIONÁVEL E OBRIGATÓRIO ([`page.tsx`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/produtos/%5Bslug%5D/page.tsx), [`ProductDetailsClient.tsx`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/produtos/%5Bslug%5D/ProductDetailsClient.tsx), [`product-details.module.css`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/produtos/%5Bslug%5D/product-details.module.css), [`globals.css`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/globals.css) & [`CartDrawer.tsx`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/components/CartDrawer.tsx)) ✅:**
+    *   **Coluna 1 (Esquerda · `1.32fr`):** Galeria vertical rolável com cards `1:1` (`object-fit: cover; object-position: center`) eliminando o vão branco entre camisetas (Vitrine `/` segue 100% `9:16`).
+    *   **Coluna 2 (Direita · `0.95fr`):** Coluna de compra **FIXA (`position: sticky; top: 135px`)** sem barra de rolagem interna (`overflow-x: clip` em `html, body`), com **3 Acordeões Retráteis fechados por padrão** (`Detalhes e Composição ⌄`, `Medidas ⌄`, `Instruções de Lavagem ⌄`).
+    *   **Frete Selecionável + Bloqueio antes do `COMPRAR`:** Radio clicável por transportadora (PAC/SEDEX) + total ao vivo (`Camiseta × Qtd + Frete`), envio automático do CEP/frete escolhido para o `CartDrawer`, e aviso **`Por favor, defina o Frete antes da compra!`** com foco no campo CEP caso clique em `COMPRAR` sem calcular o frete.
+*   **📦 RASTREAMENTO COMPLETO SEM LOGIN (`/rastreio` + WEBHOOK DIMONA + API LGPD) ✅:**
+    *   [`/api/webhooks/dimona`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/api/webhooks/dimona/route.ts) atualizado para gravar `trackingCode`, `trackingUrl` e avanço de etapa nos pedidos reais (`ava_corporate_workflow_v1` e `ava_order_meta_v1`).
+    *   Criada API pública segura [`/api/orders/track`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/api/orders/track/route.ts) (valida **CPF + Número do Pedido** sem expor endereço/telefone) e página editorial [`/rastreio`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/rastreio/page.tsx) (linkada no rodapé da Home) com linha do tempo de 4 etapas, cópia de código e link direto Correios/transportadora.
+*   **🎨 `AvaMockupStudio` & CATÁLOGO OFICIAL DIMONA — 5 EVOLUÇÕES CIRÚRGICAS ([`AvaMockupStudio.tsx`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/admin/marketing/AvaMockupStudio.tsx) & [`dimonaSkuCatalog.ts`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/lib/dimonaSkuCatalog.ts)) ✅:**
+    *   **Novos Moldes Mestres Definitivos:** instalados `AVA_Mockup_Mestre_Branca_Frente_9x16.png` e `AVA_Mockup_Mestre_Branca_Costas_9x16.png` em 2× Retina com tingimento em tempo real.
+    *   **Apagar Arte no Mockup:** `Delete`/`Backspace` agora apaga Arte Principal, Logo ou grupo; botão `Remover Arte (Frente/Costas)` na barra de lado; `Limpar Mockup` zera imagem carregada e caches.
+    *   **Exportação Direta da Fábrica:** botão **`Baixar Arte Fábrica (Frente/Costas · PNG 300 DPI)`** direto no Studio (PNG transparente A3 sem camiseta) + suporte a `showSaveFilePicker` ("Salvar como...") chamado imediatamente no clique.
+    *   **Termômetro de Cor Calibrado:** stops do gradiente alinhados ao HSL real (`0°–360°`) + detecção automática de arte plana/tipografia e calibração perceptual de azul e amarelo nas Camadas 1 e 2.
+    *   **Sincronização 100% Oficial dos SKUs Dimona (`dimonaSkuCatalog.ts`):** corrigidas as cores de `Estonada Prime` (5 cores oficiais reais: `Cinza Chumbo`, `Azul Marinho`, `Verde Musgo`, `Marrom`, `Vinho Uva`), `Dimona Prime` (inclui `Branco`, `Preto`, `Marfim`/Off-White) e `Dimona Oversized` (`Branco`, `Preto`, `Off-White` com hífen normalizado) — eliminando SKUs sintéticos inválidos no Grid.
+*   **🎯 PRÓXIMAS TAREFAS (15/12/2026):**
+    1. **Simplificação & Estética da Subtração no `Depto 07` (`Studio`):** revisar com Genera + Tripoint itens repetidos, confusos e nomenclaturas anti-intuitivas levantados na tarde de 14/12.
+    2. **Retorno da Dimona (chamado enviado em 14/12):** confirmar tabela B2B Dropsimples vigente, planilha `.xlsx` atualizada (checar se Polo/Regata estão na API), tamanho na etiqueta lateral INMETRO e orçamento do KIT de etiqueta interna na gola (`8×8 cm` transfer térmico).
+    3. **Google 2FA do `avasemlimites@gmail.com`:** salvar códigos backup no Cofre do `Depto 01 · Jurídico`.
+    4. **Deploy na VPS Contabo (`./scripts/deploy.sh` — ato soberano do Genera)** + **1ª Compra Real E2E** + **Virada do Bling (`Homologação ➔ Produção`)**.
+
+---
+
+## 1.0-AAAAAAAAAAAAAAAAAAAA. Histórico da Sessão Anterior (13/12/2026 · Tarde)
 
 *   **✍️ `DEPTO 07` — NOVO CARD RETRÁTIL `AGENTE TIPOGRÁFICO` (FRASES, FILOSOFIA AVA & FONTES) + PONTE 300 DPI PARA O PALCO DO MOCKUP ✅:**
     *   **Separação de Responsabilidades + Composição Pura:** Criado o Card 2 retrátil ([`TypographicAgentCard.tsx`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/admin/marketing/TypographicAgentCard.tsx)) entre `Concepção` (Card 1) e `Bancada Imagética & Studio` (Card 3 — `Prompt to Image` / JSON Visual v2 100% intocado) em [`src/app/admin/marketing/page.tsx`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/admin/marketing/page.tsx).

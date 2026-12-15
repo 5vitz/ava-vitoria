@@ -39,26 +39,33 @@ export const COMMON_DIMONA_COLORS: Record<string, DimonaColorOption> = {
   PRETO: { code: 'PRT', name: 'Preto', hex: '#141416', dimonaColorCode: '01' },
   BRANCO: { code: 'BRC', name: 'Branco', hex: '#F7F7F5', dimonaColorCode: '02' },
   OFFWHITE: { code: 'OFF', name: 'Off-White', hex: '#EFECE2', dimonaColorCode: '03' },
-  CHUMBO: { code: 'CHM', name: 'Chumbo Estonado', hex: '#3D3F44', dimonaColorCode: '04' },
+  MARFIM: { code: 'MRF', name: 'Marfim', hex: '#EFECE2', dimonaColorCode: '98' },
+  CHUMBO: { code: 'CHM', name: 'Cinza Chumbo', hex: '#3D3F44', dimonaColorCode: '97' },
   PRETO_ESTONADO: { code: 'EST', name: 'Preto Estonado', hex: '#26272B', dimonaColorCode: '05' },
   AREIA: { code: 'ARE', name: 'Areia', hex: '#D6CBB8', dimonaColorCode: '06' },
-  VERDE_MUSGO: { code: 'MUS', name: 'Verde Musgo', hex: '#3F4A3C', dimonaColorCode: '07' },
-  AZUL_MARINHO: { code: 'MAR', name: 'Azul Marinho', hex: '#1E2A3A', dimonaColorCode: '08' },
-  MESCLA: { code: 'MES', name: 'Cinza Mescla', hex: '#A5A7AC', dimonaColorCode: '09' },
+  VERDE_MUSGO: { code: 'MUS', name: 'Verde Musgo', hex: '#3F4A3C', dimonaColorCode: '49' },
+  AZUL_MARINHO: { code: 'MAR', name: 'Azul Marinho', hex: '#1E2A3A', dimonaColorCode: '37' },
+  MARROM: { code: 'MRM', name: 'Marrom', hex: '#5B3E31', dimonaColorCode: '94' },
+  VINHO_UVA: { code: 'VUV', name: 'Vinho Uva', hex: '#522130', dimonaColorCode: '96' },
+  VINHO: { code: 'VIN', name: 'Vinho', hex: '#5A232B', dimonaColorCode: '96' },
+  MESCLA: { code: 'MES', name: 'Cinza Mescla', hex: '#A5A7AC', dimonaColorCode: '02' },
   BORDO: { code: 'BOR', name: 'Bordô', hex: '#5A232B', dimonaColorCode: '10' },
+  VERMELHO: { code: 'VRM', name: 'Vermelho', hex: '#B81D24', dimonaColorCode: '20' },
+  AZUL_ROYAL: { code: 'ROY', name: 'Azul Royal', hex: '#1D4ED8', dimonaColorCode: '36' },
+  LARANJA: { code: 'LRJ', name: 'Laranja', hex: '#E65C1C', dimonaColorCode: '27' },
 };
 
 export const DIMONA_MODEL_SKU_SPECS: Record<string, DimonaModelSkuSpec> = {
   estonada_prime_tshirt: {
     modelId: 'estonada_prime_tshirt',
-    baseSkuPrefix: '010904',
+    baseSkuPrefix: '101221',
     sizes: ['P', 'M', 'G', 'GG', 'XGG'],
     colors: [
-      COMMON_DIMONA_COLORS.PRETO_ESTONADO,
       COMMON_DIMONA_COLORS.CHUMBO,
-      COMMON_DIMONA_COLORS.OFFWHITE,
+      COMMON_DIMONA_COLORS.AZUL_MARINHO,
       COMMON_DIMONA_COLORS.VERDE_MUSGO,
-      COMMON_DIMONA_COLORS.BORDO,
+      COMMON_DIMONA_COLORS.MARROM,
+      COMMON_DIMONA_COLORS.VINHO_UVA,
     ],
     printAreaLabel: 'A3 Silk HD (29×42 cm · 3508×4961 px · 300 DPI)',
     printWidthPx: 3508,
@@ -67,14 +74,13 @@ export const DIMONA_MODEL_SKU_SPECS: Record<string, DimonaModelSkuSpec> = {
   },
   estonada_prime_babylong: {
     modelId: 'estonada_prime_babylong',
-    baseSkuPrefix: '020904',
+    baseSkuPrefix: '105211',
     sizes: ['P', 'M', 'G', 'GG'],
     colors: [
-      COMMON_DIMONA_COLORS.PRETO_ESTONADO,
       COMMON_DIMONA_COLORS.CHUMBO,
-      COMMON_DIMONA_COLORS.OFFWHITE,
       COMMON_DIMONA_COLORS.VERDE_MUSGO,
-      COMMON_DIMONA_COLORS.BORDO,
+      COMMON_DIMONA_COLORS.MARROM,
+      COMMON_DIMONA_COLORS.VINHO_UVA,
     ],
     printAreaLabel: 'A3 Silk HD (29×42 cm · 3508×4961 px · 300 DPI)',
     printWidthPx: 3508,
@@ -83,18 +89,18 @@ export const DIMONA_MODEL_SKU_SPECS: Record<string, DimonaModelSkuSpec> = {
   },
   dimona_prime_tshirt: {
     modelId: 'dimona_prime_tshirt',
-    baseSkuPrefix: '010603',
+    baseSkuPrefix: '010121',
     sizes: ['P', 'M', 'G', 'GG', 'XGG'],
     colors: [
       COMMON_DIMONA_COLORS.PRETO,
       COMMON_DIMONA_COLORS.BRANCO,
-      COMMON_DIMONA_COLORS.OFFWHITE,
-      COMMON_DIMONA_COLORS.CHUMBO,
-      COMMON_DIMONA_COLORS.AREIA,
-      COMMON_DIMONA_COLORS.AZUL_MARINHO,
+      COMMON_DIMONA_COLORS.MARFIM,
       COMMON_DIMONA_COLORS.VERDE_MUSGO,
-      COMMON_DIMONA_COLORS.MESCLA,
-      COMMON_DIMONA_COLORS.BORDO,
+      COMMON_DIMONA_COLORS.AZUL_MARINHO,
+      COMMON_DIMONA_COLORS.MARROM,
+      COMMON_DIMONA_COLORS.VERMELHO,
+      COMMON_DIMONA_COLORS.AZUL_ROYAL,
+      COMMON_DIMONA_COLORS.LARANJA,
     ],
     printAreaLabel: 'A3 Silk HD (29×42 cm · 3508×4961 px · 300 DPI)',
     printWidthPx: 3508,
@@ -122,15 +128,15 @@ export const DIMONA_MODEL_SKU_SPECS: Record<string, DimonaModelSkuSpec> = {
   },
   dimona_oversized: {
     modelId: 'dimona_oversized',
-    baseSkuPrefix: '011201',
+    baseSkuPrefix: '101411',
     sizes: ['P', 'M', 'G', 'GG', 'XGG'],
     colors: [
       COMMON_DIMONA_COLORS.PRETO,
-      COMMON_DIMONA_COLORS.OFFWHITE,
       COMMON_DIMONA_COLORS.BRANCO,
-      COMMON_DIMONA_COLORS.CHUMBO,
-      COMMON_DIMONA_COLORS.AREIA,
+      COMMON_DIMONA_COLORS.OFFWHITE,
       COMMON_DIMONA_COLORS.VERDE_MUSGO,
+      COMMON_DIMONA_COLORS.VINHO,
+      COMMON_DIMONA_COLORS.MARROM,
     ],
     printAreaLabel: 'A3 Silk HD Oversized (29×42 cm · 3508×4961 px · 300 DPI)',
     printWidthPx: 3508,
@@ -235,6 +241,7 @@ function normalizeLookupText(s: string): string {
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase()
+    .replace(/-/g, ' ')
     .trim()
     .replace(/\s+/g, ' ');
 }

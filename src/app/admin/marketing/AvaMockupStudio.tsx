@@ -3989,9 +3989,9 @@ export default function AvaMockupStudio({
               disabled={savingGrid}
               onClick={handleClearMockup}
               className={styles.btnSecondary}
-              title="Limpa a arte, a logo e o rascunho atual mantendo a cor da camiseta"
+              title="Limpa a arte e a logo do Palco mantendo você nesta tela para refazer o mockup"
             >
-              Limpar Mockup
+              Limpar Palco
             </button>
           </div>
 
