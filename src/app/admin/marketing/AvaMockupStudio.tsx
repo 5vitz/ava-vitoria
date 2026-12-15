@@ -143,6 +143,137 @@ interface ArtisticGarmentAsset {
   cutoutCanvas: HTMLCanvasElement; // 1200×1480 (2× Retina)
   displacementMap: Float32Array; // 600×740 normalizado -1..+1 (relevo das dobras)
   shadingCanvas: HTMLCanvasElement; // 1200×1480 mapa de luz/sombra centrado em 128
+  isEditorialPhoto?: boolean; // true = foto real de modelo (não tinge e não sobrepõe etiqueta no pescoço)
+}
+
+const EDITORIAL_ESTONADA_MODEL_PHOTOS: Record<string, { front: string; back: string }> = {
+  CHM: {
+    front: '/imagens/mockups/ava_model_estonada_chumbo_front.jpg',
+    back: '/imagens/mockups/ava_model_estonada_chumbo_back.jpg',
+  },
+  MAR: {
+    front: '/imagens/mockups/ava_model_estonada_marinho_front.jpg',
+    back: '/imagens/mockups/ava_model_estonada_marinho_back.jpg',
+  },
+  MUS: {
+    front: '/imagens/mockups/ava_model_estonada_verde_musgo_front.jpg',
+    back: '/imagens/mockups/ava_model_estonada_verde_musgo_back.jpg',
+  },
+  MRM: {
+    front: '/imagens/mockups/ava_model_estonada_marrom_front.jpg',
+    back: '/imagens/mockups/ava_model_estonada_marrom_back.jpg',
+  },
+  VUV: {
+    front: '/imagens/mockups/ava_model_estonada_uva_front.jpg',
+    back: '/imagens/mockups/ava_model_estonada_uva_back.jpg',
+  },
+};
+
+// Prepara foto editorial de modelo vestindo a camiseta (sem recorte de fundo, sem tingimento)
+// gerando Displacement Map + Shading Canvas calibrados exclusivamente pela luminância do torso da camiseta
+function prepareEditorialPhotoAssets(img: HTMLImageElement): ArtisticGarmentAsset | null {
+  const natW = img.naturalWidth || 900;
+  const natH = img.naturalHeight || 1200;
+  const hiW = CANVAS_W * ARTISTIC_GARMENT_SCALE;
+  const hiH = CANVAS_H * ARTISTIC_GARMENT_SCALE;
+
+  const cutoutCanvas = document.createElement('canvas');
+  cutoutCanvas.width = hiW;
+  cutoutCanvas.height = hiH;
+  const cCtx = cutoutCanvas.getContext('2d');
+  if (!cCtx) return null;
+
+  cCtx.imageSmoothingEnabled = true;
+  cCtx.imageSmoothingQuality = 'high';
+  // Enquadra a foto 3:4 em cover alinhado ao topo (preserva rosto + óculos + torso inteiro dentro de 600×740)
+  const scale = Math.max(hiW / natW, hiH / natH);
+  const drawW = natW * scale;
+  const drawH = natH * scale;
+  const drawX = Math.round((hiW - drawW) / 2);
+  const drawY = 0;
+  cCtx.drawImage(img, drawX, drawY, drawW, drawH);
+
+  // Calcula luminância média exclusivamente na área do torso da camiseta (x: 30%..70%, y: 34%..78%)
+  const hiData = cCtx.getImageData(0, 0, hiW, hiH).data;
+  const x0 = Math.floor(hiW * 0.30);
+  const x1 = Math.floor(hiW * 0.70);
+  const y0 = Math.floor(hiH * 0.34);
+  const y1 = Math.floor(hiH * 0.78);
+  let lumSum = 0;
+  let lumCount = 0;
+  for (let y = y0; y < y1; y += 2) {
+    const row = y * hiW;
+    for (let x = x0; x < x1; x += 2) {
+      const p = (row + x) * 4;
+      lumSum += 0.299 * hiData[p] + 0.587 * hiData[p + 1] + 0.114 * hiData[p + 2];
+      lumCount++;
+    }
+  }
+  const meanLum = lumCount > 0 ? lumSum / lumCount : 110;
+
+  // Shading Canvas 2× Retina centrado em 128 (hard-light projeta luz e sombra das dobras reais sobre a tinta)
+  const shadingCanvas = document.createElement('canvas');
+  shadingCanvas.width = hiW;
+  shadingCanvas.height = hiH;
+  const sCtx = shadingCanvas.getContext('2d');
+  if (sCtx) {
+    const sImg = sCtx.createImageData(hiW, hiH);
+    const sData = sImg.data;
+    const hiTotal = hiW * hiH;
+    for (let i = 0; i < hiTotal; i++) {
+      const p = i * 4;
+      const l = 0.299 * hiData[p] + 0.587 * hiData[p + 1] + 0.114 * hiData[p + 2];
+      const normVal = Math.max(-1, Math.min(1, (l - meanLum) / 36));
+      const v = Math.max(0, Math.min(255, Math.round(128 + normVal * 82)));
+      sData[p] = v;
+      sData[p + 1] = v;
+      sData[p + 2] = v;
+      sData[p + 3] = 255;
+    }
+    sCtx.putImageData(sImg, 0, 0);
+  }
+
+  // Displacement Map 600×740 suavizado (2 passadas box-blur 3×3) para dobras fluidas sem ruído
+  const mapCanvas = document.createElement('canvas');
+  mapCanvas.width = CANVAS_W;
+  mapCanvas.height = CANVAS_H;
+  const mCtx = mapCanvas.getContext('2d');
+  const total = CANVAS_W * CANVAS_H;
+  const norm = new Float32Array(total);
+  if (mCtx) {
+    mCtx.drawImage(cutoutCanvas, 0, 0, CANVAS_W, CANVAS_H);
+    const mData = mCtx.getImageData(0, 0, CANVAS_W, CANVAS_H).data;
+    for (let i = 0; i < total; i++) {
+      const p = i * 4;
+      const l = 0.299 * mData[p] + 0.587 * mData[p + 1] + 0.114 * mData[p + 2];
+      norm[i] = Math.max(-1, Math.min(1, (l - meanLum) / 36));
+    }
+  }
+
+  const blurPass = (src: Float32Array): Float32Array => {
+    const out = new Float32Array(total);
+    for (let y = 1; y < CANVAS_H - 1; y++) {
+      const row = y * CANVAS_W;
+      for (let x = 1; x < CANVAS_W - 1; x++) {
+        const i = row + x;
+        out[i] =
+          (src[i - CANVAS_W - 1] +
+            src[i - CANVAS_W] +
+            src[i - CANVAS_W + 1] +
+            src[i - 1] +
+            src[i] +
+            src[i + 1] +
+            src[i + CANVAS_W - 1] +
+            src[i + CANVAS_W] +
+            src[i + CANVAS_W + 1]) /
+          9;
+      }
+    }
+    return out;
+  };
+  const displacementMap = blurPass(blurPass(norm));
+
+  return { cutoutCanvas, displacementMap, shadingCanvas, isEditorialPhoto: true };
 }
 
 // Recorta fundo branco puro da foto artística (BFS das bordas), faz auto-trim alinhado ao molde técnico
@@ -1170,6 +1301,8 @@ export default function AvaMockupStudio({
   const baseBackCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const artisticFrontAssetRef = useRef<ArtisticGarmentAsset | null>(null);
   const artisticBackAssetRef = useRef<ArtisticGarmentAsset | null>(null);
+  const editorialAssetsCacheRef = useRef<Map<string, ArtisticGarmentAsset>>(new Map());
+  const editorialLoadingRef = useRef<Set<string>>(new Set());
   const tintedGarmentCacheRef = useRef<Map<string, HTMLCanvasElement>>(new Map());
   const snapGuideXRef = useRef<boolean>(false);
   const [baseLoadedTick, setBaseLoadedTick] = useState(0);
@@ -1246,6 +1379,30 @@ export default function AvaMockupStudio({
     };
     labelImg.src = OFFICIAL_AVA_LOGO_URL;
   }, []);
+
+  // Carrega sob demanda a foto editorial oficial AVA (5 cores reais da Estonada · Frente e Costas) para o Modo Artístico
+  useEffect(() => {
+    if (studioMode !== 'artistic') return;
+    const colorCode = EDITORIAL_ESTONADA_MODEL_PHOTOS[previewColor.code] ? previewColor.code : 'CHM';
+    const key = `${colorCode}_${activeSide}`;
+    if (editorialAssetsCacheRef.current.has(key) || editorialLoadingRef.current.has(key)) return;
+
+    editorialLoadingRef.current.add(key);
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => {
+      const asset = prepareEditorialPhotoAssets(img);
+      if (asset) {
+        editorialAssetsCacheRef.current.set(key, asset);
+        setBaseLoadedTick((t) => t + 1);
+      }
+      editorialLoadingRef.current.delete(key);
+    };
+    img.onerror = () => {
+      editorialLoadingRef.current.delete(key);
+    };
+    img.src = EDITORIAL_ESTONADA_MODEL_PHOTOS[colorCode][activeSide];
+  }, [studioMode, previewColor.code, activeSide]);
 
   // Lista de Camisas / Artes Aplicadas Salvas (limite 10 ativas + busca rápida)
   const [effectiveArtworkImageUrl, setEffectiveArtworkImageUrl] = useState<string>(artworkImageUrl);
@@ -1381,11 +1538,16 @@ export default function AvaMockupStudio({
 
   const getPrintBoxForSide = useCallback(
     (side: 'front' | 'back') => {
+      if (studioMode === 'artistic' && modelSpec.garmentSilhouette === 'tshirt') {
+        return side === 'front'
+          ? { x: 186, y: 245, w: 228, h: 330 }
+          : { x: 186, y: 235, w: 228, h: 330 };
+      }
       if (modelSpec.garmentSilhouette === 'cap') return supplierTemplate.boxes.cap[side];
       if (modelSpec.garmentSilhouette === 'cropped') return supplierTemplate.boxes.cropped[side];
       return supplierTemplate.boxes.tshirt[side];
     },
-    [modelSpec.garmentSilhouette, supplierTemplate]
+    [studioMode, modelSpec.garmentSilhouette, supplierTemplate]
   );
 
   const computeLayerRect = useCallback(
@@ -1466,12 +1628,20 @@ export default function AvaMockupStudio({
       forceMode?: StudioMode
     ) => {
       const effectiveMode = forceMode ?? studioMode;
-      const artisticAsset =
+      const editorialColorKey = EDITORIAL_ESTONADA_MODEL_PHOTOS[previewColor.code]
+        ? previewColor.code
+        : 'CHM';
+      const editorialAsset =
         effectiveMode === 'artistic' && modelSpec.garmentSilhouette === 'tshirt'
+          ? editorialAssetsCacheRef.current.get(`${editorialColorKey}_${side}`) || null
+          : null;
+      const artisticAsset =
+        editorialAsset ||
+        (effectiveMode === 'artistic' && modelSpec.garmentSilhouette === 'tshirt'
           ? side === 'front'
             ? artisticFrontAssetRef.current
             : artisticBackAssetRef.current
-          : null;
+          : null);
 
       const cutoutBase = artisticAsset
         ? artisticAsset.cutoutCanvas
@@ -1484,6 +1654,11 @@ export default function AvaMockupStudio({
       if (cutoutBase) {
         targetCtx.save();
         targetCtx.clearRect(0, 0, CANVAS_W, CANVAS_H);
+        if (artisticAsset?.isEditorialPhoto) {
+          // Foto editorial real do modelo AVA: desenha direto sem tingir e sem sobrepor etiqueta
+          targetCtx.drawImage(cutoutBase, 0, 0, CANVAS_W, CANVAS_H);
+          targetCtx.restore();
+        } else {
         if (effectiveMode === 'artistic') {
           if (artisticBg === 'offwhite') {
             targetCtx.fillStyle = '#FEFCF5';
@@ -1568,6 +1743,7 @@ export default function AvaMockupStudio({
         }
 
         targetCtx.restore();
+        }
       } else {
         drawGarmentBase(targetCtx, colorHex, modelSpec.garmentSilhouette, side);
       }
@@ -1723,6 +1899,7 @@ export default function AvaMockupStudio({
     },
     [
       studioMode,
+      previewColor.code,
       artisticBg,
       showNeckLabel,
       artBlendMode,
