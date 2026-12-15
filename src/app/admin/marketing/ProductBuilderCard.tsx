@@ -72,10 +72,10 @@ export default function ProductBuilderCard({
 }: ProductBuilderCardProps) {
   const [openCard, setOpenCard] = useState(false);
 
-  // Passo 2 · Definição Primária (6 tipos)
+  // Passo 1 · Definição Primária (6 tipos)
   const [artType, setArtType] = useState<PrimaryArtType>('GEOMETRIC');
   const [artworkCode, setArtworkCode] = useState('OP01');
-  const [artworkTitle, setArtworkTitle] = useState('Obra 01');
+  const [artworkTitle, setArtworkTitle] = useState('Arte 01');
 
   // Passo 3 · Referência (Magnific Search + Upload Local + Paginação/Fechar)
   const [searchTerm, setSearchTerm] = useState('op art geometric monochrome');
@@ -173,6 +173,7 @@ export default function ProductBuilderCard({
   >(null);
   const [isDraggingImportFile, setIsDraggingImportFile] = useState(false);
   const [removingBg, setRemovingBg] = useState(false);
+  const [smoothingEdges, setSmoothingEdges] = useState(false);
   const [convertingBw, setConvertingBw] = useState(false);
   const [refineChatInput, setRefineChatInput] = useState('');
   const [refiningWithChat, setRefiningWithChat] = useState(false);
@@ -384,8 +385,8 @@ export default function ProductBuilderCard({
       if (!dataUrl) return;
       if (asDirectArt) {
         const baseName = file.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim();
-        const isDefaultTitle = !artworkTitle.trim() || /^Obra\s+\d+$/i.test(artworkTitle.trim());
-        const effectiveLabel = !isDefaultTitle ? artworkTitle.trim() : baseName || artworkTitle || 'Obra 01';
+        const isDefaultTitle = !artworkTitle.trim() || /^(Obra|Arte)\s+\d+$/i.test(artworkTitle.trim());
+        const effectiveLabel = !isDefaultTitle ? artworkTitle.trim() : baseName || artworkTitle || 'Arte 01';
         if (effectiveLabel !== artworkTitle) setArtworkTitle(effectiveLabel);
 
         try {
@@ -627,7 +628,7 @@ export default function ProductBuilderCard({
     }
 
     setArtworkCode(nextCode);
-    setArtworkTitle(`Obra ${String(nextNum).padStart(2, '0')}`);
+    setArtworkTitle(`Arte ${String(nextNum).padStart(2, '0')}`);
     setGeneratedArtUrl('');
     setBackArtUrl('');
     setOverlayTypoArt(null);
@@ -647,7 +648,7 @@ export default function ProductBuilderCard({
     }
 
     onNotify?.(
-      `Nova obra iniciada (${nextCode}). Escolha Importar Arte ou Criar Arte. Tudo o que já foi salvo permanece intacto.`
+      `Nova arte iniciada (${nextCode}). Escolha Criar Imagem, Criar Frase ou Importar Arquivo.`
     );
   };
 
@@ -770,6 +771,102 @@ export default function ProductBuilderCard({
       onNotify?.(err?.message || 'Erro ao remover fundo por IA.');
     } finally {
       setRemovingBg(false);
+    }
+  };
+
+  // Tratamento: Suavizar Bordas do Contorno (Gaussian 3x3 exclusivo no Alpha — elimina serrilhado em malhas escuras)
+  const handleSmoothEdges = async () => {
+    if (!generatedArtUrl) return;
+    setSmoothingEdges(true);
+    setStep6Status('Suavizando bordas da arte (preservando transparência)...');
+    try {
+      const dataUrl = await new Promise<string>((resolve, reject) => {
+        const img = new Image();
+        img.crossOrigin = 'anonymous';
+        img.onload = () => {
+          const w = img.naturalWidth || 1024;
+          const h = img.naturalHeight || 1024;
+          const c = document.createElement('canvas');
+          c.width = w;
+          c.height = h;
+          const ctx = c.getContext('2d');
+          if (!ctx) {
+            reject(new Error('Falha ao inicializar Canvas para suavização de bordas.'));
+            return;
+          }
+          ctx.drawImage(img, 0, 0, w, h);
+          const imgData = ctx.getImageData(0, 0, w, h);
+          const d = imgData.data;
+          const total = w * h;
+          const alphaOrig = new Uint8Array(total);
+          for (let i = 0; i < total; i++) alphaOrig[i] = d[i * 4 + 3];
+
+          // Aplica 1 passada Gaussiana 3x3 apenas nos pixels de borda (onde há vizinho transparente ou semitransparente)
+          for (let y = 1; y < h - 1; y++) {
+            const row = y * w;
+            for (let x = 1; x < w - 1; x++) {
+              const idx = row + x;
+              const a = alphaOrig[idx];
+              if (a === 0) continue;
+              const hasEdgeNeighbor =
+                alphaOrig[idx - 1] < 250 ||
+                alphaOrig[idx + 1] < 250 ||
+                alphaOrig[idx - w] < 250 ||
+                alphaOrig[idx + w] < 250;
+              if (!hasEdgeNeighbor) continue;
+
+              const smooth =
+                (alphaOrig[idx - w - 1] +
+                  alphaOrig[idx - w] * 2 +
+                  alphaOrig[idx - w + 1] +
+                  alphaOrig[idx - 1] * 2 +
+                  a * 4 +
+                  alphaOrig[idx + 1] * 2 +
+                  alphaOrig[idx + w - 1] +
+                  alphaOrig[idx + w] * 2 +
+                  alphaOrig[idx + w + 1]) /
+                16;
+              d[idx * 4 + 3] = Math.round(smooth);
+            }
+          }
+          ctx.putImageData(imgData, 0, 0);
+          resolve(c.toDataURL('image/png'));
+        };
+        img.onerror = () => reject(new Error('Não foi possível carregar a imagem atual para suavizar bordas.'));
+        img.src = generatedArtUrl;
+      });
+
+      const upRes = await fetch('/api/admin/product-grid', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'UPLOAD_MEDIA',
+          dataUrl,
+          prefix: `art_smooth_${artworkCode}`,
+          label: `${artworkTitle || artworkCode} (Bordas Suaves)`,
+          artworkCode,
+        }),
+      });
+      const upData = await upRes.json();
+      if (!upData.success) {
+        throw new Error(upData.error || 'Erro ao salvar imagem com bordas suavizadas.');
+      }
+      setGeneratedArtUrl(upData.url);
+      setArtSha256(upData.sha256);
+      setJuridicoStatus('PENDING');
+      fetch('/api/admin/product-grid', { cache: 'no-store' })
+        .then((r) => r.json())
+        .then((g) => {
+          if (g.success && Array.isArray(g.savedArts)) setSavedArts(g.savedArts);
+        })
+        .catch(() => {});
+      setStep6Status('Bordas suavizadas! (Versão anterior preservada em Recuperar Arte Salva.)');
+      onNotify?.('Bordas da arte suavizadas com sucesso!');
+    } catch (err: any) {
+      setStep6Status(err?.message || 'Erro ao suavizar bordas.');
+      onNotify?.(err?.message || 'Erro ao suavizar bordas.');
+    } finally {
+      setSmoothingEdges(false);
     }
   };
 
@@ -1345,8 +1442,8 @@ export default function ProductBuilderCard({
                 )}
                 <span style={{ fontSize: '12px', fontWeight: 700, color: '#1D1D1F' }}>
                   {generatedArtUrl
-                    ? `Obra Ativa: ${artworkCode || 'SEM-COD'} · ${artworkTitle || 'Sem nome'}`
-                    : 'Palco Limpo — Nova Obra'}
+                    ? `Arte Ativa: ${artworkCode || 'SEM-COD'} · ${artworkTitle || 'Sem nome'}`
+                    : 'Palco Limpo — Nova Arte'}
                 </span>
                 <span style={{ fontSize: '11px', color: '#52525B' }}>
                   {collectionName} ({collectionSeason} {collectionYear})
@@ -1368,14 +1465,14 @@ export default function ProductBuilderCard({
                         const friendly = picked.label
                           ? `${picked.label} (${picked.artworkCode || 'ART'})`
                           : picked.filename;
-                        setStep6Status(`Obra recuperada: ${friendly}.`);
-                        onNotify?.(`Obra "${friendly}" recuperada! Continue na tela atual ou navegue pelos passos.`);
+                        setStep6Status(`Arte recuperada: ${friendly}.`);
+                        onNotify?.(`Arte "${friendly}" recuperada! Continue na tela atual ou navegue pelos passos.`);
                       }}
                       className={studioStyles.refLimitSelect}
                       style={{ maxWidth: '250px', fontSize: '11px', padding: '4px 8px' }}
-                      title="Recuperar uma obra salva para continuar trabalhando sem sair da tela atual"
+                      title="Recuperar uma arte salva para continuar trabalhando sem sair da tela atual"
                     >
-                      <option value="">Recuperar Obra Salva ({savedArts.length}/10)</option>
+                      <option value="">Recuperar Arte Salva ({savedArts.length}/10)</option>
                       {savedArts.map((a) => {
                         const dt = new Date(a.createdAt).toLocaleString('pt-BR', {
                           day: '2-digit',
@@ -1443,7 +1540,7 @@ export default function ProductBuilderCard({
             <div className={studioStyles.artTypeBar} style={{ gap: '6px' }}>
               {(creationOrigin === 'create_image'
                 ? ([
-                    { id: 'briefing', label: '1 · Origem da Obra' },
+                    { id: 'briefing', label: '1 · Origem da Arte' },
                     { id: 'prompt', label: '2 · Prompt to Image' },
                     { id: 'finish', label: '3 · Tratamento' },
                     { id: 'studio', label: '4 · Palco (Técnico | Artístico)' },
@@ -1451,13 +1548,13 @@ export default function ProductBuilderCard({
                   ] as const)
                 : creationOrigin === 'create_phrase'
                 ? ([
-                    { id: 'briefing', label: '1 · Origem da Obra' },
+                    { id: 'briefing', label: '1 · Origem da Arte' },
                     { id: 'typo', label: '2 · Agente Tipográfico' },
                     { id: 'studio', label: '3 · Palco (Técnico | Artístico)' },
                     { id: 'grid', label: `4 · Grade de Produtos (${gridItems.length})` },
                   ] as const)
                 : ([
-                    { id: 'briefing', label: '1 · Origem da Obra' },
+                    { id: 'briefing', label: '1 · Origem da Arte' },
                     { id: 'finish', label: '2 · Tratamento' },
                     { id: 'studio', label: '3 · Palco (Técnico | Artístico)' },
                     { id: 'grid', label: `4 · Grade de Produtos (${gridItems.length})` },
@@ -1478,7 +1575,7 @@ export default function ProductBuilderCard({
             </div>
           </div>
 
-          {/* PASSO 1 · ORIGEM DA OBRA (IDENTIDADE ÚNICA + 3 CATEGORIAS) */}
+          {/* PASSO 1 · ORIGEM DA ARTE (IDENTIDADE ÚNICA + 3 CATEGORIAS) */}
           <div
             style={{
               display: activeBuilderTab === 'briefing' ? 'flex' : 'none',
@@ -1486,10 +1583,10 @@ export default function ProductBuilderCard({
               gap: '14px',
             }}
           >
-            {/* IDENTIDADE ÚNICA DA OBRA (HERDADA EM TODOS OS PASSOS) */}
+            {/* IDENTIDADE ÚNICA DA ARTE (HERDADA EM TODOS OS PASSOS) */}
             <div className={studioStyles.stepBlock}>
               <div className={studioStyles.stepHeader}>
-                <h3 className={studioStyles.stepTitle}>Identidade da Obra</h3>
+                <h3 className={studioStyles.stepTitle}>Identidade da Arte</h3>
                 <div className={styles.flexRowStart}>
                   <span className={studioStyles.stepMeta}>
                     Herdada em todos os passos · Coleção: {collectionName}
@@ -1500,16 +1597,16 @@ export default function ProductBuilderCard({
                       onClick={handleStartNewArtwork}
                       className={styles.btnSecondary}
                       style={{ padding: '4px 10px', fontSize: '11px' }}
-                      title="Limpa os campos para iniciar uma nova obra do zero (preservando tudo que foi salvo)"
+                      title="Limpa os campos para iniciar uma nova arte do zero (preservando tudo que foi salvo)"
                     >
-                      + Nova Obra
+                      + Nova Arte
                     </button>
                   )}
                 </div>
               </div>
               <div className={styles.autoGridSmall}>
                 <div>
-                  <label className={styles.formLabel}>Nome da Obra / Produto</label>
+                  <label className={styles.formLabel}>Nome da Arte</label>
                   <input
                     type="text"
                     value={artworkTitle}
@@ -1519,7 +1616,7 @@ export default function ProductBuilderCard({
                   />
                 </div>
                 <div>
-                  <label className={styles.formLabel}>Código da Obra</label>
+                  <label className={styles.formLabel}>Código da Arte</label>
                   <input
                     type="text"
                     value={artworkCode}
@@ -1534,7 +1631,7 @@ export default function ProductBuilderCard({
             {/* SELETOR SOBERANO DE 3 CATEGORIAS */}
             <div className={studioStyles.stepBlock}>
               <div className={studioStyles.stepHeader}>
-                <h3 className={studioStyles.stepTitle}>Como deseja iniciar esta obra?</h3>
+                <h3 className={studioStyles.stepTitle}>Como deseja iniciar esta arte?</h3>
               </div>
 
               <div
@@ -2132,17 +2229,27 @@ export default function ProductBuilderCard({
 
                   <button
                     type="button"
-                    disabled={removingBg || !generatedArtUrl || generatingArt || convertingBw}
+                    disabled={removingBg || !generatedArtUrl || generatingArt || convertingBw || smoothingEdges}
                     onClick={handleRemoveBackgroundAi}
                     className={styles.btnSecondary}
-                    title="Recorte profissional de fundo por IA mantendo a versão anterior em Recuperar Obra Salva"
+                    title="Recorte profissional de fundo por IA mantendo a versão anterior em Recuperar Arte Salva"
                   >
                     {removingBg ? 'Removendo Fundo...' : 'Remover Fundo (IA)'}
                   </button>
 
                   <button
                     type="button"
-                    disabled={convertingBw || !generatedArtUrl || generatingArt || removingBg}
+                    disabled={smoothingEdges || !generatedArtUrl || generatingArt || removingBg || convertingBw}
+                    onClick={handleSmoothEdges}
+                    className={styles.btnSecondary}
+                    title="Suaviza as bordas do contorno transparente para eliminar serrilhado em malhas escuras"
+                  >
+                    {smoothingEdges ? 'Suavizando Bordas...' : 'Suavizar Bordas'}
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={convertingBw || !generatedArtUrl || generatingArt || removingBg || smoothingEdges}
                     onClick={handleConvertBlackAndWhite}
                     className={styles.btnSecondary}
                     title="Converte exatamente esta imagem para Preto & Branco Alto Contraste preservando 100% da pose e transparência"

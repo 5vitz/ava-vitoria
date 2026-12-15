@@ -620,18 +620,10 @@ export default function AvaMockupStudio({
   );
   const supplierTemplate = getSupplierTemplateById(selectedSupplierId);
 
-  // Modelos disponíveis: prioriza os marcados no Pilar 4; se vazio, oferece os principais
-  const availableModels =
-    activeMixModelIds.length > 0
-      ? DIMONA_CATALOG_ITEMS.filter((m) => activeMixModelIds.includes(m.id))
-      : DIMONA_CATALOG_ITEMS.filter((m) =>
-          [
-            'estonada_prime_tshirt',
-            'dimona_prime_tshirt',
-            'dimona_oversized',
-            'cropped_quality',
-          ].includes(m.id)
-        );
+  // Modelo oficial ativo no Palco: Estonada Prime Vintage (Dimona)
+  const availableModels = DIMONA_CATALOG_ITEMS.filter(
+    (m) => m.id === 'estonada_prime_tshirt'
+  );
 
   const [selectedModelId, setSelectedModelId] = useState<string>(
     availableModels[0]?.id || 'estonada_prime_tshirt'
@@ -672,10 +664,10 @@ export default function AvaMockupStudio({
   }>({ front: null, back: null });
   const [logoTick, setLogoTick] = useState(0);
 
-  // Variações Adaptativas da Arte: Fundo Claro | Fundo Escuro | Variante Especial + Espectro Total
+  // Variações Adaptativas da Arte + Espectro Total (recorte/suavização agora ficam na sessão Tratamento)
   const [artVariantMode, setArtVariantMode] = useState<'AUTO' | 'LIGHT_BG' | 'DARK_BG' | 'SPECIAL'>('AUTO');
   const [artColorTint, setArtColorTint] = useState<LayerColorTint>(null);
-  const [removeLightBg, setRemoveLightBg] = useState<boolean>(true);
+  const [removeLightBg, setRemoveLightBg] = useState<boolean>(false);
   const [invertDarkBgArt, setInvertDarkBgArt] = useState<boolean>(false);
   const [specialArtDataUrl, setSpecialArtDataUrl] = useState<string | null>(null);
   const specialArtImgRef = useRef<HTMLImageElement | null>(null);
@@ -2534,12 +2526,12 @@ export default function AvaMockupStudio({
         setSavedMockups(data.savedMockups);
         if (data.savedMockup?.id) setSelectedSavedMockupId(data.savedMockup.id);
         setSavedMockupName(finalName);
-        setStatusMsg(data.message || `Arte Aplicada "${finalName}" salva.`);
+        setStatusMsg(data.message || `Arte Final "${finalName}" salva com sucesso.`);
       } else {
-        setStatusMsg(data.error || 'Erro ao salvar Arte Aplicada.');
+        setStatusMsg(data.error || 'Erro ao salvar Arte Final.');
       }
     } catch {
-      setStatusMsg('Erro de conexão ao salvar Arte Aplicada.');
+      setStatusMsg('Erro de conexão ao salvar Arte Final.');
     } finally {
       setSavingAppliedMockup(false);
     }
@@ -3092,26 +3084,26 @@ export default function AvaMockupStudio({
 
         {/* Área das Propriedades do AvaMockupStudio (dinâmica por modo: Técnico | Artístico) */}
         <div className={studioStyles.studioControls}>
-          {/* Template do Fornecedor + Modelo do Mix (exclusivo do Modo Técnico) */}
+          {/* Fornecedor + Modelo (exclusivo do Modo Técnico) */}
           {studioMode === 'technical' && (
             <div className={styles.autoGridSmall}>
               <div>
-                <label className={styles.formLabel}>Template do Fornecedor</label>
+                <label className={styles.formLabel}>Fornecedor</label>
                 <select
                   value={selectedSupplierId}
                   onChange={(e) => setSelectedSupplierId(e.target.value)}
                   className={styles.formSelect}
                 >
-                  {SUPPLIER_STUDIO_TEMPLATES.map((tpl) => (
+                  {SUPPLIER_STUDIO_TEMPLATES.filter((tpl) => tpl.id === 'dimona_a3').map((tpl) => (
                     <option key={tpl.id} value={tpl.id}>
-                      {tpl.name} ({tpl.printWidthCm}×{tpl.printHeightCm}cm · {tpl.dpi} DPI)
+                      Dimona
                     </option>
                   ))}
                 </select>
               </div>
 
               <div>
-                <label className={styles.formLabel}>Modelo do Mix</label>
+                <label className={styles.formLabel}>Modelo</label>
                 <select
                   value={selectedModelId}
                   onChange={(e) => setSelectedModelId(e.target.value)}
@@ -3119,7 +3111,7 @@ export default function AvaMockupStudio({
                 >
                   {availableModels.map((m) => (
                     <option key={m.id} value={m.id}>
-                      {m.label} — R$ {m.priceSinglePrint.toFixed(2).replace('.', ',')}
+                      Estonada
                     </option>
                   ))}
                 </select>
@@ -3147,37 +3139,8 @@ export default function AvaMockupStudio({
                   activeSide === 'back' ? studioStyles.artTypeBtnActive : ''
                 }`}
               >
-                Costas {placement.back.enabled || logoLayers.back ? '✓' : '(Opcional)'}
+                Costas {placement.back.enabled || logoLayers.back ? '✓' : ''}
               </button>
-              {(artworkImageUrl || backArtworkImageUrl || effectiveArtworkImageUrl) && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    const nextEnabled = !placement[activeSide].enabled;
-                    if (nextEnabled && !effectiveArtworkImageUrl) {
-                      const sideUrl =
-                        activeSide === 'back' && backArtworkImageUrl
-                          ? backArtworkImageUrl
-                          : artworkImageUrl || backArtworkImageUrl || '';
-                      if (sideUrl) setEffectiveArtworkImageUrl(sideUrl);
-                    }
-                    setPlacement((prev) => ({
-                      ...prev,
-                      [activeSide]: { ...prev[activeSide], enabled: nextEnabled },
-                    }));
-                    setStatusMsg(
-                      nextEnabled
-                        ? `Arte exibida (${activeSide === 'front' ? 'Frente' : 'Costas'}).`
-                        : `Arte removida (${activeSide === 'front' ? 'Frente' : 'Costas'}).`
-                    );
-                  }}
-                  className={styles.btnSecondary}
-                >
-                  {placement[activeSide].enabled
-                    ? `Remover Arte (${activeSide === 'front' ? 'Frente' : 'Costas'})`
-                    : `+ Exibir Arte (${activeSide === 'front' ? 'Frente' : 'Costas'})`}
-                </button>
-              )}
             </div>
           </div>
 
@@ -3394,31 +3357,22 @@ export default function AvaMockupStudio({
             );
           })()}
 
-          {/* Camada 2: Logo da Marca (Frente & Costas independentes — exclusivo do Modo Técnico) */}
+          {/* 2ª Camada: Importar Arquivo (Logo, Frase PNG ou Imagem — Frente & Costas independentes) */}
           {studioMode === 'technical' && (
           <div>
             <label className={styles.formLabel}>
-              Logo da Marca — 2ª Camada ({activeSide === 'front' ? 'Frente' : 'Costas'})
+              2ª Camada ({activeSide === 'front' ? 'Frente' : 'Costas'})
               {currentLogoCfg ? (isEditingLogo ? ' · Selecionada' : ' · Ativa') : ' · Arraste no tracejado ou clique'}
             </label>
             <div className={studioStyles.variantBar}>
-              <button
-                type="button"
-                onClick={() => applyLogoToSide(activeSide, OFFICIAL_AVA_LOGO_URL)}
+              <label
                 className={`${studioStyles.artTypeBtn} ${
                   isEditingLogo ? studioStyles.artTypeBtnActive : ''
                 }`}
-                title="Aplica a Logo oficial AVA Sem Limites na 2ª camada"
-              >
-                + Logo AVA
-              </button>
-
-              <label
-                className={studioStyles.artTypeBtn}
                 style={{ cursor: 'pointer' }}
-                title="Enviar outro arquivo de Logo (.svg, .png, .webp)"
+                title="Importar arquivo para a 2ª camada (.png, .svg, .webp, .jpg)"
               >
-                Subir Logo
+                Importar Arquivo
                 <input
                   type="file"
                   accept="image/svg+xml,image/png,image/webp,image/jpeg"
@@ -3439,7 +3393,7 @@ export default function AvaMockupStudio({
                     className={styles.btnSecondary}
                     style={{ padding: '4px 9px', fontSize: '11px' }}
                   >
-                    {isEditingLogo ? 'Editar Arte (1ª)' : 'Selecionar Logo (2ª)'}
+                    {isEditingLogo ? 'Editar 1ª Camada' : 'Selecionar 2ª Camada'}
                   </button>
 
                   <button
@@ -3449,7 +3403,7 @@ export default function AvaMockupStudio({
                       setActiveLayer(next);
                       setStatusMsg(
                         next === 'both'
-                          ? 'Arte + Logo agrupadas! Arraste, redimensione ou use as setas para mover juntas.'
+                          ? 'Camadas agrupadas! Arraste, redimensione ou use as setas para mover juntas.'
                           : 'Camadas desagrupadas.'
                       );
                       canvasRef.current?.focus();
@@ -3458,9 +3412,9 @@ export default function AvaMockupStudio({
                       activeLayer === 'both' ? studioStyles.artTypeBtnActive : ''
                     }`}
                     style={{ padding: '4px 9px', fontSize: '11px' }}
-                    title="Agrupa Arte + Logo (ou segure Shift + Clique no palco) para mover e redimensionar juntas"
+                    title="Agrupa 1ª + 2ª camada (ou segure Shift + Clique no palco) para mover e redimensionar juntas"
                   >
-                    {activeLayer === 'both' ? 'Agrupadas ✓ (Desagrupar)' : 'Agrupar Arte + Logo (Shift)'}
+                    {activeLayer === 'both' ? 'Agrupadas ✓ (Desagrupar)' : 'Agrupar (Shift)'}
                   </button>
 
                   <label
@@ -3472,7 +3426,7 @@ export default function AvaMockupStudio({
                       color: '#3F3F46',
                       cursor: 'pointer',
                     }}
-                    title="Pinta a logo de Preto em malha clara e Branco em malha escura"
+                    title="Pinta a 2ª camada de Preto em malha clara e Branco em malha escura"
                   >
                     <input
                       type="checkbox"
@@ -3490,15 +3444,6 @@ export default function AvaMockupStudio({
                     />
                     Preto/Branco auto
                   </label>
-
-                  <button
-                    type="button"
-                    onClick={handleRemoveLogoFromActiveSide}
-                    className={styles.btnSecondary}
-                    style={{ padding: '4px 9px', fontSize: '11px' }}
-                  >
-                    Remover Logo
-                  </button>
                 </>
               )}
             </div>
@@ -3625,145 +3570,9 @@ export default function AvaMockupStudio({
                     title="Arraste do Vermelho ao Violeta para recolorir a camada selecionada em tempo real"
                   />
                 </div>
-
-                {!isEditingLogo && (
-                  <label
-                    style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: '5px',
-                      fontSize: '11px',
-                      color: '#3F3F46',
-                      cursor: 'pointer',
-                      alignSelf: 'flex-start',
-                    }}
-                  >
-                    <input
-                      type="checkbox"
-                      checked={removeLightBg}
-                      onChange={(e) => setRemoveLightBg(e.target.checked)}
-                    />
-                    Remover fundo claro da arte + suavizar bordas
-                  </label>
-                )}
               </div>
             );
           })()}
-
-          {/* Escala e Atalhos (atua na camada selecionada: Arte ou Logo) */}
-          <div
-            style={{
-              border: '1px solid rgba(0,0,0,0.10)',
-              borderRadius: '4px',
-              padding: '8px 10px',
-              background: '#FAFAFC',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: '7px',
-            }}
-          >
-            <label className={styles.formLabel} style={{ margin: 0, fontSize: '11.5px', fontWeight: 600, color: '#1D1D1F' }}>
-              Tamanho ({isEditingLogo ? '2ª Camada · Logo' : '1ª Camada · Arte'}): {activeScalePercent}%
-            </label>
-            <input
-              type="range"
-              min={isEditingLogo ? 8 : 15}
-              max={100}
-              value={activeScalePercent}
-              onChange={(e) => {
-                const nextScale = Number(e.target.value);
-                if (isEditingLogo) {
-                  setLogoLayers((prev) => {
-                    const cur = prev[activeSide];
-                    if (!cur) return prev;
-                    return { ...prev, [activeSide]: { ...cur, scalePercent: nextScale } };
-                  });
-                } else {
-                  setPlacement((prev) => ({
-                    ...prev,
-                    [activeSide]: { ...prev[activeSide], enabled: true, scalePercent: nextScale },
-                  }));
-                }
-              }}
-              className={styles.rangeSlider}
-            />
-            <div className={studioStyles.artTypeBar}>
-              <button
-                type="button"
-                onClick={() => {
-                  if (isEditingLogo) {
-                    setLogoLayers((prev) => {
-                      const cur = prev[activeSide];
-                      if (!cur) return prev;
-                      return { ...prev, [activeSide]: { ...cur, xPercent: 50 } };
-                    });
-                  } else {
-                    setPlacement((prev) => ({
-                      ...prev,
-                      [activeSide]: { ...prev[activeSide], xPercent: 50 },
-                    }));
-                  }
-                }}
-                className={styles.btnSecondary}
-              >
-                Centralizar
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  if (isEditingLogo) {
-                    setLogoLayers((prev) => {
-                      const cur = prev[activeSide];
-                      if (!cur) return prev;
-                      return {
-                        ...prev,
-                        [activeSide]: {
-                          ...cur,
-                          xPercent: activeSide === 'back' ? 50 : 28,
-                          yPercent: activeSide === 'back' ? 8 : 18,
-                          scalePercent: 24,
-                        },
-                      };
-                    });
-                  } else {
-                    setPlacement((prev) => ({
-                      ...prev,
-                      [activeSide]: {
-                        ...prev[activeSide],
-                        enabled: true,
-                        xPercent: 72,
-                        yPercent: 20,
-                        scalePercent: 32,
-                      },
-                    }));
-                  }
-                }}
-                className={styles.btnSecondary}
-              >
-                {isEditingLogo && activeSide === 'back' ? 'Nuca / Gola' : 'Peito / Logo'}
-              </button>
-              {!isEditingLogo && (
-                <button
-                  type="button"
-                  onClick={() =>
-                    setPlacement((prev) => ({
-                      ...prev,
-                      [activeSide]: {
-                        ...prev[activeSide],
-                        enabled: true,
-                        xPercent: 50,
-                        yPercent: 38,
-                        scalePercent: 92,
-                      },
-                    }))
-                  }
-                  className={styles.btnSecondary}
-                >
-                  Full {supplierTemplate.shortName}
-                </button>
-              )}
-            </div>
-          </div>
 
           {/* Cores da Malha */}
           <div>
@@ -3848,124 +3657,35 @@ export default function AvaMockupStudio({
             </div>
           )}
 
-          {/* Salvar Arte Aplicada + Recuperar Camisa Salva (limite 10 + busca) */}
-          {(() => {
-            const q = savedMockupSearch.trim().toLowerCase();
-            const filteredMockups = q
-              ? savedMockups.filter(
-                  (m) =>
-                    m.name.toLowerCase().includes(q) ||
-                    m.artworkCode.toLowerCase().includes(q) ||
-                    m.modelLabel.toLowerCase().includes(q) ||
-                    m.previewColorName.toLowerCase().includes(q)
-                )
-              : savedMockups;
-
-            return (
-              <div
-                style={{
-                  border: '1px solid rgba(0,0,0,0.10)',
-                  borderRadius: '4px',
-                  padding: '8px 10px',
-                  background: '#FAFAFC',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: '7px',
-                }}
-              >
-                <div className={styles.flexRowBetween} style={{ gap: '6px', flexWrap: 'wrap' }}>
-                  <span style={{ fontSize: '11px', fontWeight: 600, color: '#1D1D1F' }}>
-                    Camisas Salvas ({savedMockups.length}/10 · acima de 10 arquiva automaticamente)
-                  </span>
-                </div>
-
-                {/* Linha 1: Salvar Arte Aplicada */}
-                <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center' }}>
-                  <input
-                    type="text"
-                    value={savedMockupName}
-                    onChange={(e) => setSavedMockupName(e.target.value)}
-                    placeholder={`Nome da camisa (ex.: ${artworkTitle || artworkCode} · ${previewColor.name})`}
-                    className={styles.inputField}
-                    style={{ flex: 1, minWidth: '180px', fontSize: '11.5px', padding: '5px 8px' }}
-                  />
-                  <button
-                    type="button"
-                    disabled={
-                      savingAppliedMockup ||
-                      (!effectiveArtworkImageUrl && !logoLayers.front && !logoLayers.back)
-                    }
-                    onClick={handleSaveAppliedMockup}
-                    className={styles.btnSecondary}
-                    style={{ fontSize: '11px', whiteSpace: 'nowrap' }}
-                    title="Salva a camiseta atual (Arte + Logo + Cores + Posição) na lista para recuperar depois"
-                  >
-                    {savingAppliedMockup ? 'Salvando...' : 'Salvar Arte Aplicada'}
-                  </button>
-                </div>
-
-                {/* Linha 2: Buscar + Recuperar Camisa Salva */}
-                {savedMockups.length > 0 && (
-                  <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center' }}>
-                    <input
-                      type="text"
-                      value={savedMockupSearch}
-                      onChange={(e) => setSavedMockupSearch(e.target.value)}
-                      placeholder="Buscar por nome, código ou cor..."
-                      className={styles.inputField}
-                      style={{ width: '165px', fontSize: '11px', padding: '4px 7px' }}
-                    />
-                    <select
-                      value={selectedSavedMockupId}
-                      onChange={(e) => handleRestoreAppliedMockup(e.target.value)}
-                      className={styles.inputField}
-                      style={{ flex: 1, minWidth: '170px', fontSize: '11.5px', padding: '4px 7px' }}
-                    >
-                      <option value="">
-                        Recuperar Camisa Salva ({filteredMockups.length})...
-                      </option>
-                      {filteredMockups.map((m) => (
-                        <option key={m.id} value={m.id}>
-                          {m.name} ({m.artworkCode}) —{' '}
-                          {new Date(m.savedAt).toLocaleString('pt-BR', {
-                            day: '2-digit',
-                            month: '2-digit',
-                            hour: '2-digit',
-                            minute: '2-digit',
-                          })}
-                        </option>
-                      ))}
-                    </select>
-                    {selectedSavedMockupId && (
-                      <button
-                        type="button"
-                        onClick={() => handleDeleteAppliedMockup(selectedSavedMockupId)}
-                        className={styles.btnSecondary}
-                        style={{ fontSize: '11px', color: '#991B1B', padding: '4px 8px' }}
-                        title="Excluir a camisa selecionada da lista"
-                      >
-                        Excluir
-                      </button>
-                    )}
-                  </div>
-                )}
-              </div>
-            );
-          })()}
-
-          {/* Botões de Ação: Técnico (Gerar Grade) vs. Artístico (Baixar Mockup Artístico PNG) + Arte da Fábrica A3 300 DPI */}
+          {/* Ações Decisórias do Palco */}
           <div className={styles.flexRowStart} style={{ marginTop: '4px', gap: '8px', flexWrap: 'wrap' }}>
             {studioMode === 'technical' ? (
-              <button
-                type="button"
-                disabled={savingGrid || (!effectiveArtworkImageUrl && !logoLayers.front && !logoLayers.back)}
-                onClick={handleApplyToMixAndSaveGrid}
-                className={styles.btnPrimary}
-              >
-                {savingGrid
-                  ? 'Gerando Mockups & Gravando Grade...'
-                  : `Aplicar no Mix & Gerar Grade (${totalVariationsPreview} variações)`}
-              </button>
+              <>
+                <button
+                  type="button"
+                  disabled={
+                    savingAppliedMockup ||
+                    savingGrid ||
+                    (!effectiveArtworkImageUrl && !logoLayers.front && !logoLayers.back)
+                  }
+                  onClick={handleSaveAppliedMockup}
+                  className={styles.btnPrimary}
+                  title="Ato decisório: aprova e salva a Arte Final (1 ou 2 camadas + posição + cores) na lista das 10 últimas"
+                >
+                  {savingAppliedMockup ? 'Salvando Arte Final...' : 'Salvar Arte Final'}
+                </button>
+
+                <button
+                  type="button"
+                  disabled={savingGrid || (!effectiveArtworkImageUrl && !logoLayers.front && !logoLayers.back)}
+                  onClick={handleApplyToMixAndSaveGrid}
+                  className={styles.btnSecondary}
+                >
+                  {savingGrid
+                    ? 'Gerando Mockups & Gravando Grade...'
+                    : `Aplicar & Gerar Grade (${totalVariationsPreview} variações)`}
+                </button>
+              </>
             ) : (
               <button
                 type="button"
@@ -3977,19 +3697,6 @@ export default function AvaMockupStudio({
                 Baixar Mockup Artístico (PNG)
               </button>
             )}
-
-            <button
-              type="button"
-              disabled={
-                savingGrid ||
-                (!(placement[activeSide].enabled && effectiveArtworkImageUrl) && !logoLayers[activeSide])
-              }
-              onClick={handleDownloadFactoryA3Png}
-              className={styles.btnSecondary}
-              title={`Exporta somente a arte posicionada dentro do tracejado vermelho em PNG transparente ${supplierTemplate.dpi} DPI (${supplierTemplate.exportWidthPx}×${supplierTemplate.exportHeightPx} px), sem a camiseta — pronto para enviar à fábrica`}
-            >
-              Baixar Arte Fábrica ({activeSide === 'front' ? 'Frente' : 'Costas'} · PNG {supplierTemplate.dpi} DPI)
-            </button>
 
             {onRegisterBlockchain && (
               <button
@@ -4015,7 +3722,7 @@ export default function AvaMockupStudio({
                   });
                 }}
                 className={styles.btnSecondary}
-                title="Gera o SHA-256 oficial da composição final aprovada (Arte + Logo) e envia o par probatório ao Depto 01 · Jurídico (Blockchain)"
+                title="Gera o SHA-256 oficial da Arte Final aprovada e envia o par probatório ao Depto 01 · Jurídico (Blockchain)"
               >
                 {registeringBlockchain
                   ? 'Registrando no Blockchain...'
@@ -4049,6 +3756,158 @@ export default function AvaMockupStudio({
 
           {statusMsg && <div className={studioStyles.stepMeta}>{statusMsg}</div>}
         </div>
+      </div>
+
+      {/* CARD PRÓPRIO EM FORMA DE LISTA: 10 ÚLTIMAS ARTES FINAIS SALVAS */}
+      <div
+        style={{
+          marginTop: '14px',
+          border: '1px solid rgba(0,0,0,0.12)',
+          borderRadius: '4px',
+          padding: '12px 14px',
+          background: '#FAFAFC',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: '10px',
+        }}
+      >
+        <div className={styles.flexRowBetween} style={{ gap: '8px', flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+            <span style={{ fontSize: '12px', fontWeight: 700, color: '#1D1D1F' }}>
+              Artes Finais Salvas ({savedMockups.length}/10)
+            </span>
+            <span style={{ fontSize: '11px', color: '#52525B' }}>
+              10 últimas · versões mais antigas ficam na Central de Arquivos
+            </span>
+          </div>
+          {savedMockups.length > 0 && (
+            <input
+              type="text"
+              value={savedMockupSearch}
+              onChange={(e) => setSavedMockupSearch(e.target.value)}
+              placeholder="Filtrar por nome, código ou cor..."
+              className={styles.inputField}
+              style={{ width: '210px', fontSize: '11px', padding: '4px 8px' }}
+            />
+          )}
+        </div>
+
+        {(() => {
+          const q = savedMockupSearch.trim().toLowerCase();
+          const filteredMockups = q
+            ? savedMockups.filter(
+                (m) =>
+                  m.name.toLowerCase().includes(q) ||
+                  m.artworkCode.toLowerCase().includes(q) ||
+                  m.modelLabel.toLowerCase().includes(q) ||
+                  m.previewColorName.toLowerCase().includes(q)
+              )
+            : savedMockups;
+
+          if (filteredMockups.length === 0) {
+            return (
+              <span style={{ fontSize: '11.5px', color: '#52525B' }}>
+                {savedMockups.length === 0
+                  ? 'Nenhuma Arte Final salva ainda. Aprove a composição no Palco e clique em "Salvar Arte Final".'
+                  : 'Nenhuma Arte Final encontrada com esse filtro.'}
+              </span>
+            );
+          }
+
+          return (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+              {filteredMockups.slice(0, 10).map((m) => {
+                const isActive = selectedSavedMockupId === m.id;
+                const savedDate = new Date(m.savedAt).toLocaleString('pt-BR', {
+                  day: '2-digit',
+                  month: '2-digit',
+                  hour: '2-digit',
+                  minute: '2-digit',
+                });
+                return (
+                  <div
+                    key={m.id}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: '10px',
+                      flexWrap: 'wrap',
+                      padding: '7px 10px',
+                      borderRadius: '4px',
+                      background: isActive ? 'rgba(220, 38, 38, 0.06)' : '#FFFFFF',
+                      border: isActive
+                        ? '1px solid rgba(220, 38, 38, 0.40)'
+                        : '1px solid rgba(0,0,0,0.09)',
+                    }}
+                  >
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
+                      {m.previewThumbUrl && (
+                        <img
+                          src={m.previewThumbUrl}
+                          alt={m.name}
+                          style={{
+                            width: '34px',
+                            height: '42px',
+                            objectFit: 'contain',
+                            borderRadius: '3px',
+                            border: '1px solid rgba(0,0,0,0.12)',
+                            background: '#F5F5F8',
+                            flexShrink: 0,
+                          }}
+                        />
+                      )}
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '1px' }}>
+                        <span style={{ fontSize: '12px', fontWeight: 700, color: '#1D1D1F' }}>
+                          {m.name}
+                        </span>
+                        <span style={{ fontSize: '11px', color: '#52525B' }}>
+                          {m.artworkCode} · {m.previewColorName} · {savedDate}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                      <button
+                        type="button"
+                        onClick={() => handleRestoreAppliedMockup(m.id)}
+                        className={styles.btnSecondary}
+                        style={{ padding: '4px 10px', fontSize: '11px' }}
+                      >
+                        Carregar no Palco
+                      </button>
+                      {isActive && (
+                        <button
+                          type="button"
+                          onClick={handleDownloadFactoryA3Png}
+                          className={styles.btnSecondary}
+                          style={{ padding: '4px 10px', fontSize: '11px' }}
+                          title="Baixa o PNG transparente A3 300 DPI desta Arte Final para conferência no computador"
+                        >
+                          Baixar PNG
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteAppliedMockup(m.id)}
+                        className={styles.btnSecondary}
+                        style={{
+                          padding: '4px 9px',
+                          fontSize: '11px',
+                          color: '#991B1B',
+                          borderColor: 'rgba(220, 38, 38, 0.35)',
+                        }}
+                        title="Excluir esta Arte Final da lista"
+                      >
+                        Excluir
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          );
+        })()}
       </div>
     </div>
   );
