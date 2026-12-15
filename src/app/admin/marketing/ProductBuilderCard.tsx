@@ -1965,7 +1965,7 @@ export default function ProductBuilderCard({
             </div>
           </div>
 
-          {/* ABA 3 · ACABAMENTO & REGISTRO (PASSO 6 CATEGORIZADO) */}
+          {/* ABA · ACABAMENTO & REGISTRO */}
           <div
             style={{
               display: activeBuilderTab === 'finish' ? 'flex' : 'none',
@@ -1973,78 +1973,21 @@ export default function ProductBuilderCard({
               gap: '14px',
             }}
           >
-          {/* PASSO 6 · GERAÇÃO DA ARTE (300 DPI DIMONA) + SHA-256 + JURÍDICO */}
           <div className={studioStyles.stepBlock}>
             <div className={studioStyles.stepHeader}>
               <h3 className={studioStyles.stepTitle}>
-                6 - Geração da Arte (Padrão Dimona 300 DPI) &amp; SHA-256
+                Acabamento &amp; Registro — {artworkTitle || 'Sem nome'} ({artworkCode || 'SEM-COD'})
               </h3>
               <div className={styles.flexRowStart}>
-                {savedArts.length > 0 && (
-                  <>
-                    <select
-                      value={savedArts.some((a) => a.url === generatedArtUrl) ? generatedArtUrl : ''}
-                      onChange={(e) => {
-                        const picked = savedArts.find((a) => a.url === e.target.value);
-                        if (!picked) return;
-                        setGeneratedArtUrl(picked.url);
-                        setArtSha256(picked.sha256);
-                        if (picked.label) setArtworkTitle(picked.label);
-                        if (picked.artworkCode) setArtworkCode(picked.artworkCode);
-                        const friendly = picked.label
-                          ? `${picked.label} (${picked.artworkCode || 'ART'})`
-                          : picked.filename;
-                        setStep6Status(`Arte recuperada: ${friendly}.`);
-                        onNotify?.(`Arte "${friendly}" recuperada para o Palco e Studio!`);
-                      }}
-                      className={studioStyles.refLimitSelect}
-                      title="Recuperar uma arte já gerada e salva no servidor (máx. 10; excedentes vão para Central de Arquivos)"
-                    >
-                      <option value="">Recuperar Arte Salva ({savedArts.length}/10)</option>
-                      {savedArts.map((a) => {
-                        const dt = new Date(a.createdAt).toLocaleString('pt-BR', {
-                          day: '2-digit',
-                          month: '2-digit',
-                          hour: '2-digit',
-                          minute: '2-digit',
-                        });
-                        const dpiTag = a.is300Dpi ? '300 DPI' : 'Original';
-                        const displayName = a.label
-                          ? `${a.label} (${a.artworkCode || 'ART'}) · ${dpiTag} — ${dt}`
-                          : `Sem nome (${a.artworkCode || 'ART'}) · ${dpiTag} — ${dt}`;
-                        return (
-                          <option key={a.filename} value={a.url}>
-                            {displayName}
-                          </option>
-                        );
-                      })}
-                    </select>
-                    <button
-                      type="button"
-                      disabled={!savedArts.some((a) => a.url === generatedArtUrl)}
-                      onClick={handleDeleteSavedArt}
-                      className={styles.btnSecondary}
-                      style={{
-                        color: '#991B1B',
-                        borderColor: 'rgba(220, 38, 38, 0.45)',
-                        padding: '6px 10px',
-                      }}
-                      title="Excluir a arte selecionada da lista Recuperar Arte Salva"
-                    >
-                      Excluir
-                    </button>
-                  </>
+                {generatedArtUrl && (
+                  <button
+                    type="button"
+                    onClick={() => setActiveBuilderTab('studio')}
+                    className={styles.btnPrimary}
+                  >
+                    Avançar para o Palco ➔
+                  </button>
                 )}
-
-                <label className={styles.btnSecondary} style={{ cursor: 'pointer' }}>
-                  Importar Arte PNG Pronta
-                  <input
-                    type="file"
-                    accept="image/*"
-                    style={{ display: 'none' }}
-                    onChange={(e) => handleLocalFileUpload(e, true)}
-                  />
-                </label>
               </div>
             </div>
 
@@ -2058,7 +2001,7 @@ export default function ProductBuilderCard({
                       step6PreviewMode === 'a3_live' ? studioStyles.artTypeBtnActive : ''
                     }`}
                     style={{ padding: '2px 8px', fontSize: '10.5px' }}
-                    title="Espelho ao vivo da prancha A3 (29×42cm · 300 DPI · PNG transparente) refletindo as edições do Passo 7"
+                    title="Espelho ao vivo da prancha A3 (29×42cm · 300 DPI · PNG transparente) refletindo o Palco"
                   >
                     Prancha A3 Dimona (Ao Vivo)
                   </button>
@@ -2069,7 +2012,7 @@ export default function ProductBuilderCard({
                       step6PreviewMode === 'original' ? studioStyles.artTypeBtnActive : ''
                     }`}
                     style={{ padding: '2px 8px', fontSize: '10.5px' }}
-                    title="Visualizar a imagem original bruta gerada/importada"
+                    title="Visualizar a imagem original bruta"
                   >
                     Arte Original
                   </button>
@@ -2130,21 +2073,23 @@ export default function ProductBuilderCard({
 
               <div className={studioStyles.studioControls}>
                 <div className={studioStyles.artTypeBar}>
-                  <button
-                    type="button"
-                    disabled={generatingArt || refiningWithChat}
-                    onClick={handleGenerateArt}
-                    className={styles.btnPrimary}
-                  >
-                    {generatingArt ? 'Gerando Arte...' : 'Gerar Imagem (Magnific)'}
-                  </button>
+                  {creationOrigin === 'create' && (
+                    <button
+                      type="button"
+                      disabled={generatingArt || refiningWithChat}
+                      onClick={handleGenerateArt}
+                      className={styles.btnPrimary}
+                    >
+                      {generatingArt ? 'Gerando Arte...' : 'Regerar Imagem (Magnific)'}
+                    </button>
+                  )}
 
                   <button
                     type="button"
                     disabled={removingBg || !generatedArtUrl || generatingArt || convertingBw}
                     onClick={handleRemoveBackgroundAi}
                     className={styles.btnSecondary}
-                    title="Recorte profissional de fundo por IA (Freepik/Magnific) mantendo a versão anterior em Recuperar Arte Salva"
+                    title="Recorte profissional de fundo por IA mantendo a versão anterior em Recuperar Obra Salva"
                   >
                     {removingBg ? 'Removendo Fundo...' : 'Remover Fundo (IA)'}
                   </button>
@@ -2182,41 +2127,6 @@ export default function ProductBuilderCard({
                   </button>
                 </div>
 
-                <div className={styles.autoGridSmall} style={{ alignItems: 'end' }}>
-                  <div>
-                    <label className={styles.formLabel}>Nome da Imagem / Arte (p/ Recuperação)</label>
-                    <input
-                      type="text"
-                      value={artworkTitle}
-                      onChange={(e) => setArtworkTitle(e.target.value)}
-                      placeholder="Ex: Coruja Geométrica 01"
-                      className={styles.formInput}
-                    />
-                  </div>
-                  <div>
-                    <label className={styles.formLabel}>Código da Arte</label>
-                    <input
-                      type="text"
-                      value={artworkCode}
-                      onChange={(e) => setArtworkCode(e.target.value.toUpperCase())}
-                      placeholder="Ex: OP01"
-                      className={styles.formInput}
-                    />
-                  </div>
-                  <div>
-                    <button
-                      type="button"
-                      disabled={savingArtName || !generatedArtUrl}
-                      onClick={handleSaveArtName}
-                      className={styles.btnSecondary}
-                      style={{ width: '100%' }}
-                      title="Grava este nome na lista Recuperar Arte Salva"
-                    >
-                      {savingArtName ? 'Salvando...' : 'Salvar Nome na Lista'}
-                    </button>
-                  </div>
-                </div>
-
                 {artSha256 && (
                   <div>
                     <label className={styles.formLabel}>
@@ -2226,95 +2136,97 @@ export default function ProductBuilderCard({
                   </div>
                 )}
 
-                {/* Chat de Reajuste Criativo (atualiza Prompt de Escrita -> Nova Imagem + Novo SHA-256, preservando versão anterior) */}
-                <div
-                  style={{
-                    border: '1px solid rgba(0,0,0,0.12)',
-                    borderRadius: '4px',
-                    padding: '9px 11px',
-                    background: '#FAFAFC',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: '7px',
-                  }}
-                >
-                  <div className={styles.flexRowBetween} style={{ gap: '6px', flexWrap: 'wrap' }}>
-                    <span style={{ fontSize: '11.5px', fontWeight: 700, color: '#1D1D1F' }}>
-                      Chat de Reajuste Criativo (IA ➔ Prompt de Escrita ➔ Nova Imagem + SHA-256)
-                    </span>
+                {/* Chat de Reajuste Criativo: exclusivo do caminho Criar Arte (Prompt to Image) */}
+                {creationOrigin === 'create' && (
+                  <div
+                    style={{
+                      border: '1px solid rgba(0,0,0,0.12)',
+                      borderRadius: '4px',
+                      padding: '9px 11px',
+                      background: '#FAFAFC',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: '7px',
+                    }}
+                  >
+                    <div className={styles.flexRowBetween} style={{ gap: '6px', flexWrap: 'wrap' }}>
+                      <span style={{ fontSize: '11.5px', fontWeight: 700, color: '#1D1D1F' }}>
+                        Chat de Reajuste Criativo (IA ➔ Prompt de Escrita ➔ Nova Imagem + SHA-256)
+                      </span>
+                      {refineChatHistory.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => setRefineChatHistory([])}
+                          className={styles.btnSecondary}
+                          style={{ padding: '2px 7px', fontSize: '10px' }}
+                        >
+                          Limpar histórico
+                        </button>
+                      )}
+                    </div>
+
                     {refineChatHistory.length > 0 && (
+                      <div
+                        style={{
+                          display: 'flex',
+                          flexDirection: 'column',
+                          gap: '4px',
+                          maxHeight: '110px',
+                          overflowY: 'auto',
+                          padding: '4px 2px',
+                        }}
+                      >
+                        {refineChatHistory.map((m, idx) => (
+                          <div
+                            key={idx}
+                            style={{
+                              fontSize: '11px',
+                              lineHeight: 1.35,
+                              padding: '5px 8px',
+                              borderRadius: '4px',
+                              background: m.role === 'user' ? '#F1F1F5' : '#FFFFFF',
+                              border: '1px solid rgba(0,0,0,0.08)',
+                              color: '#1D1D1F',
+                            }}
+                          >
+                            <strong>{m.role === 'user' ? 'Você:' : 'IA:'}</strong> {m.text}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                    <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center' }}>
+                      <input
+                        type="text"
+                        value={refineChatInput}
+                        onChange={(e) => setRefineChatInput(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            handleRefineArtWithChat();
+                          }
+                        }}
+                        placeholder='Ex.: "Remover o fundo", "Tirar a fumaça atrás", "Trocar o vestido para bordô"...'
+                        className={styles.formInput}
+                        style={{ flex: 1, minWidth: '220px', fontSize: '11.5px', padding: '6px 9px' }}
+                        disabled={refiningWithChat || generatingArt || removingBg}
+                      />
                       <button
                         type="button"
-                        onClick={() => setRefineChatHistory([])}
-                        className={styles.btnSecondary}
-                        style={{ padding: '2px 7px', fontSize: '10px' }}
-                      >
-                        Limpar histórico
-                      </button>
-                    )}
-                  </div>
-
-                  {refineChatHistory.length > 0 && (
-                    <div
-                      style={{
-                        display: 'flex',
-                        flexDirection: 'column',
-                        gap: '4px',
-                        maxHeight: '110px',
-                        overflowY: 'auto',
-                        padding: '4px 2px',
-                      }}
-                    >
-                      {refineChatHistory.map((m, idx) => (
-                        <div
-                          key={idx}
-                          style={{
-                            fontSize: '11px',
-                            lineHeight: 1.35,
-                            padding: '5px 8px',
-                            borderRadius: '4px',
-                            background: m.role === 'user' ? '#F1F1F5' : '#FFFFFF',
-                            border: '1px solid rgba(0,0,0,0.08)',
-                            color: '#1D1D1F',
-                          }}
-                        >
-                          <strong>{m.role === 'user' ? 'Você:' : 'IA:'}</strong> {m.text}
-                        </div>
-                      ))}
-                    </div>
-                  )}
-
-                  <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center' }}>
-                    <input
-                      type="text"
-                      value={refineChatInput}
-                      onChange={(e) => setRefineChatInput(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter') {
-                          e.preventDefault();
-                          handleRefineArtWithChat();
+                        disabled={
+                          !refineChatInput.trim() || refiningWithChat || generatingArt || removingBg
                         }
-                      }}
-                      placeholder='Ex.: "Remover o fundo", "Tirar a fumaça atrás", "Trocar o vestido para bordô"...'
-                      className={styles.formInput}
-                      style={{ flex: 1, minWidth: '220px', fontSize: '11.5px', padding: '6px 9px' }}
-                      disabled={refiningWithChat || generatingArt || removingBg}
-                    />
-                    <button
-                      type="button"
-                      disabled={
-                        !refineChatInput.trim() || refiningWithChat || generatingArt || removingBg
-                      }
-                      onClick={handleRefineArtWithChat}
-                      className={styles.btnPrimary}
-                      style={{ fontSize: '11.5px', padding: '6px 12px', whiteSpace: 'nowrap' }}
-                    >
-                      {refiningWithChat || generatingArt
-                        ? 'Reajustando...'
-                        : 'Ajustar & Regerar'}
-                    </button>
+                        onClick={handleRefineArtWithChat}
+                        className={styles.btnPrimary}
+                        style={{ fontSize: '11.5px', padding: '6px 12px', whiteSpace: 'nowrap' }}
+                      >
+                        {refiningWithChat || generatingArt
+                          ? 'Reajustando...'
+                          : 'Ajustar & Regerar'}
+                      </button>
+                    </div>
                   </div>
-                </div>
+                )}
 
                 {step6Status && <div className={studioStyles.stepMeta}>{step6Status}</div>}
               </div>
