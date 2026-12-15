@@ -2921,9 +2921,6 @@ export default function AvaMockupStudio({
     <div className={studioStyles.stepBlock}>
       <div className={studioStyles.stepHeader}>
         <div style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-          <span className={studioStyles.stepTitle} style={{ margin: 0 }}>
-            7 -
-          </span>
           <button
             type="button"
             onClick={() => {
@@ -3740,8 +3737,8 @@ export default function AvaMockupStudio({
             </div>
           )}
 
-          {/* Ações Decisórias do Palco */}
-          <div className={styles.flexRowStart} style={{ marginTop: '4px', gap: '8px', flexWrap: 'wrap' }}>
+          {/* Ações Decisórias do Palco (alinhadas à base do Palco para equilíbrio visual) */}
+          <div className={styles.flexRowStart} style={{ marginTop: 'auto', paddingTop: '8px', gap: '10px', flexWrap: 'wrap' }}>
             {studioMode === 'technical' ? (
               <>
                 <button

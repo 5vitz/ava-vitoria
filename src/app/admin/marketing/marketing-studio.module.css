@@ -294,8 +294,8 @@
 .studioLayout {
   display: grid;
   grid-template-columns: 360px 1fr;
-  gap: 18px;
-  align-items: start;
+  gap: 20px;
+  align-items: stretch;
 }
 
 .studioCanvasStage {
@@ -327,21 +327,23 @@
 .studioControls {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 20px;
+  height: 100%;
 }
 
 .colorSwatchesRow {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 10px;
 }
 
 .colorSwatchBtn {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 5px 10px;
-  font-size: 11px;
+  gap: 7px;
+  min-height: 34px;
+  padding: 7px 14px;
+  font-size: 12px;
   font-weight: 600;
   background: #FFFFFF;
   color: #1D1D1F;
@@ -368,13 +370,14 @@
 .sizeChipsRow {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 10px;
 }
 
 .sizeChipBtn {
-  min-width: 36px;
-  padding: 5px 9px;
-  font-size: 11px;
+  min-width: 44px;
+  min-height: 34px;
+  padding: 7px 14px;
+  font-size: 12px;
   font-weight: 700;
   background: #FFFFFF;
   color: #1D1D1F;
