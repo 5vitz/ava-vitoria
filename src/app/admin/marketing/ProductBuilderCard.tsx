@@ -396,8 +396,8 @@ export default function ProductBuilderCard({
             setJuridicoStatus('PENDING');
             setCreationOrigin('import');
             setActiveBuilderTab('finish');
-            setStep6Status(`Arte "${effectiveLabel}" importada, SHA-256 calculado e salva na lista.`);
-            onNotify?.(`Arte "${effectiveLabel}" importada! Seguindo para Acabamento & Registro.`);
+            setStep6Status(`Arte "${effectiveLabel}" importada e salva na lista.`);
+            onNotify?.(`Arte "${effectiveLabel}" importada! Seguindo para Tratamento.`);
             fetch('/api/admin/product-grid', { cache: 'no-store' })
               .then((r) => r.json())
               .then((g) => {
@@ -962,26 +962,57 @@ export default function ProductBuilderCard({
     }
   };
 
-  // Passo 6c: Enviar SHA-256 + Imagem Correspondente + JSON de Escrita para o Depto 01 · Jurídico (OpenTimestamps Bitcoin)
-  const handleSendToJuridico = async () => {
-    if (!artSha256) {
-      onNotify?.('Gere ou carregue uma arte primeiro para calcular o SHA-256.');
+  // Registro Blockchain (SHA-256 da Composição Final Aprovada -> Depto 01 · Jurídico + Central de Arquivos)
+  const handleSendToJuridico = async (override?: {
+    compositionDataUrl?: string;
+    side?: 'front' | 'back';
+  }) => {
+    if (!override?.compositionDataUrl && !artSha256) {
+      onNotify?.('Aplique uma arte ou logo no Palco antes de registrar no Blockchain.');
       return;
     }
     setSendingJuridico(true);
     try {
+      let finalImageUrl = generatedArtUrl;
+      let finalSha256 = artSha256;
+      const sideLabel = override?.side === 'back' ? 'Costas' : 'Frente';
+
+      // Quando chamado pelo Palco com a composição final (Arte + 2ª Camada Logo + Cor), persiste e calcula o SHA-256 real dela
+      if (override?.compositionDataUrl) {
+        const upRes = await fetch('/api/admin/product-grid', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            action: 'UPLOAD_MEDIA',
+            dataUrl: override.compositionDataUrl,
+            prefix: `blockchain_${artworkCode}_${override.side || 'front'}`,
+            label: `${artworkTitle || artworkCode} (Composição Final · ${sideLabel})`,
+            artworkCode,
+          }),
+        });
+        const upData = await upRes.json();
+        if (!upData.success || !upData.sha256 || !upData.url) {
+          throw new Error(upData.error || 'Falha ao gerar SHA-256 da composição final.');
+        }
+        finalImageUrl = upData.url;
+        finalSha256 = upData.sha256;
+        setArtSha256(finalSha256);
+      }
+
       const dossierPayload = JSON.stringify(
         {
           collection: `${collectionName} (${collectionSeason} ${collectionYear})`,
           artworkCode,
           artworkTitle,
           artType,
-          imageSha256: artSha256,
-          imageUrl: generatedArtUrl,
-          compiledPrompt,
-          visualPromptV2: writingPrompt,
-          disabledBlocks: Array.from(disabledBlocks),
-          customKeys: customKeys.filter((k) => k.enabled),
+          side: override?.side || 'front',
+          imageSha256: finalSha256,
+          imageUrl: finalImageUrl,
+          compiledPrompt: creationOrigin === 'create' ? compiledPrompt : undefined,
+          visualPromptV2: creationOrigin === 'create' ? writingPrompt : undefined,
+          disabledBlocks: creationOrigin === 'create' ? Array.from(disabledBlocks) : undefined,
+          customKeys:
+            creationOrigin === 'create' ? customKeys.filter((k) => k.enabled) : undefined,
           stampedAt: new Date().toISOString(),
         },
         null,
@@ -999,8 +1030,8 @@ export default function ProductBuilderCard({
           label: docLabel,
           fileName: docFileName,
           textContent: dossierPayload,
-          imageUrl: generatedArtUrl,
-          imageSha256: artSha256,
+          imageUrl: finalImageUrl,
+          imageSha256: finalSha256,
           sourceType: 'ATELIER_PILOT',
         }),
       });
@@ -1009,7 +1040,7 @@ export default function ProductBuilderCard({
         throw new Error(data.error || 'Erro ao enviar registro para o Jurídico.');
       }
 
-      // Protocola também no Cofre Arquivados > Artes (destinatário Flávio · Depto 01 · Jurídico)
+      // Protocola também na Central de Arquivos > Artes (destinatário Flávio · Depto 01 · Jurídico)
       try {
         await fetch('/api/admin/boardroom/messages', {
           method: 'POST',
@@ -1021,8 +1052,8 @@ export default function ProductBuilderCard({
             recipients: ['Flávio · 01 Jurídico'],
             copySender: true,
             subject: `[📁 ARTES] ${artworkTitle} (${artworkCode}) · SHA-256`,
-            content: `Par probatório (SHA-256 + Imagem Correspondente) da arte "${artworkTitle}" (${artworkCode}) ancorado no Depto 01 · Jurídico (Blockchain Bitcoin). SHA-256: ${artSha256}`,
-            attachmentUrl: generatedArtUrl,
+            content: `Par probatório (SHA-256 + Composição Final ${sideLabel}) da obra "${artworkTitle}" (${artworkCode}) ancorado no Depto 01 · Jurídico (Blockchain Bitcoin). SHA-256: ${finalSha256}`,
+            attachmentUrl: finalImageUrl,
             attachmentName: `${artworkCode}_${safeTitle}.png`,
             attachmentMime: 'image/png',
           }),
@@ -1038,16 +1069,16 @@ export default function ProductBuilderCard({
         body: JSON.stringify({
           action: 'MARK_JURIDICO_SENT',
           artworkCode,
-          sha256Hash: artSha256,
+          sha256Hash: finalSha256,
         }),
       });
 
       setJuridicoStatus('REGISTERED_OTS');
-      setStep6Status('Par SHA-256 + Imagem Correspondente ancorado no Depto 01 · Jurídico e salvo na Central de Arquivos > Artes.');
-      onNotify?.('Par SHA-256 + Imagem registrado no Jurídico e salvo na Central de Arquivos > Artes!');
+      setStep6Status('Composição final registrada no Blockchain (Depto 01 · Jurídico) e salva na Central de Arquivos > Artes.');
+      onNotify?.('Composição final registrada no Blockchain (SHA-256 enviado ao Depto 01 · Jurídico)!');
       loadGridItems();
     } catch (err: any) {
-      onNotify?.(err?.message || 'Erro ao enviar para o Jurídico.');
+      onNotify?.(err?.message || 'Erro ao registrar no Blockchain.');
     } finally {
       setSendingJuridico(false);
     }
@@ -1390,12 +1421,22 @@ export default function ProductBuilderCard({
                     fontWeight: 600,
                     padding: '2px 8px',
                     borderRadius: '3px',
-                    background: artSha256 ? 'rgba(22, 163, 74, 0.12)' : 'rgba(0,0,0,0.06)',
-                    color: artSha256 ? '#166534' : '#52525B',
-                    border: artSha256 ? '1px solid rgba(22, 163, 74, 0.35)' : '1px solid rgba(0,0,0,0.10)',
+                    background:
+                      juridicoStatus === 'REGISTERED_OTS'
+                        ? 'rgba(22, 163, 74, 0.12)'
+                        : 'rgba(0,0,0,0.06)',
+                    color: juridicoStatus === 'REGISTERED_OTS' ? '#166534' : '#52525B',
+                    border:
+                      juridicoStatus === 'REGISTERED_OTS'
+                        ? '1px solid rgba(22, 163, 74, 0.35)'
+                        : '1px solid rgba(0,0,0,0.10)',
                   }}
                 >
-                  {artSha256 ? 'Arte + SHA-256 ✓' : 'Sem Arte'}
+                  {juridicoStatus === 'REGISTERED_OTS'
+                    ? 'Blockchain ✓'
+                    : generatedArtUrl
+                    ? 'Arte Pronta'
+                    : 'Sem Arte'}
                 </span>
               </div>
             </div>
@@ -1405,13 +1446,13 @@ export default function ProductBuilderCard({
                 ? ([
                     { id: 'briefing', label: '1 · Origem da Obra' },
                     { id: 'prompt', label: '2 · Prompt to Image' },
-                    { id: 'finish', label: '3 · Acabamento & Registro' },
+                    { id: 'finish', label: '3 · Tratamento' },
                     { id: 'studio', label: '4 · Palco (Técnico | Artístico)' },
                     { id: 'grid', label: `5 · Grade de Produtos (${gridItems.length})` },
                   ] as const)
                 : ([
                     { id: 'briefing', label: '1 · Origem da Obra' },
-                    { id: 'finish', label: '2 · Acabamento & Registro' },
+                    { id: 'finish', label: '2 · Tratamento' },
                     { id: 'studio', label: '3 · Palco (Técnico | Artístico)' },
                     { id: 'grid', label: `4 · Grade de Produtos (${gridItems.length})` },
                   ] as const)
@@ -1501,7 +1542,7 @@ export default function ProductBuilderCard({
                 >
                   <span style={{ fontSize: '13px', fontWeight: 700 }}>1 · Importar Arte</span>
                   <span style={{ fontSize: '11.5px', fontWeight: 400, opacity: 0.85 }}>
-                    Já tenho o arquivo pronto (PNG, JPG ou WEBP) — pula direto para Acabamento &amp; Registro.
+                    Já tenho o arquivo pronto (PNG, JPG ou WEBP) — pula direto para Tratamento.
                   </span>
                 </button>
 
@@ -1534,7 +1575,7 @@ export default function ProductBuilderCard({
                 <div className={studioStyles.stepHeader}>
                   <h3 className={studioStyles.stepTitle}>Importar Arquivo da Arte</h3>
                   <span className={studioStyles.stepMeta}>
-                    Ao importar, a obra é salva com o nome definido acima e segue para Acabamento &amp; Registro.
+                    Ao importar, a obra é salva com o nome definido acima e segue para Tratamento.
                   </span>
                 </div>
 
@@ -1949,7 +1990,7 @@ export default function ProductBuilderCard({
           )}
             <div className={styles.flexRowBetween} style={{ gap: '8px', flexWrap: 'wrap' }}>
               <span className={studioStyles.stepMeta}>
-                Prompt compilado pronto — gere a imagem e siga para Acabamento &amp; Registro.
+                Prompt compilado pronto — gere a imagem e siga para Tratamento.
               </span>
               <button
                 type="button"
@@ -1960,12 +2001,12 @@ export default function ProductBuilderCard({
                 }}
                 className={styles.btnPrimary}
               >
-                {generatingArt ? 'Gerando Arte...' : 'Gerar Imagem (Magnific) & Ir p/ Acabamento ➔'}
+                {generatingArt ? 'Gerando Arte...' : 'Gerar Imagem (Magnific) & Ir p/ Tratamento ➔'}
               </button>
             </div>
           </div>
 
-          {/* ABA · ACABAMENTO & REGISTRO */}
+          {/* ABA · TRATAMENTO (LIMPO: PRÉVIA DA ARTE + TRATAMENTO ANTES DO PALCO) */}
           <div
             style={{
               display: activeBuilderTab === 'finish' ? 'flex' : 'none',
@@ -1976,7 +2017,7 @@ export default function ProductBuilderCard({
           <div className={studioStyles.stepBlock}>
             <div className={studioStyles.stepHeader}>
               <h3 className={studioStyles.stepTitle}>
-                Acabamento &amp; Registro — {artworkTitle || 'Sem nome'} ({artworkCode || 'SEM-COD'})
+                Tratamento — {artworkTitle || 'Sem nome'} ({artworkCode || 'SEM-COD'})
               </h3>
               <div className={styles.flexRowStart}>
                 {generatedArtUrl && (
@@ -1992,82 +2033,25 @@ export default function ProductBuilderCard({
             </div>
 
             <div className={studioStyles.artStageRow}>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                <div style={{ display: 'inline-flex', gap: '4px', flexWrap: 'wrap' }}>
-                  <button
-                    type="button"
-                    onClick={() => setStep6PreviewMode('a3_live')}
-                    className={`${studioStyles.artTypeBtn} ${
-                      step6PreviewMode === 'a3_live' ? studioStyles.artTypeBtnActive : ''
-                    }`}
-                    style={{ padding: '2px 8px', fontSize: '10.5px' }}
-                    title="Espelho ao vivo da prancha A3 (29×42cm · 300 DPI · PNG transparente) refletindo o Palco"
-                  >
-                    Prancha A3 Dimona (Ao Vivo)
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setStep6PreviewMode('original')}
-                    className={`${studioStyles.artTypeBtn} ${
-                      step6PreviewMode === 'original' ? studioStyles.artTypeBtnActive : ''
-                    }`}
-                    style={{ padding: '2px 8px', fontSize: '10.5px' }}
-                    title="Visualizar a imagem original bruta"
-                  >
-                    Arte Original
-                  </button>
-                </div>
-
-                <div
-                  className={studioStyles.artPreviewBox}
-                  style={
-                    step6PreviewMode === 'a3_live'
-                      ? {
-                          aspectRatio: '29 / 42',
-                          backgroundImage:
-                            'linear-gradient(45deg, #E4E4E7 25%, transparent 25%), linear-gradient(-45deg, #E4E4E7 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #E4E4E7 75%), linear-gradient(-45deg, transparent 75%, #E4E4E7 75%)',
-                          backgroundSize: '14px 14px',
-                          backgroundPosition: '0 0, 0 7px, 7px -7px, -7px 0',
-                          backgroundColor: '#F4F4F5',
-                        }
-                      : undefined
-                  }
-                >
-                  {step6PreviewMode === 'a3_live' && liveA3Preview?.dataUrl ? (
-                    <img
-                      src={liveA3Preview.dataUrl}
-                      alt={`Prancha A3 ${artworkTitle}`}
-                      className={studioStyles.artPreviewImg}
-                      style={{ width: '100%', height: '100%', objectFit: 'contain' }}
-                    />
-                  ) : generatedArtUrl ? (
-                    <img
-                      src={generatedArtUrl}
-                      alt={artworkTitle}
-                      className={studioStyles.artPreviewImg}
-                    />
-                  ) : (
-                    <span className={studioStyles.stepMeta}>
-                      {step6PreviewMode === 'a3_live' ? 'Prancha A3 (PNG Transparente)' : 'Prévia da Arte'}
-                    </span>
-                  )}
-                </div>
-
-                {step6PreviewMode === 'a3_live' && liveA3Preview && (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-                    <span style={{ fontSize: '10px', color: '#52525B' }}>
-                      {liveA3Preview.label} · {liveA3Preview.widthPx}×{liveA3Preview.heightPx}px · PNG Transparente
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => exportA3PngRef.current?.()}
-                      className={styles.btnSecondary}
-                      style={{ padding: '4px 8px', fontSize: '11px', width: '100%' }}
-                      title="Baixa o PNG transparente exato em A3 300 DPI pronto para enviar à Dimona"
-                    >
-                      Baixar PNG A3 300 DPI (Dimona)
-                    </button>
-                  </div>
+              <div
+                className={studioStyles.artPreviewBox}
+                style={{
+                  backgroundImage:
+                    'linear-gradient(45deg, #E4E4E7 25%, transparent 25%), linear-gradient(-45deg, #E4E4E7 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #E4E4E7 75%), linear-gradient(-45deg, transparent 75%, #E4E4E7 75%)',
+                  backgroundSize: '14px 14px',
+                  backgroundPosition: '0 0, 0 7px, 7px -7px, -7px 0',
+                  backgroundColor: '#F4F4F5',
+                }}
+              >
+                {generatedArtUrl ? (
+                  <img
+                    src={generatedArtUrl}
+                    alt={artworkTitle}
+                    className={studioStyles.artPreviewImg}
+                    style={{ width: '100%', height: '100%', objectFit: 'contain' }}
+                  />
+                ) : (
+                  <span className={studioStyles.stepMeta}>Prévia da Arte</span>
                 )}
               </div>
 
@@ -2099,7 +2083,7 @@ export default function ProductBuilderCard({
                     disabled={convertingBw || !generatedArtUrl || generatingArt || removingBg}
                     onClick={handleConvertBlackAndWhite}
                     className={styles.btnSecondary}
-                    title="Converte exatamente esta imagem para Preto & Branco Alto Contraste preservando 100% da pose e transparência (+ novo SHA-256)"
+                    title="Converte exatamente esta imagem para Preto & Branco Alto Contraste preservando 100% da pose e transparência"
                   >
                     {convertingBw ? 'Convertendo P&B...' : 'P&B Alto Contraste'}
                   </button>
@@ -2110,31 +2094,9 @@ export default function ProductBuilderCard({
                     onClick={handleUpscale300Dpi}
                     className={styles.btnSecondary}
                   >
-                    {upscalingArt ? 'Processando 300 DPI...' : 'Upscale 300 DPI Dimona'}
-                  </button>
-
-                  <button
-                    type="button"
-                    disabled={sendingJuridico || !artSha256}
-                    onClick={handleSendToJuridico}
-                    className={styles.btnSecondary}
-                  >
-                    {sendingJuridico
-                      ? 'Enviando ao Jurídico...'
-                      : juridicoStatus === 'REGISTERED_OTS'
-                      ? 'Registrado no Jurídico ✓'
-                      : 'Enviar SHA-256 ao Jurídico'}
+                    {upscalingArt ? 'Processando 300 DPI...' : 'Upscale 300 DPI'}
                   </button>
                 </div>
-
-                {artSha256 && (
-                  <div>
-                    <label className={styles.formLabel}>
-                      SHA-256 — {artworkTitle || 'Sem nome'} ({artworkCode || 'SEM-COD'})
-                    </label>
-                    <div className={studioStyles.shaBox}>{artSha256}</div>
-                  </div>
-                )}
 
                 {/* Chat de Reajuste Criativo: exclusivo do caminho Criar Arte (Prompt to Image) */}
                 {creationOrigin === 'create' && (
@@ -2151,7 +2113,7 @@ export default function ProductBuilderCard({
                   >
                     <div className={styles.flexRowBetween} style={{ gap: '6px', flexWrap: 'wrap' }}>
                       <span style={{ fontSize: '11.5px', fontWeight: 700, color: '#1D1D1F' }}>
-                        Chat de Reajuste Criativo (IA ➔ Prompt de Escrita ➔ Nova Imagem + SHA-256)
+                        Chat de Reajuste Criativo (IA ➔ Prompt de Escrita ➔ Nova Imagem)
                       </span>
                       {refineChatHistory.length > 0 && (
                         <button
@@ -2234,9 +2196,8 @@ export default function ProductBuilderCard({
           </div>
           </div>
 
-          {/* ABA 4 · STUDIO (TÉCNICO | ARTÍSTICO) — mantido montado para o Espelho Ao Vivo A3 funcionar em tempo real */}
+          {/* ABA · PALCO (TÉCNICO | ARTÍSTICO) */}
           <div style={{ display: activeBuilderTab === 'studio' ? 'block' : 'none' }}>
-          {/* PASSO 7 · AVAMOCKUPSTUDIO (TEMPLATES POR FORNECEDOR + 2ª CAMADA LOGO) */}
           <AvaMockupStudio
             key={`studio-${artworkCode}`}
             collectionName={collectionName}
@@ -2257,6 +2218,8 @@ export default function ProductBuilderCard({
             }}
             onLiveA3Preview={setLiveA3Preview}
             exportA3PngRef={exportA3PngRef}
+            onRegisterBlockchain={handleSendToJuridico}
+            registeringBlockchain={sendingJuridico}
           />
           </div>
 

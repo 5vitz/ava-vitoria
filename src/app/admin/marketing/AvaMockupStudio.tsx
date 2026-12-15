@@ -44,6 +44,11 @@ interface AvaMockupStudioProps {
   onGridSaved: (items: ProductGridItem[], message: string) => void;
   onLiveA3Preview?: (preview: LiveA3PreviewPayload | null) => void;
   exportA3PngRef?: React.MutableRefObject<(() => void) | null>;
+  onRegisterBlockchain?: (payload: {
+    compositionDataUrl: string;
+    side: 'front' | 'back';
+  }) => Promise<void> | void;
+  registeringBlockchain?: boolean;
 }
 
 type LayerColorTint = null | 'WHITE' | 'BLACK' | number;
@@ -606,6 +611,8 @@ export default function AvaMockupStudio({
   onGridSaved,
   onLiveA3Preview,
   exportA3PngRef,
+  onRegisterBlockchain,
+  registeringBlockchain,
 }: AvaMockupStudioProps) {
   // Template de Fornecedor (Altura, Largura, Resolução e Área Útil)
   const [selectedSupplierId, setSelectedSupplierId] = useState<string>(
@@ -3984,6 +3991,40 @@ export default function AvaMockupStudio({
               Baixar Arte Fábrica ({activeSide === 'front' ? 'Frente' : 'Costas'} · PNG {supplierTemplate.dpi} DPI)
             </button>
 
+            {onRegisterBlockchain && (
+              <button
+                type="button"
+                disabled={
+                  Boolean(registeringBlockchain) ||
+                  savingGrid ||
+                  (!(placement[activeSide].enabled && effectiveArtworkImageUrl) && !logoLayers[activeSide])
+                }
+                onClick={() => {
+                  const w = supplierTemplate.exportWidthPx || 3508;
+                  const h = supplierTemplate.exportHeightPx || 4961;
+                  const sheet = renderA3SheetCanvas(w, h);
+                  if (!sheet) {
+                    setStatusMsg(
+                      `Nenhuma arte ou logo ativa na ${activeSide === 'front' ? 'Frente' : 'Costas'} para registrar no Blockchain.`
+                    );
+                    return;
+                  }
+                  void onRegisterBlockchain({
+                    compositionDataUrl: sheet.toDataURL('image/png'),
+                    side: activeSide,
+                  });
+                }}
+                className={styles.btnSecondary}
+                title="Gera o SHA-256 oficial da composição final aprovada (Arte + Logo) e envia o par probatório ao Depto 01 · Jurídico (Blockchain)"
+              >
+                {registeringBlockchain
+                  ? 'Registrando no Blockchain...'
+                  : juridicoStatus === 'REGISTERED_OTS'
+                  ? 'Registrado no Blockchain ✓'
+                  : 'Registro Blockchain (Jurídico)'}
+              </button>
+            )}
+
             <button
               type="button"
               disabled={savingGrid}
@@ -3994,6 +4035,17 @@ export default function AvaMockupStudio({
               Limpar Palco
             </button>
           </div>
+
+          {sha256Hash && juridicoStatus === 'REGISTERED_OTS' && (
+            <div style={{ marginTop: '4px' }}>
+              <label className={styles.formLabel} style={{ fontSize: '10.5px', marginBottom: '2px' }}>
+                SHA-256 Registrado no Blockchain — {artworkTitle || 'Sem nome'} ({artworkCode || 'SEM-COD'})
+              </label>
+              <div className={studioStyles.shaBox} style={{ fontSize: '10.5px' }}>
+                {sha256Hash}
+              </div>
+            </div>
+          )}
 
           {statusMsg && <div className={studioStyles.stepMeta}>{statusMsg}</div>}
         </div>
