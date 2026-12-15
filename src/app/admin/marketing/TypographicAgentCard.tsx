@@ -15,6 +15,7 @@ interface TypographicAgentCardProps {
   hasActiveStudioArt: boolean;
   onSendToStudio: (payload: IncomingTypoArtPayload) => void;
   onNotify?: (msg: string) => void;
+  embedded?: boolean;
 }
 
 interface ChatMessage {
@@ -220,9 +221,10 @@ export default function TypographicAgentCard({
   hasActiveStudioArt,
   onSendToStudio,
   onNotify,
+  embedded = false,
 }: TypographicAgentCardProps) {
-  // Card retrátil (nasce recolhido por padrão no Depto 07)
-  const [openCard, setOpenCard] = useState(false);
+  // Card retrátil quando standalone; sempre aberto quando integrado no fluxo único
+  const [openCard, setOpenCard] = useState(Boolean(embedded));
 
   // Sub-painel retrátil da Base de Conhecimento Viva
   const [openKb, setOpenKb] = useState(false);
@@ -681,35 +683,39 @@ export default function TypographicAgentCard({
     }
   };
 
+  const isExpanded = embedded || openCard;
+
   return (
-    <section className={styles.moduleCard}>
-      <div
-        className={styles.accordionHeaderBar}
-        onClick={() => setOpenCard((v) => !v)}
-      >
-        <div className={styles.accordionTitleGroup}>
-          <h2 className={styles.cardHeadingNoBorder}>
-            TIPOGRAFIA - Agente Tipográfico, Filosofia AVA &amp; Fontes
-          </h2>
-        </div>
+    <section className={embedded ? undefined : styles.moduleCard}>
+      {!embedded && (
+        <div
+          className={styles.accordionHeaderBar}
+          onClick={() => setOpenCard((v) => !v)}
+        >
+          <div className={styles.accordionTitleGroup}>
+            <h2 className={styles.cardHeadingNoBorder}>
+              TIPOGRAFIA - Agente Tipográfico, Filosofia AVA &amp; Fontes
+            </h2>
+          </div>
 
-        <div className={styles.accordionRightGroup} onClick={(e) => e.stopPropagation()}>
-          <button
-            type="button"
-            onClick={() => setOpenCard((v) => !v)}
-            className={`${styles.accordionToggleBtn} ${
-              openCard ? styles.accordionToggleBtnOpen : ''
-            }`}
-            aria-label={openCard ? 'Recolher' : 'Expandir'}
-            title={openCard ? 'Recolher' : 'Expandir'}
-          >
-            {openCard ? '▴' : '▾'}
-          </button>
+          <div className={styles.accordionRightGroup} onClick={(e) => e.stopPropagation()}>
+            <button
+              type="button"
+              onClick={() => setOpenCard((v) => !v)}
+              className={`${styles.accordionToggleBtn} ${
+                openCard ? styles.accordionToggleBtnOpen : ''
+              }`}
+              aria-label={openCard ? 'Recolher' : 'Expandir'}
+              title={openCard ? 'Recolher' : 'Expandir'}
+            >
+              {openCard ? '▴' : '▾'}
+            </button>
+          </div>
         </div>
-      </div>
+      )}
 
-      {openCard && (
-        <div className={styles.accordionBody} style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+      {isExpanded && (
+        <div className={embedded ? undefined : styles.accordionBody} style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
           {/* 1. SUB-PAINEL RETRÁTIL · BASE DE CONHECIMENTO VIVA DA AVA */}
           <div
             style={{

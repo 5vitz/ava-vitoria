@@ -18,6 +18,7 @@ import {
 import { setRuntimeDimonaSkuTable } from '@/lib/dimonaSkuCatalog';
 import AvaMockupStudio, { type LiveA3PreviewPayload } from './AvaMockupStudio';
 import ProductGridGallery from './ProductGridGallery';
+import TypographicAgentCard from './TypographicAgentCard';
 
 interface MagnificRefItem {
   id: string;
@@ -122,32 +123,40 @@ export default function ProductBuilderCard({
     onActiveArtChange?.(Boolean(generatedArtUrl));
   }, [generatedArtUrl, onActiveArtChange]);
 
+  const handleReceiveTypoArt = useCallback(
+    (payload: IncomingTypoArtPayload) => {
+      if (payload.mode === 'replace') {
+        setArtType('TYPOGRAPHY');
+        const isDefaultTitle = !artworkTitle.trim() || /^Obra\s+\d+$/i.test(artworkTitle.trim());
+        if (isDefaultTitle && payload.title) {
+          setArtworkTitle(payload.title);
+        }
+        setGeneratedArtUrl(payload.frontImageUrl || payload.backImageUrl || '');
+        setBackArtUrl(payload.backImageUrl || '');
+        setOverlayTypoArt(null);
+        setArtSha256(payload.sha256 || '');
+        setJuridicoStatus('PENDING');
+        setStep6Status('Frase 300 DPI pronta no Palco!');
+      } else {
+        setOverlayTypoArt({
+          id: payload.id,
+          frontUrl: payload.frontImageUrl,
+          backUrl: payload.backImageUrl,
+        });
+        setStep6Status('Frase 300 DPI sobreposta como 2ª camada no Palco!');
+      }
+      setOpenCard(true);
+      setActiveBuilderTab('studio');
+    },
+    [artworkTitle]
+  );
+
   useEffect(() => {
     if (!incomingTypoArt || !incomingTypoArt.id) return;
     if (lastTypoPayloadIdRef.current === incomingTypoArt.id) return;
     lastTypoPayloadIdRef.current = incomingTypoArt.id;
-
-    if (incomingTypoArt.mode === 'replace') {
-      setArtType('TYPOGRAPHY');
-      setArtworkTitle(incomingTypoArt.title || 'Frase Autoral AVA');
-      setArtworkCode(`TP${String(Date.now()).slice(-2)}`);
-      setGeneratedArtUrl(incomingTypoArt.frontImageUrl || incomingTypoArt.backImageUrl || '');
-      setBackArtUrl(incomingTypoArt.backImageUrl || '');
-      setOverlayTypoArt(null);
-      setArtSha256(incomingTypoArt.sha256 || '');
-      setJuridicoStatus('PENDING');
-      setStep6Status('Frase 300 DPI recebida do Agente Tipográfico — pronta no Studio!');
-    } else {
-      setOverlayTypoArt({
-        id: incomingTypoArt.id,
-        frontUrl: incomingTypoArt.frontImageUrl,
-        backUrl: incomingTypoArt.backImageUrl,
-      });
-      setStep6Status('Frase 300 DPI sobreposta como camada combinável no Studio!');
-    }
-    setOpenCard(true);
-    setActiveBuilderTab('studio');
-  }, [incomingTypoArt]);
+    handleReceiveTypoArt(incomingTypoArt);
+  }, [incomingTypoArt, handleReceiveTypoArt]);
   const [juridicoStatus, setJuridicoStatus] = useState<'PENDING' | 'SENT' | 'REGISTERED_OTS'>(
     'PENDING'
   );
@@ -157,9 +166,11 @@ export default function ProductBuilderCard({
   const [liveA3Preview, setLiveA3Preview] = useState<LiveA3PreviewPayload | null>(null);
   const exportA3PngRef = useRef<(() => void) | null>(null);
   const [activeBuilderTab, setActiveBuilderTab] = useState<
-    'briefing' | 'prompt' | 'finish' | 'studio' | 'grid'
+    'briefing' | 'prompt' | 'typo' | 'finish' | 'studio' | 'grid'
   >('briefing');
-  const [creationOrigin, setCreationOrigin] = useState<'import' | 'create' | null>(null);
+  const [creationOrigin, setCreationOrigin] = useState<
+    'create_image' | 'create_phrase' | 'import' | null
+  >(null);
   const [isDraggingImportFile, setIsDraggingImportFile] = useState(false);
   const [removingBg, setRemovingBg] = useState(false);
   const [convertingBw, setConvertingBw] = useState(false);
@@ -1008,11 +1019,11 @@ export default function ProductBuilderCard({
           side: override?.side || 'front',
           imageSha256: finalSha256,
           imageUrl: finalImageUrl,
-          compiledPrompt: creationOrigin === 'create' ? compiledPrompt : undefined,
-          visualPromptV2: creationOrigin === 'create' ? writingPrompt : undefined,
-          disabledBlocks: creationOrigin === 'create' ? Array.from(disabledBlocks) : undefined,
+          compiledPrompt: creationOrigin === 'create_image' ? compiledPrompt : undefined,
+          visualPromptV2: creationOrigin === 'create_image' ? writingPrompt : undefined,
+          disabledBlocks: creationOrigin === 'create_image' ? Array.from(disabledBlocks) : undefined,
           customKeys:
-            creationOrigin === 'create' ? customKeys.filter((k) => k.enabled) : undefined,
+            creationOrigin === 'create_image' ? customKeys.filter((k) => k.enabled) : undefined,
           stampedAt: new Date().toISOString(),
         },
         null,
@@ -1283,7 +1294,7 @@ export default function ProductBuilderCard({
       >
         <div className={styles.accordionTitleGroup}>
           <h2 className={styles.cardHeadingNoBorder}>
-            PRODUTO - Prompt to Image, Studio &amp; Grade
+            PRODUTO - Criação, Palco &amp; Grade
           </h2>
         </div>
 
@@ -1403,18 +1414,6 @@ export default function ProductBuilderCard({
                   </>
                 )}
 
-                {(generatedArtUrl || creationOrigin !== null) && (
-                  <button
-                    type="button"
-                    onClick={handleStartNewArtwork}
-                    className={styles.btnSecondary}
-                    style={{ padding: '4px 9px', fontSize: '11px' }}
-                    title="Inicia uma nova obra do zero no Passo 1 (preservando tudo que foi salvo)"
-                  >
-                    + Nova Obra
-                  </button>
-                )}
-
                 <span
                   style={{
                     fontSize: '10.5px',
@@ -1442,13 +1441,20 @@ export default function ProductBuilderCard({
             </div>
 
             <div className={studioStyles.artTypeBar} style={{ gap: '6px' }}>
-              {(creationOrigin === 'create'
+              {(creationOrigin === 'create_image'
                 ? ([
                     { id: 'briefing', label: '1 · Origem da Obra' },
                     { id: 'prompt', label: '2 · Prompt to Image' },
                     { id: 'finish', label: '3 · Tratamento' },
                     { id: 'studio', label: '4 · Palco (Técnico | Artístico)' },
                     { id: 'grid', label: `5 · Grade de Produtos (${gridItems.length})` },
+                  ] as const)
+                : creationOrigin === 'create_phrase'
+                ? ([
+                    { id: 'briefing', label: '1 · Origem da Obra' },
+                    { id: 'typo', label: '2 · Agente Tipográfico' },
+                    { id: 'studio', label: '3 · Palco (Técnico | Artístico)' },
+                    { id: 'grid', label: `4 · Grade de Produtos (${gridItems.length})` },
                   ] as const)
                 : ([
                     { id: 'briefing', label: '1 · Origem da Obra' },
@@ -1472,7 +1478,7 @@ export default function ProductBuilderCard({
             </div>
           </div>
 
-          {/* PASSO 1 · ORIGEM DA OBRA (IDENTIDADE ÚNICA + IMPORTAR ARTE | CRIAR ARTE) */}
+          {/* PASSO 1 · ORIGEM DA OBRA (IDENTIDADE ÚNICA + 3 CATEGORIAS) */}
           <div
             style={{
               display: activeBuilderTab === 'briefing' ? 'flex' : 'none',
@@ -1484,9 +1490,22 @@ export default function ProductBuilderCard({
             <div className={studioStyles.stepBlock}>
               <div className={studioStyles.stepHeader}>
                 <h3 className={studioStyles.stepTitle}>Identidade da Obra</h3>
-                <span className={studioStyles.stepMeta}>
-                  Definida aqui e herdada em todos os passos · Coleção: {collectionName}
-                </span>
+                <div className={styles.flexRowStart}>
+                  <span className={studioStyles.stepMeta}>
+                    Herdada em todos os passos · Coleção: {collectionName}
+                  </span>
+                  {(generatedArtUrl || creationOrigin !== null) && (
+                    <button
+                      type="button"
+                      onClick={handleStartNewArtwork}
+                      className={styles.btnSecondary}
+                      style={{ padding: '4px 10px', fontSize: '11px' }}
+                      title="Limpa os campos para iniciar uma nova obra do zero (preservando tudo que foi salvo)"
+                    >
+                      + Nova Obra
+                    </button>
+                  )}
+                </div>
               </div>
               <div className={styles.autoGridSmall}>
                 <div>
@@ -1512,7 +1531,7 @@ export default function ProductBuilderCard({
               </div>
             </div>
 
-            {/* SELETOR SOBERANO: IMPORTAR ARTE vs. CRIAR ARTE (PROMPT TO IMAGE) */}
+            {/* SELETOR SOBERANO DE 3 CATEGORIAS */}
             <div className={studioStyles.stepBlock}>
               <div className={studioStyles.stepHeader}>
                 <h3 className={studioStyles.stepTitle}>Como deseja iniciar esta obra?</h3>
@@ -1521,10 +1540,55 @@ export default function ProductBuilderCard({
               <div
                 style={{
                   display: 'grid',
-                  gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))',
+                  gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))',
                   gap: '10px',
                 }}
               >
+                <button
+                  type="button"
+                  onClick={() => setCreationOrigin('create_image')}
+                  className={`${studioStyles.artTypeBtn} ${
+                    creationOrigin === 'create_image' ? studioStyles.artTypeBtnActive : ''
+                  }`}
+                  style={{
+                    display: 'flex',
+                    flexDirection: 'column',
+                    alignItems: 'flex-start',
+                    textAlign: 'left',
+                    gap: '4px',
+                    padding: '14px 16px',
+                  }}
+                >
+                  <span style={{ fontSize: '13px', fontWeight: 700 }}>1 · Criar Imagem</span>
+                  <span style={{ fontSize: '11.5px', fontWeight: 400, opacity: 0.85 }}>
+                    Escolher referência visual, Prompt to Image e criar a arte com IA.
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCreationOrigin('create_phrase');
+                    setActiveBuilderTab('typo');
+                  }}
+                  className={`${studioStyles.artTypeBtn} ${
+                    creationOrigin === 'create_phrase' ? studioStyles.artTypeBtnActive : ''
+                  }`}
+                  style={{
+                    display: 'flex',
+                    flexDirection: 'column',
+                    alignItems: 'flex-start',
+                    textAlign: 'left',
+                    gap: '4px',
+                    padding: '14px 16px',
+                  }}
+                >
+                  <span style={{ fontSize: '13px', fontWeight: 700 }}>2 · Criar Frase</span>
+                  <span style={{ fontSize: '11.5px', fontWeight: 400, opacity: 0.85 }}>
+                    Agente Tipográfico AVA: frases autorais, fontes e PNG 300 DPI direto no Palco.
+                  </span>
+                </button>
+
                 <button
                   type="button"
                   onClick={() => setCreationOrigin('import')}
@@ -1540,36 +1604,15 @@ export default function ProductBuilderCard({
                     padding: '14px 16px',
                   }}
                 >
-                  <span style={{ fontSize: '13px', fontWeight: 700 }}>1 · Importar Arte</span>
+                  <span style={{ fontSize: '13px', fontWeight: 700 }}>3 · Importar Arquivo</span>
                   <span style={{ fontSize: '11.5px', fontWeight: 400, opacity: 0.85 }}>
-                    Já tenho o arquivo pronto (PNG, JPG ou WEBP) — pula direto para Tratamento.
-                  </span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setCreationOrigin('create')}
-                  className={`${studioStyles.artTypeBtn} ${
-                    creationOrigin === 'create' ? studioStyles.artTypeBtnActive : ''
-                  }`}
-                  style={{
-                    display: 'flex',
-                    flexDirection: 'column',
-                    alignItems: 'flex-start',
-                    textAlign: 'left',
-                    gap: '4px',
-                    padding: '14px 16px',
-                  }}
-                >
-                  <span style={{ fontSize: '13px', fontWeight: 700 }}>2 · Criar Arte (Prompt to Image)</span>
-                  <span style={{ fontSize: '11.5px', fontWeight: 400, opacity: 0.85 }}>
-                    Escolher referência visual, gerar prompt estruturado e criar a imagem com IA.
+                    PNG, JPG ou WEBP pronto (imagem ou frase) — pula direto para Tratamento.
                   </span>
                 </button>
               </div>
             </div>
 
-            {/* CAMINHO A: IMPORTAR ARTE PRONTA */}
+            {/* CAMINHO C: IMPORTAR ARQUIVO PRONTO */}
             {creationOrigin === 'import' && (
               <div className={studioStyles.stepBlock}>
                 <div className={studioStyles.stepHeader}>
@@ -1608,7 +1651,7 @@ export default function ProductBuilderCard({
                   }}
                 >
                   <span style={{ fontSize: '13px', fontWeight: 700, color: '#1D1D1F' }}>
-                    Clique para escolher ou arraste a arte pronta aqui
+                    Clique para escolher ou arraste o arquivo pronto aqui
                   </span>
                   <span style={{ fontSize: '11.5px', color: '#52525B' }}>
                     PNG (recomendado com fundo transparente), JPG ou WEBP
@@ -1626,8 +1669,8 @@ export default function ProductBuilderCard({
               </div>
             )}
 
-            {/* CAMINHO B: CRIAR ARTE (PROMPT TO IMAGE) */}
-            {creationOrigin === 'create' && (
+            {/* CAMINHO A: CRIAR IMAGEM (PROMPT TO IMAGE) */}
+            {creationOrigin === 'create_image' && (
               <>
                 <div className={studioStyles.stepBlock}>
                   <div className={studioStyles.stepHeader}>
@@ -2006,6 +2049,25 @@ export default function ProductBuilderCard({
             </div>
           </div>
 
+          {/* ABA · AGENTE TIPOGRÁFICO (INTEGRADO AO CAMINHO CRIAR FRASE) */}
+          <div
+            style={{
+              display: activeBuilderTab === 'typo' ? 'flex' : 'none',
+              flexDirection: 'column',
+              gap: '14px',
+            }}
+          >
+            <TypographicAgentCard
+              embedded
+              collectionName={collectionName}
+              collectionTheme={collectionTheme}
+              collectionConcept={collectionConcept}
+              hasActiveStudioArt={Boolean(generatedArtUrl)}
+              onSendToStudio={handleReceiveTypoArt}
+              onNotify={onNotify}
+            />
+          </div>
+
           {/* ABA · TRATAMENTO (LIMPO: PRÉVIA DA ARTE + TRATAMENTO ANTES DO PALCO) */}
           <div
             style={{
@@ -2057,7 +2119,7 @@ export default function ProductBuilderCard({
 
               <div className={studioStyles.studioControls}>
                 <div className={studioStyles.artTypeBar}>
-                  {creationOrigin === 'create' && (
+                  {creationOrigin === 'create_image' && (
                     <button
                       type="button"
                       disabled={generatingArt || refiningWithChat}
@@ -2098,8 +2160,8 @@ export default function ProductBuilderCard({
                   </button>
                 </div>
 
-                {/* Chat de Reajuste Criativo: exclusivo do caminho Criar Arte (Prompt to Image) */}
-                {creationOrigin === 'create' && (
+                {/* Chat de Reajuste Criativo: exclusivo do caminho Criar Imagem (Prompt to Image) */}
+                {creationOrigin === 'create_image' && (
                   <div
                     style={{
                       border: '1px solid rgba(0,0,0,0.12)',
