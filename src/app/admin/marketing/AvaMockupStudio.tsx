@@ -185,12 +185,13 @@ function prepareEditorialPhotoAssets(img: HTMLImageElement): ArtisticGarmentAsse
 
   cCtx.imageSmoothingEnabled = true;
   cCtx.imageSmoothingQuality = 'high';
-  // Enquadra a foto 3:4 em cover alinhado ao topo (preserva rosto + óculos + torso inteiro dentro de 600×740)
-  const scale = Math.max(hiW / natW, hiH / natH);
+  // Enquadra a foto 3:4 ampliada (~1.14×) com o topo da cabeça quase encostando no limite superior,
+  // maximizando a presença da camiseta no Palco e encaixando perfeitamente o tracejado A3 abaixo da gola
+  const scale = Math.max(hiW / natW, hiH / natH) * 1.14;
   const drawW = natW * scale;
   const drawH = natH * scale;
   const drawX = Math.round((hiW - drawW) / 2);
-  const drawY = 0;
+  const drawY = -Math.round(hiH * 0.065);
   cCtx.drawImage(img, drawX, drawY, drawW, drawH);
 
   // Calcula luminância média exclusivamente na área do torso da camiseta (x: 30%..70%, y: 34%..78%)
@@ -1540,8 +1541,8 @@ export default function AvaMockupStudio({
     (side: 'front' | 'back') => {
       if (studioMode === 'artistic' && modelSpec.garmentSilhouette === 'tshirt') {
         return side === 'front'
-          ? { x: 186, y: 245, w: 228, h: 330 }
-          : { x: 186, y: 235, w: 228, h: 330 };
+          ? { x: 192, y: 285, w: 216, h: 312 }
+          : { x: 192, y: 270, w: 216, h: 312 };
       }
       if (modelSpec.garmentSilhouette === 'cap') return supplierTemplate.boxes.cap[side];
       if (modelSpec.garmentSilhouette === 'cropped') return supplierTemplate.boxes.cropped[side];
