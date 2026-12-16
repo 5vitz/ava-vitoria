@@ -185,8 +185,22 @@ function prepareEditorialPhotoAssets(img: HTMLImageElement): ArtisticGarmentAsse
 
   cCtx.imageSmoothingEnabled = true;
   cCtx.imageSmoothingQuality = 'high';
-  // Preenche o fundo exato da foto (#FEFCF5) para enquadramento proporcional 100% invisível nas laterais
-  cCtx.fillStyle = '#FEFCF5';
+  // Amostra a cor exata do fundo da foto (pixel superior esquerdo) para transição 100% invisível nas laterais
+  let sampledBg = '#F3F1E8';
+  try {
+    const sampleC = document.createElement('canvas');
+    sampleC.width = 4;
+    sampleC.height = 4;
+    const sampleCtx = sampleC.getContext('2d');
+    if (sampleCtx) {
+      sampleCtx.drawImage(img, 0, 0, 4, 4, 0, 0, 4, 4);
+      const px = sampleCtx.getImageData(2, 2, 1, 1).data;
+      sampledBg = `rgb(${px[0]}, ${px[1]}, ${px[2]})`;
+    }
+  } catch {
+    // fallback #F3F1E8
+  }
+  cCtx.fillStyle = sampledBg;
   cCtx.fillRect(0, 0, hiW, hiH);
 
   // Conta geométrica exata para foto 864×1152 (3:4) em palco 600×740 (1:1 = 600×600):
@@ -3572,58 +3586,11 @@ export default function AvaMockupStudio({
                     className={styles.rangeSlider}
                   />
                 </div>
-
-                {/* Cenário / Fundo do Palco */}
-                <div className={styles.flexRowBetween} style={{ gap: '6px', flexWrap: 'wrap' }}>
-                  <span style={{ fontSize: '11px', fontWeight: 600, color: '#27272A' }}>Fundo:</span>
-                  <div style={{ display: 'inline-flex', gap: '4px' }}>
-                    {(
-                      [
-                        { id: 'offwhite', label: 'Off-White AVA' },
-                        { id: 'white', label: 'Branco Puro' },
-                        { id: 'transparent', label: 'Transparente' },
-                      ] as const
-                    ).map((bg) => (
-                      <button
-                        key={bg.id}
-                        type="button"
-                        onClick={() => setArtisticBg(bg.id)}
-                        className={`${studioStyles.artTypeBtn} ${
-                          artisticBg === bg.id ? studioStyles.artTypeBtnActive : ''
-                        }`}
-                        style={{ padding: '2px 8px', fontSize: '10.5px' }}
-                      >
-                        {bg.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                {/* Etiqueta Interna Silkada na Gola */}
-                <label
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '6px',
-                    fontSize: '11px',
-                    color: '#27272A',
-                    cursor: 'pointer',
-                    alignSelf: 'flex-start',
-                  }}
-                >
-                  <input
-                    type="checkbox"
-                    checked={showNeckLabel}
-                    onChange={(e) => setShowNeckLabel(e.target.checked)}
-                  />
-                  Etiqueta interna silkada na gola (AVA · 100% Algodão)
-                </label>
               </div>
             );
           })()}
 
-          {/* 2ª Camada: Importar Arquivo (Logo, Frase PNG ou Imagem — Frente & Costas independentes) */}
-          {studioMode === 'technical' && (
+          {/* 2ª Camada: Importar Arquivo (Logo, Frase PNG ou Imagem — disponível no Técnico e no Artístico) */}
           <div>
             <label className={styles.formLabel}>
               2ª Camada ({activeSide === 'front' ? 'Frente' : 'Costas'})
@@ -3713,7 +3680,6 @@ export default function AvaMockupStudio({
               )}
             </div>
           </div>
-          )}
 
           {/* Espectro Total de Cores (0° Vermelho -> 360° Violeta + Original / Branco / Preto) */}
           {(() => {
