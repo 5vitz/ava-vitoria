@@ -109,16 +109,15 @@ async function generateImageWithGemini(params: {
   throw new Error(lastError);
 }
 
-async function searchOpenverseReferences(
-  term: string,
-  page: number,
-  limit: number
-): Promise<{ resources: MagnificStockResource[]; total: number; lastPage: number }> {
-  const pageSize = Math.min(Math.max(limit, 1), 50);
+async function fetchOpenversePage(term: string, page: number): Promise<{
+  resources: MagnificStockResource[];
+  total: number;
+  lastPage: number;
+}> {
   const url = new URL('https://api.openverse.org/v1/images/');
   url.searchParams.set('q', term);
   url.searchParams.set('page', String(page));
-  url.searchParams.set('page_size', String(pageSize));
+  url.searchParams.set('page_size', '20');
   url.searchParams.set('mature', 'false');
 
   const res = await fetch(url.toString(), {
@@ -152,6 +151,59 @@ async function searchOpenverseReferences(
     total: Number(json?.result_count || resources.length),
     lastPage: Number(json?.page_count || 10),
   };
+}
+
+async function searchOpenverseReferences(
+  term: string,
+  page: number,
+  limit: number
+): Promise<{ resources: MagnificStockResource[]; total: number; lastPage: number }> {
+  // Openverse anônimo aceita no máximo page_size=20; paginamos até 3 blocos em paralelo para atender 18/36/60
+  const chunks = Math.min(3, Math.max(1, Math.ceil(limit / 20)));
+  const startSubPage = (page - 1) * chunks + 1;
+
+  const runBatch = async (queryTerm: string) => {
+    const pagesToFetch = Array.from({ length: chunks }, (_, i) => startSubPage + i);
+    const settled = await Promise.allSettled(
+      pagesToFetch.map((subPage) => fetchOpenversePage(queryTerm, subPage))
+    );
+    const seen = new Set<string>();
+    const combined: MagnificStockResource[] = [];
+    let total = 0;
+    let lastPage = 1;
+    for (const s of settled) {
+      if (s.status !== 'fulfilled') continue;
+      total = Math.max(total, s.value.total);
+      lastPage = Math.max(lastPage, Math.ceil(s.value.lastPage / chunks));
+      for (const item of s.value.resources) {
+        if (!seen.has(item.previewUrl)) {
+          seen.add(item.previewUrl);
+          combined.push(item);
+        }
+      }
+    }
+    return { resources: combined.slice(0, limit), total, lastPage };
+  };
+
+  let batch = await runBatch(term);
+
+  // Se o termo tiver muitas palavras (>2) e trouxer poucos resultados, relaxa para as 2 primeiras palavras
+  const words = term.trim().split(/\s+/).filter(Boolean);
+  if (batch.resources.length < 6 && words.length > 2) {
+    const relaxedTerm = words.slice(0, 2).join(' ');
+    const relaxed = await runBatch(relaxedTerm);
+    const seen = new Set(batch.resources.map((r) => r.previewUrl));
+    batch = {
+      resources: [
+        ...batch.resources,
+        ...relaxed.resources.filter((r) => !seen.has(r.previewUrl)),
+      ].slice(0, limit),
+      total: Math.max(batch.total, relaxed.total),
+      lastPage: Math.max(batch.lastPage, relaxed.lastPage),
+    };
+  }
+
+  return batch;
 }
 
 async function searchWikimediaReferences(
