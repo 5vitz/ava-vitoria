@@ -18,7 +18,34 @@ Este documento é a nossa âncora de persistência para as sessões de planejame
 
 ---
 
-## 1. O que realizamos nesta sessão (Estado Atual — 14/12/2026 · Tarde/Noite)
+## 1. O que realizamos nesta sessão (Estado Atual — 15/12/2026 · Tarde/Noite)
+
+*   **🧹 ESTÉTICA DA SUBTRAÇÃO NO `DEPTO 07 · MARKETING DE PRODUTO` — DE 3 CARDS PARA 2 CARDS + FLUXO ÚNICO EM 3 CATEGORIAS ([`page.tsx`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/admin/marketing/page.tsx), [`ProductBuilderCard.tsx`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/admin/marketing/ProductBuilderCard.tsx), [`TypographicAgentCard.tsx`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/admin/marketing/TypographicAgentCard.tsx)) ✅:**
+    *   **Card 1 (`COLEÇÃO - Concepção`):** removida a planilha manual de Dimensionamento (35 modelos) do início; restam apenas Nome, Estação, Ano, Tema e Conceito (o Dimensionamento passa a nascer automaticamente da Grade no final).
+    *   **Card 2 (`PRODUTO - Criação, Palco & Grade`):** `Agente Tipográfico` integrado com modo `embedded` dentro do fluxo único; padronização global do vocabulário para **`Arte`** (eliminando `Obra`), **`Palco`** e **`Limpar Palco`**.
+    *   **Passo 1 (`1 · Origem da Arte`) com 3 Categorias adaptativas:**
+        1. **`1 · Criar Imagem`** (`Origem` ➔ `Prompt to Image` ➔ `Tratamento` ➔ `Palco` ➔ `Grade`).
+        2. **`2 · Criar Frase`** (`Origem` ➔ `Agente Tipográfico` ➔ `Palco` ➔ `Grade`).
+        3. **`3 · Importar Arquivo`** (`Origem` ➔ `Tratamento` ➔ `Palco` ➔ `Grade` — nada de `Prompt to Image` aparece).
+    *   **Tela `Tratamento` enxuta:** removidos `Prancha A3 Ao Vivo`, `Baixar PNG A3`, dropdowns/campos duplicados, `SHA-256` e `Enviar ao Jurídico`; adicionado botão **`Suavizar Bordas`** (filtro Gaussiano 3×3 no Alpha).
+    *   **Faixa Fixa Superior limpa:** `Arte Ativa`, Coleção herdada, dropdown único **`Recuperar Arte Salva (X/10)`** + **`Excluir`** direto na barra e selo **`Arte Final ✓`** (zero jargão jurídico no Studio Criativo).
+*   **🎨 `AvaMockupStudio` — MOCKUP TÉCNICO HARMONIZADO + `9:16 | 1:1` + REGISTRO JURÍDICO AUTOMÁTICO + LISTA DAS 10 ÚLTIMAS ARTES FINAIS ([`AvaMockupStudio.tsx`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/admin/marketing/AvaMockupStudio.tsx) & [`marketing-studio.module.css`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/admin/marketing/marketing-studio.module.css)) ✅:**
+    *   **Mockup Técnico limpo:** `Fornecedor: Dimona`, `Modelo: Estonada`, `Lado da Estampa: Frente | Costas`, **`2ª Camada: Importar Arquivo`** (botão único para Logo/Frase PNG), removido card redundante `Tamanho` e checkbox `Remover fundo claro`.
+    *   **Harmonia Visual:** botões de Cores e Tamanhos equalizados à mesma altura de `Frente | Costas` (`34px`, `gap: 10px`), coluna direita com `align-items: stretch` e barra de ações ancorada à base do Palco.
+    *   **Chaveador de Enquadramento `9:16 · Vitrine` | `1:1 · Compra`:** `1:1` corta o espaço vazio inferior no Palco e exporta `1800×1800 px` para a Página de Compra; `9:16` exporta `1800×3200 px` e mantém `Aplicar & Gerar Grade` blindado em `9:16`.
+    *   **Ato Decisório `Salvar Arte Final` + Jurídico Automático:** ao aprovar e clicar em `Salvar Arte Final`, o sistema salva na nova lista própria **`Artes Finais Salvas (10 últimas)`** abaixo do Palco (com `Carregar no Palco`, `Baixar PNG` e `Excluir`) e **automaticamente nos bastidores** gera o `SHA-256` da composição final e protocola no `Depto 01 · Jurídico` + `Central de Arquivos > Artes`.
+*   **🏄‍♂️ MODELO EDITORIAL AUTORAL AVA VITÓRIA (10 FOTOS OFICIAIS · 5 CORES ESTONADA FRENTE + COSTAS) PLUGADO NO MOCKUP ARTÍSTICO ✅:**
+    *   Gerado kit completo **100% autoral** (surfista brasileiro com dreads queimados de sol, óculos escuros estilo Balenciaga, tatuagens fine-line, zero risco jurídico) salvo em `public/imagens/mockups/ava_model_estonada_{chumbo,marinho,verde_musgo,marrom,uva}_{front,back}.jpg`.
+    *   Plugado no **Modo Artístico** com cálculo geométrico exato (`5,28 px/cm`, cabeça no topo, barra em `582px` cabendo 100% no `1:1`, tracejado A3 Dimona `154×223 px` a 4 dedos da gola), Displacement Map + Luz & Sombra calibrados no torso, **2ª Camada (`Importar Arquivo`) liberada também no Artístico**, e amostragem automática do pixel `(2,2)` para borda lateral 100% invisível. Validado ao vivo pelo Genera (teste da Águia em `Luz Indireta`) e `npx tsc --noEmit` (**0 erros**).
+*   **🎯 PRÓXIMAS TAREFAS (16/12/2026):**
+    1. **Testar 2ª Camada (Logo) + Costas no Mockup Artístico** com o modelo editorial AVA nas 5 cores da Estonada.
+    2. **Bloco 3 (`Grade de Produtos`):** adicionar o **Dimensionamento Real Automático da Coleção** (resumo de artes, modelos, cores, SKUs e custo PoD calculado a partir da Grade) + botão **`+ Nova Arte`**.
+    3. **Retorno da Dimona:** conferir tabela B2B Dropsimples, planilha `.xlsx`, etiqueta lateral INMETRO e orçamento do KIT de etiqueta interna (`8×8 cm`).
+    4. **Google 2FA (`avasemlimites@gmail.com`)** no Cofre do Jurídico + **Deploy na VPS Contabo** *(ato soberano do Genera)* + **1ª Compra Real E2E** + **Virada do Bling (`Homologação ➔ Produção`)**.
+
+---
+
+## 1.0-AAAAAAAAAAAAAAAAAAAAA. Histórico da Sessão Anterior (14/12/2026 · Tarde/Noite)
 
 *   **🎞️ VITRINE (`/`) — HERO SLIDESHOW EDITORIAL COM 3 ARTES ([`HeroSlideshow.tsx`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/components/HeroSlideshow.tsx), [`HeroSlideshow.module.css`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/components/HeroSlideshow.module.css) & [`src/app/page.tsx`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/page.tsx)) ✅:**
     *   Hero desktop convertido em Slideshow crossfade (`0.9s`, troca a cada `6s`, pausa no hover, setas sutis no hover e 3 indicadores minimalistas na base) com `hero-orange-vitoria-bw.png`, `Chuva_Help.PNG` e `Skate_Help.PNG`, preservando a retícula halftone e o card Mobile.

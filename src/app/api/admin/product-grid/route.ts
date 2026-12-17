@@ -10,7 +10,20 @@ export const dynamic = 'force-dynamic';
 const PRODUCT_GRID_KEY = 'ava_collection_product_grid_v1';
 const SAVED_ARTS_META_KEY = 'ava_saved_arts_meta_v1';
 const SAVED_MOCKUPS_KEY = 'ava_studio_saved_mockups_v1';
+const WRITING_PROMPTS_KEY = 'ava_writing_prompts_v1';
 const MEDIA_DIR = path.join(process.cwd(), 'data', 'media-uploads');
+
+export interface SavedWritingPrompt {
+  artworkCode: string;
+  artworkTitle: string;
+  artType: string;
+  writingMatrix: Record<string, any>;
+  disabledKeys: string[];
+  customKeys: Array<{ id: string; label: string; value: string; enabled: boolean }>;
+  compiledPrompt: string;
+  savedAt: string;
+  sha256?: string;
+}
 
 const MAX_ACTIVE_SAVED_ARTS = 10;
 const MAX_ACTIVE_SAVED_MOCKUPS = 10;
@@ -238,6 +251,26 @@ async function saveGridItems(items: ProductGridItem[]): Promise<void> {
   });
 }
 
+async function readWritingPromptsMap(): Promise<Record<string, SavedWritingPrompt>> {
+  try {
+    const row = await prisma.siteSettings.findUnique({
+      where: { config_key: WRITING_PROMPTS_KEY },
+    });
+    if (row?.config_value && typeof row.config_value === 'object' && !Array.isArray(row.config_value)) {
+      return row.config_value as unknown as Record<string, SavedWritingPrompt>;
+    }
+    return {};
+  } catch {
+    return {};
+  }
+}
+
+function listSavedWritingPrompts(map: Record<string, SavedWritingPrompt>): SavedWritingPrompt[] {
+  return Object.values(map)
+    .filter((p) => p && typeof p === 'object' && typeof p.artworkCode === 'string')
+    .sort((a, b) => new Date(b.savedAt || 0).getTime() - new Date(a.savedAt || 0).getTime());
+}
+
 export async function GET() {
   try {
     const items = await readGridItems();
@@ -245,8 +278,10 @@ export async function GET() {
     const metaMap = await rotateOverflowSavedArtsToArchive(rawMetaMap);
     const savedArts = listSavedArtsFromDisk(metaMap);
     const savedMockups = await readSavedMockups();
+    const promptsMap = await readWritingPromptsMap();
+    const savedPrompts = listSavedWritingPrompts(promptsMap);
 
-    return NextResponse.json({ success: true, items, savedArts, savedMockups });
+    return NextResponse.json({ success: true, items, savedArts, savedMockups, savedPrompts });
   } catch (err: any) {
     return NextResponse.json(
       { success: false, error: err?.message || 'Erro ao carregar Grade de Produtos.' },
@@ -521,7 +556,7 @@ export async function POST(req: NextRequest) {
     // 6. Salvar Prompt de Escrita (chaves editadas + chaves extras + prompt compilado) no PostgreSQL
     if (action === 'SAVE_WRITING_PROMPT') {
       const artworkCode = String(body?.artworkCode || 'OP01').trim().toUpperCase();
-      const payload = {
+      const payload: SavedWritingPrompt = {
         artworkCode,
         artworkTitle: String(body?.artworkTitle || ''),
         artType: String(body?.artType || 'GEOMETRIC'),
@@ -534,25 +569,50 @@ export async function POST(req: NextRequest) {
       const promptJsonStr = JSON.stringify(payload);
       const sha256 = crypto.createHash('sha256').update(promptJsonStr).digest('hex');
 
-      const key = 'ava_writing_prompts_v1';
-      const existingRow = await prisma.siteSettings.findUnique({ where: { config_key: key } });
-      const map =
-        existingRow?.config_value && typeof existingRow.config_value === 'object'
-          ? { ...(existingRow.config_value as Record<string, any>) }
-          : {};
+      const map = { ...(await readWritingPromptsMap()) };
       map[artworkCode] = { ...payload, sha256 };
 
       await prisma.siteSettings.upsert({
-        where: { config_key: key },
+        where: { config_key: WRITING_PROMPTS_KEY },
         update: { config_value: map as any },
-        create: { config_key: key, config_value: map as any },
+        create: { config_key: WRITING_PROMPTS_KEY, config_value: map as any },
       });
+
+      const savedPrompts = listSavedWritingPrompts(map);
 
       return NextResponse.json({
         success: true,
         sha256,
         savedAt: payload.savedAt,
+        savedPrompts,
         message: `Prompt de Escrita (${artworkCode}) salvo no banco de dados.`,
+      });
+    }
+
+    // 6B. Excluir um Prompt de Escrita salvo
+    if (action === 'DELETE_WRITING_PROMPT') {
+      const artworkCode = String(body?.artworkCode || '').trim().toUpperCase();
+      if (!artworkCode) {
+        return NextResponse.json(
+          { success: false, error: 'Informe o código do Prompt de Escrita para excluir.' },
+          { status: 400 }
+        );
+      }
+      const map = { ...(await readWritingPromptsMap()) };
+      delete map[artworkCode];
+
+      await prisma.siteSettings.upsert({
+        where: { config_key: WRITING_PROMPTS_KEY },
+        update: { config_value: map as any },
+        create: { config_key: WRITING_PROMPTS_KEY, config_value: map as any },
+      });
+
+      const savedPrompts = listSavedWritingPrompts(map);
+
+      return NextResponse.json({
+        success: true,
+        savedPrompts,
+        message: `Prompt de Escrita (${artworkCode}) excluído.`,
       });
     }
 

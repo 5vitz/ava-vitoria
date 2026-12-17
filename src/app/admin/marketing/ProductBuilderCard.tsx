@@ -58,6 +58,18 @@ interface CustomPromptKey {
   enabled: boolean;
 }
 
+interface SavedWritingPromptItem {
+  artworkCode: string;
+  artworkTitle: string;
+  artType: string;
+  writingMatrix: VisualPromptV2;
+  disabledKeys: VisualPromptBlockKey[];
+  customKeys: CustomPromptKey[];
+  compiledPrompt: string;
+  savedAt: string;
+  sha256?: string;
+}
+
 export default function ProductBuilderCard({
   collectionName,
   collectionSeason,
@@ -194,6 +206,8 @@ export default function ProductBuilderCard({
       is300Dpi?: boolean;
     }>
   >([]);
+  const [savedPrompts, setSavedPrompts] = useState<SavedWritingPromptItem[]>([]);
+  const [activeSavedPromptCode, setActiveSavedPromptCode] = useState<string>('');
   const [savingArtName, setSavingArtName] = useState(false);
   const [showAllSavedGrid, setShowAllSavedGrid] = useState(false);
   const [draftHydrated, setDraftHydrated] = useState(false);
@@ -251,6 +265,7 @@ export default function ProductBuilderCard({
       if (data.success) {
         if (Array.isArray(data.items)) setGridItems(data.items);
         if (Array.isArray(data.savedArts)) setSavedArts(data.savedArts);
+        if (Array.isArray(data.savedPrompts)) setSavedPrompts(data.savedPrompts);
       }
       const skuData = await skuRes.json();
       if (skuData.success && skuData.table) {
@@ -347,21 +362,30 @@ export default function ProductBuilderCard({
     setPromptDirty(false);
   };
 
-  const handleSaveWritingPrompt = async () => {
-    setSavingPrompt(true);
+  const persistWritingPrompt = async (
+    silent: boolean,
+    override?: {
+      writingMatrix?: VisualPromptV2;
+      compiled?: string;
+    }
+  ) => {
+    const matrixToSave = override?.writingMatrix || writingPrompt;
+    const compiledToSave = override?.compiled || autoCompiledPrompt;
+    const normalizedCode = (artworkCode || 'OP01').trim().toUpperCase();
+    if (!silent) setSavingPrompt(true);
     try {
       const res = await fetch('/api/admin/product-grid', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           action: 'SAVE_WRITING_PROMPT',
-          artworkCode,
+          artworkCode: normalizedCode,
           artworkTitle,
           artType,
-          writingMatrix: writingPrompt,
+          writingMatrix: matrixToSave,
           disabledKeys: Array.from(disabledBlocks),
           customKeys,
-          compiledPrompt: autoCompiledPrompt,
+          compiledPrompt: compiledToSave,
         }),
       });
       const data = await res.json();
@@ -369,11 +393,96 @@ export default function ProductBuilderCard({
         throw new Error(data.error || 'Erro ao salvar Prompt de Escrita.');
       }
       setPromptSavedAt(data.savedAt || new Date().toISOString());
-      onNotify?.(data.message || 'Prompt de Escrita (JSON Visual v2) salvo no banco de dados.');
+      setActiveSavedPromptCode(normalizedCode);
+      if (Array.isArray(data.savedPrompts)) {
+        setSavedPrompts(data.savedPrompts);
+      }
+      if (!silent) {
+        onNotify?.(data.message || 'Prompt de Escrita salvo no banco de dados.');
+      }
     } catch (err: any) {
-      onNotify?.(err?.message || 'Erro ao salvar Prompt de Escrita.');
+      if (!silent) {
+        onNotify?.(err?.message || 'Erro ao salvar Prompt de Escrita.');
+      }
     } finally {
-      setSavingPrompt(false);
+      if (!silent) setSavingPrompt(false);
+    }
+  };
+
+  const handleSaveWritingPrompt = async () => {
+    await persistWritingPrompt(false);
+  };
+
+  const applySavedWritingPrompt = (picked: SavedWritingPromptItem, silent = false) => {
+    if (picked.writingMatrix && typeof picked.writingMatrix === 'object') {
+      const merged: VisualPromptV2 = structuredClone(DEFAULT_VISUAL_PROMPT_V2);
+      for (const block of VISUAL_PROMPT_V2_BLOCKS) {
+        const incomingBlock = (picked.writingMatrix as Record<string, any>)[block.id];
+        if (incomingBlock && typeof incomingBlock === 'object') {
+          (merged as Record<string, any>)[block.id] = {
+            ...(merged as Record<string, any>)[block.id],
+            ...incomingBlock,
+          };
+        }
+      }
+      setWritingPrompt(merged);
+    }
+    if (Array.isArray(picked.disabledKeys)) {
+      setDisabledBlocks(new Set(picked.disabledKeys));
+    }
+    if (Array.isArray(picked.customKeys)) {
+      setCustomKeys(picked.customKeys);
+    }
+    if (picked.artType) {
+      setArtType(picked.artType as PrimaryArtType);
+    }
+    if (!silent) {
+      if (picked.artworkCode) setArtworkCode(picked.artworkCode);
+      if (picked.artworkTitle) setArtworkTitle(picked.artworkTitle);
+    }
+    setPromptSavedAt(picked.savedAt || null);
+    setActiveSavedPromptCode(picked.artworkCode);
+    setPromptDirty(false);
+    setCreationOrigin('create_image');
+    if (!silent) {
+      onNotify?.(
+        `Prompt de Escrita "${picked.artworkTitle || picked.artworkCode}" (${picked.artworkCode}) recuperado! Edite os blocos e gere a nova imagem.`
+      );
+    }
+  };
+
+  const handleDeleteWritingPrompt = async () => {
+    const codeToDelete = activeSavedPromptCode || artworkCode.trim().toUpperCase();
+    const target = savedPrompts.find((p) => p.artworkCode === codeToDelete);
+    if (!target) {
+      onNotify?.('Selecione primeiro um Prompt de Escrita salvo para excluir.');
+      return;
+    }
+    const label = target.artworkTitle
+      ? `${target.artworkTitle} (${target.artworkCode})`
+      : target.artworkCode;
+    if (!confirm(`Deseja excluir o Prompt de Escrita "${label}"?`)) return;
+
+    try {
+      const res = await fetch('/api/admin/product-grid', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'DELETE_WRITING_PROMPT',
+          artworkCode: target.artworkCode,
+        }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        if (Array.isArray(data.savedPrompts)) setSavedPrompts(data.savedPrompts);
+        setActiveSavedPromptCode('');
+        setPromptSavedAt(null);
+        onNotify?.(data.message || `Prompt de Escrita "${label}" excluído.`);
+      } else {
+        onNotify?.(data.error || 'Erro ao excluir Prompt de Escrita.');
+      }
+    } catch {
+      onNotify?.('Erro de conexão ao excluir Prompt de Escrita.');
     }
   };
 
@@ -637,6 +746,8 @@ export default function ProductBuilderCard({
     setStep6Status(null);
     setSelectedRef(null);
     setReadingPrompt(null);
+    setActiveSavedPromptCode('');
+    setPromptSavedAt(null);
     setShowAllSavedGrid(false);
     setCreationOrigin(null);
     setActiveBuilderTab('briefing');
@@ -660,6 +771,8 @@ export default function ProductBuilderCard({
     }
     setGeneratingArt(true);
     setStep6Status('Traduzindo JSON Visual v2 e gerando arte na Magnific Mystic API...');
+    // Salva automaticamente o Prompt de Escrita no banco para futura recuperação/edição
+    persistWritingPrompt(true, { compiled: compiledPrompt }).catch(() => {});
     try {
       const res = await fetch('/api/atelier/magnific', {
         method: 'POST',
@@ -995,6 +1108,10 @@ export default function ProductBuilderCard({
         });
         setCompiledPrompt(nextCompiled);
         setPromptDirty(false);
+        persistWritingPrompt(true, {
+          writingMatrix: nextPromptObj,
+          compiled: nextCompiled,
+        }).catch(() => {});
 
         setGeneratingArt(true);
         setStep6Status('Prompt de Escrita atualizado! Regerando arte na Magnific (com referência de estrutura)...');
@@ -1461,11 +1578,27 @@ export default function ProductBuilderCard({
                         setArtSha256(picked.sha256);
                         if (picked.label) setArtworkTitle(picked.label);
                         if (picked.artworkCode) setArtworkCode(picked.artworkCode);
+                        const matchingPrompt = picked.artworkCode
+                          ? savedPrompts.find(
+                              (p) => p.artworkCode.toUpperCase() === picked.artworkCode!.toUpperCase()
+                            )
+                          : undefined;
+                        if (matchingPrompt) {
+                          applySavedWritingPrompt(matchingPrompt, true);
+                        }
                         const friendly = picked.label
                           ? `${picked.label} (${picked.artworkCode || 'ART'})`
                           : picked.filename;
-                        setStep6Status(`Arte recuperada: ${friendly}.`);
-                        onNotify?.(`Arte "${friendly}" recuperada! Continue na tela atual ou navegue pelos passos.`);
+                        setStep6Status(
+                          matchingPrompt
+                            ? `Arte recuperada: ${friendly} (Prompt de Escrita vinculado carregado em 2 · Prompt to Image).`
+                            : `Arte recuperada: ${friendly}.`
+                        );
+                        onNotify?.(
+                          matchingPrompt
+                            ? `Arte "${friendly}" e seu Prompt de Escrita recuperados!`
+                            : `Arte "${friendly}" recuperada! Continue na tela atual ou navegue pelos passos.`
+                        );
                       }}
                       className={studioStyles.refLimitSelect}
                       style={{ maxWidth: '250px', fontSize: '11px', padding: '4px 8px' }}
@@ -2004,7 +2137,69 @@ export default function ProductBuilderCard({
           <div className={studioStyles.stepBlock}>
             <div className={studioStyles.stepHeader}>
               <h3 className={studioStyles.stepTitle}>5 - Prompt de Escrita (JSON Visual v2)</h3>
-              <div className={styles.flexRowStart}>
+              <div className={styles.flexRowStart} style={{ flexWrap: 'wrap', gap: '6px' }}>
+                {savedPrompts.length > 0 && (
+                  <>
+                    <select
+                      value={
+                        savedPrompts.some((p) => p.artworkCode === activeSavedPromptCode)
+                          ? activeSavedPromptCode
+                          : ''
+                      }
+                      onChange={(e) => {
+                        const picked = savedPrompts.find((p) => p.artworkCode === e.target.value);
+                        if (picked) applySavedWritingPrompt(picked, false);
+                      }}
+                      className={studioStyles.refLimitSelect}
+                      style={{ maxWidth: '240px', fontSize: '11px', padding: '4px 8px' }}
+                      title="Recuperar um Prompt de Escrita salvo para editar e gerar nova imagem"
+                    >
+                      <option value="">Recuperar Prompt de Escrita ({savedPrompts.length})</option>
+                      {savedPrompts.map((p) => {
+                        const dt = p.savedAt
+                          ? new Date(p.savedAt).toLocaleString('pt-BR', {
+                              day: '2-digit',
+                              month: '2-digit',
+                              hour: '2-digit',
+                              minute: '2-digit',
+                            })
+                          : '';
+                        const name = p.artworkTitle
+                          ? `${p.artworkTitle} (${p.artworkCode})`
+                          : p.artworkCode;
+                        return (
+                          <option key={p.artworkCode} value={p.artworkCode}>
+                            {dt ? `${name} — ${dt}` : name}
+                          </option>
+                        );
+                      })}
+                    </select>
+                    {savedPrompts.some((p) => p.artworkCode === activeSavedPromptCode) && (
+                      <button
+                        type="button"
+                        onClick={handleDeleteWritingPrompt}
+                        className={styles.btnSecondary}
+                        style={{
+                          color: '#991B1B',
+                          borderColor: 'rgba(220, 38, 38, 0.45)',
+                          padding: '4px 9px',
+                          fontSize: '11px',
+                        }}
+                        title="Excluir o Prompt de Escrita selecionado"
+                      >
+                        Excluir
+                      </button>
+                    )}
+                  </>
+                )}
+                <button
+                  type="button"
+                  disabled={savingPrompt}
+                  onClick={handleSaveWritingPrompt}
+                  className={styles.btnSecondary}
+                >
+                  {savingPrompt ? 'Salvando...' : 'Salvar Prompt'}
+                </button>
                 <button
                   type="button"
                   onClick={() => setShowJsonPreview(true)}
@@ -2024,7 +2219,7 @@ export default function ProductBuilderCard({
 
             {promptSavedAt && (
               <div className={studioStyles.stepMeta}>
-                Prompt de Escrita salvo no banco ({new Date(promptSavedAt).toLocaleTimeString('pt-BR')}) — pronto para gerar a imagem no Passo 6.
+                Prompt de Escrita salvo no banco ({new Date(promptSavedAt).toLocaleTimeString('pt-BR')}) — pronto para editar ou gerar a imagem.
               </div>
             )}
           </div>
