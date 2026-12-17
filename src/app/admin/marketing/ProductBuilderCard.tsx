@@ -97,6 +97,7 @@ export default function ProductBuilderCard({
   const [refResults, setRefResults] = useState<MagnificRefItem[]>([]);
   const [showRefResults, setShowRefResults] = useState<boolean>(false);
   const [selectedRef, setSelectedRef] = useState<MagnificRefItem | null>(null);
+  const [zoomedRefIndex, setZoomedRefIndex] = useState<number | null>(null);
 
   // Passo 4 & 5 · Motor Visual JSON v2 (8 Blocos Visuais Puros + Tipografia Opcional + Extras)
   const [decomposing, setDecomposing] = useState(false);
@@ -291,6 +292,28 @@ export default function ProductBuilderCard({
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [isMatrixFullscreen]);
+
+  // Teclado no Lightbox de Referências (ESC fecha, setas ←/→ navegam pelas imagens ampliadas)
+  useEffect(() => {
+    if (zoomedRefIndex === null) return;
+    const onKeyDown = (ev: KeyboardEvent) => {
+      if (ev.key === 'Escape') {
+        setZoomedRefIndex(null);
+      } else if (ev.key === 'ArrowRight') {
+        setZoomedRefIndex((prev) =>
+          prev === null ? null : (prev + 1) % Math.max(1, refResults.length)
+        );
+      } else if (ev.key === 'ArrowLeft') {
+        setZoomedRefIndex((prev) =>
+          prev === null
+            ? null
+            : (prev - 1 + Math.max(1, refResults.length)) % Math.max(1, refResults.length)
+        );
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [zoomedRefIndex, refResults.length]);
 
   // Recalcula o Prompt Compilado (JSON Visual v2 -> texto estruturado em ordem de prioridade)
   const autoCompiledPrompt = useMemo(() => {
@@ -2349,16 +2372,21 @@ export default function ProductBuilderCard({
                       </div>
 
                       <div className={studioStyles.refGrid}>
-                        {refResults.map((item) => {
+                        {refResults.map((item, idx) => {
                           const isSel = selectedRef?.id === item.id;
                           return (
                             <div
                               key={item.id}
-                              onClick={() => setSelectedRef(item)}
+                              onClick={() => {
+                                setSelectedRef(item);
+                                setZoomedRefIndex(idx);
+                              }}
                               className={`${studioStyles.refThumbCard} ${
                                 isSel ? studioStyles.refThumbCardSelected : ''
                               }`}
+                              title="Clique para ampliar e avaliar detalhes"
                             >
+                              <span className={studioStyles.refZoomBadge}>⤢ Ampliar</span>
                               <img
                                 src={item.previewUrl}
                                 alt={item.title}
@@ -2369,6 +2397,86 @@ export default function ProductBuilderCard({
                           );
                         })}
                       </div>
+
+                      {zoomedRefIndex !== null && refResults[zoomedRefIndex] && (
+                        <div
+                          className={studioStyles.refLightboxBackdrop}
+                          onClick={() => setZoomedRefIndex(null)}
+                        >
+                          <div
+                            className={studioStyles.refLightboxPanel}
+                            onClick={(e) => e.stopPropagation()}
+                          >
+                            <div className={studioStyles.refLightboxHeader}>
+                              <span style={{ fontSize: '12.5px', fontWeight: 700, color: '#1D1D1F' }}>
+                                {refResults[zoomedRefIndex].title} ({zoomedRefIndex + 1}/{refResults.length})
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => setZoomedRefIndex(null)}
+                                className={styles.btnSecondary}
+                                style={{ padding: '4px 10px', fontSize: '11.5px' }}
+                              >
+                                Fechar ×
+                              </button>
+                            </div>
+                            <div className={studioStyles.refLightboxStage}>
+                              <img
+                                src={refResults[zoomedRefIndex].previewUrl}
+                                alt={refResults[zoomedRefIndex].title}
+                                className={studioStyles.refLightboxImg}
+                              />
+                            </div>
+                            <div className={studioStyles.refLightboxFooter}>
+                              <div className={styles.flexRowStart} style={{ gap: '6px' }}>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setZoomedRefIndex(
+                                      (zoomedRefIndex - 1 + refResults.length) % refResults.length
+                                    )
+                                  }
+                                  className={styles.btnSecondary}
+                                >
+                                  ‹ Anterior
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setZoomedRefIndex((zoomedRefIndex + 1) % refResults.length)
+                                  }
+                                  className={styles.btnSecondary}
+                                >
+                                  Próxima ›
+                                </button>
+                              </div>
+                              <div className={styles.flexRowStart} style={{ gap: '8px' }}>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setSelectedRef(refResults[zoomedRefIndex]);
+                                    setZoomedRefIndex(null);
+                                  }}
+                                  className={styles.btnSecondary}
+                                >
+                                  Selecionar esta
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setSelectedRef(refResults[zoomedRefIndex]);
+                                    setZoomedRefIndex(null);
+                                    setActiveBuilderTab('prompt');
+                                  }}
+                                  className={styles.btnPrimary}
+                                >
+                                  Usar &amp; Avançar p/ Prompt to Image ➔
+                                </button>
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+                      )}
 
                       {/* Paginação inferior */}
                       <div className={studioStyles.refToolbarRow} style={{ marginTop: '6px' }}>
