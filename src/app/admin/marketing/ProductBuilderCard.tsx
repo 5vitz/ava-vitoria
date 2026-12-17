@@ -844,14 +844,43 @@ export default function ProductBuilderCard({
     );
   };
 
-  // Passo 6: Gerar Arte via Magnific Mystic (JSON Visual v2 -> Tradução 1-para-1)
+  // Helper: persiste dataUrl gerado (Gemini / local) no /api/media + SHA-256 + atualiza lista Recuperar Arte Salva
+  const persistArtDataUrl = async (dataUrl: string, prefix: string, customLabel?: string) => {
+    const upRes = await fetch('/api/admin/product-grid', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        action: 'UPLOAD_MEDIA',
+        dataUrl,
+        prefix,
+        label: customLabel || artworkTitle || artworkCode,
+        artworkCode,
+      }),
+    });
+    const upData = await upRes.json();
+    if (!upData.success) {
+      throw new Error(upData.error || 'Falha ao persistir arte gerada.');
+    }
+    setGeneratedArtUrl(upData.url);
+    setArtSha256(upData.sha256);
+    setJuridicoStatus('PENDING');
+    fetch('/api/admin/product-grid', { cache: 'no-store' })
+      .then((r) => r.json())
+      .then((g) => {
+        if (g.success && Array.isArray(g.savedArts)) setSavedArts(g.savedArts);
+      })
+      .catch(() => {});
+    return upData;
+  };
+
+  // Passo 6: Gerar Arte 100% via Gemini Image Generation (síncrono, zero Freepik/Magnific)
   const handleGenerateArt = async () => {
     if (!compiledPrompt.trim()) {
       onNotify?.('O Prompt de Escrita está vazio.');
       return;
     }
     setGeneratingArt(true);
-    setStep6Status('Traduzindo JSON Visual v2 e gerando arte na Magnific Mystic API...');
+    setStep6Status('Gerando arte em alta definição via Gemini IA...');
     // Salva automaticamente o Prompt de Escrita no banco para futura recuperação/edição
     persistWritingPrompt(true, { compiled: compiledPrompt }).catch(() => {});
     try {
@@ -862,17 +891,15 @@ export default function ProductBuilderCard({
           action: 'GENERATE_MYSTIC_IMAGE',
           prompt: compiledPrompt,
           aspectRatio: 'traditional_3_4',
-          resolution: '2k',
         }),
       });
       const data = await res.json();
-      if (!data.success || !data.taskId) {
-        throw new Error(data.error || 'Erro ao iniciar geração na Magnific.');
+      if (!data.success || !data.dataUrl) {
+        throw new Error(data.error || 'Erro ao gerar imagem no Gemini IA.');
       }
 
-      setStep6Status(`Processando tarefa Magnific (${data.taskId.slice(0, 8)})...`);
-      await pollAndPersistMagnificTask(data.taskId, 'mystic', `art_${artworkCode}`);
-      setStep6Status('Arte gerada, hospedada em HTTPS e SHA-256 calculado.');
+      await persistArtDataUrl(data.dataUrl, `art_${artworkCode}`);
+      setStep6Status(`Arte gerada via Gemini (${data.modelUsed || 'Image'}) e salva na lista.`);
     } catch (err: any) {
       setStep6Status(err?.message || 'Erro ao gerar arte.');
       onNotify?.(err?.message || 'Erro ao gerar arte.');
@@ -881,32 +908,73 @@ export default function ProductBuilderCard({
     }
   };
 
-  // Passo 6b: Upscale 300 DPI (Padrão Dimona Silk HD)
+  // Passo 6b: Upscale 300 DPI 100% local (R$ 0 — padrão Dimona A3 preservando 100% da transparência e da pose)
   const handleUpscale300Dpi = async () => {
     if (!generatedArtUrl) return;
     setUpscalingArt(true);
-    setStep6Status('Aplicando Upscale 300 DPI (Padrão Dimona Silk HD)...');
+    setStep6Status('Aplicando Upscale 300 DPI local (padrão Dimona A3, preservando transparência)...');
     try {
-      const res = await fetch('/api/atelier/magnific', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          action: 'UPSCALE_IMAGE_300DPI',
-          imageUrl: generatedArtUrl,
-          scaleFactor: '2x',
-          prompt: compiledPrompt.slice(0, 400),
-        }),
+      const dataUrl = await new Promise<string>((resolve, reject) => {
+        const img = new Image();
+        img.crossOrigin = 'anonymous';
+        img.onload = () => {
+          const srcW = img.naturalWidth || 1024;
+          const srcH = img.naturalHeight || 1024;
+          const maxSide = Math.max(srcW, srcH);
+          // Escala até 3508px no lado maior (A3 300 DPI), mantendo no mínimo 2x para imagens menores
+          const targetMax = Math.min(3508, Math.max(maxSide * 2, 2400));
+          const scale = targetMax / maxSide;
+          const dstW = Math.round(srcW * scale);
+          const dstH = Math.round(srcH * scale);
+
+          const c = document.createElement('canvas');
+          c.width = dstW;
+          c.height = dstH;
+          const ctx = c.getContext('2d');
+          if (!ctx) {
+            reject(new Error('Falha ao inicializar Canvas para Upscale 300 DPI.'));
+            return;
+          }
+          ctx.imageSmoothingEnabled = true;
+          ctx.imageSmoothingQuality = 'high';
+          ctx.drawImage(img, 0, 0, dstW, dstH);
+
+          // Nitidez controlada (Unsharp Mask leve 3x3) apenas nos pixels RGB opacos — sem criar serrilhado no Alpha
+          const imgData = ctx.getImageData(0, 0, dstW, dstH);
+          const d = imgData.data;
+          const orig = new Uint8ClampedArray(d);
+          const amount = 0.35;
+          for (let y = 1; y < dstH - 1; y++) {
+            const row = y * dstW;
+            for (let x = 1; x < dstW - 1; x++) {
+              const idx = (row + x) * 4;
+              if (orig[idx + 3] < 245) continue;
+              const up = ((y - 1) * dstW + x) * 4;
+              const dn = ((y + 1) * dstW + x) * 4;
+              const lt = (row + x - 1) * 4;
+              const rt = (row + x + 1) * 4;
+              for (let ch = 0; ch < 3; ch++) {
+                const blur =
+                  (orig[up + ch] + orig[dn + ch] + orig[lt + ch] + orig[rt + ch] + orig[idx + ch] * 4) / 8;
+                const sharp = orig[idx + ch] + (orig[idx + ch] - blur) * amount;
+                d[idx + ch] = Math.max(0, Math.min(255, Math.round(sharp)));
+              }
+            }
+          }
+          ctx.putImageData(imgData, 0, 0);
+          resolve(c.toDataURL('image/png'));
+        };
+        img.onerror = () => reject(new Error('Não foi possível carregar a imagem atual para Upscale 300 DPI.'));
+        img.src = generatedArtUrl;
       });
-      const data = await res.json();
-      if (!data.success || !data.taskId) {
-        throw new Error(data.error || 'Erro ao iniciar Upscale 300 DPI.');
-      }
-      await pollAndPersistMagnificTask(
-        data.taskId,
-        'image-upscaler',
-        `art300dpi_${artworkCode}`
+
+      await persistArtDataUrl(
+        dataUrl,
+        `art300dpi_${artworkCode}`,
+        `${artworkTitle || artworkCode} (300 DPI)`
       );
-      setStep6Status('Upscale 300 DPI concluído e novo SHA-256 atualizado.');
+      setStep6Status('Upscale 300 DPI concluído localmente (R$ 0) preservando 100% da transparência!');
+      onNotify?.('Upscale 300 DPI concluído com nitidez Dimona A3!');
     } catch (err: any) {
       setStep6Status(err?.message || 'Erro no Upscale 300 DPI.');
       onNotify?.(err?.message || 'Erro no Upscale 300 DPI.');
@@ -915,54 +983,214 @@ export default function ProductBuilderCard({
     }
   };
 
-  // Passo 6b-2: Remover Fundo por IA (Freepik/Magnific remove-background + novo SHA-256 + mantém versão anterior)
+  // Helper Canvas: Recorte BFS + Despill + Smooth Alpha (para chroma-key #FF00FF do Gemini ou fundo sólido local R$ 0)
+  const extractTransparentPngOnCanvas = (
+    srcImageUrl: string,
+    mode: 'chroma_magenta' | 'auto_corners'
+  ): Promise<string> => {
+    return new Promise((resolve, reject) => {
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+      img.onload = () => {
+        const w = img.naturalWidth || 1024;
+        const h = img.naturalHeight || 1024;
+        const c = document.createElement('canvas');
+        c.width = w;
+        c.height = h;
+        const ctx = c.getContext('2d');
+        if (!ctx) {
+          reject(new Error('Falha ao inicializar Canvas para recorte de fundo.'));
+          return;
+        }
+        ctx.drawImage(img, 0, 0, w, h);
+        const imgData = ctx.getImageData(0, 0, w, h);
+        const d = imgData.data;
+        const total = w * h;
+
+        let bgR = 255;
+        let bgG = 0;
+        let bgB = 255;
+
+        if (mode === 'auto_corners') {
+          const pts = [
+            [2, 2],
+            [w - 3, 2],
+            [2, h - 3],
+            [w - 3, h - 3],
+          ];
+          let sr = 0;
+          let sg = 0;
+          let sb = 0;
+          for (const [px, py] of pts) {
+            const pIdx = (Math.max(0, py) * w + Math.max(0, px)) * 4;
+            sr += d[pIdx];
+            sg += d[pIdx + 1];
+            sb += d[pIdx + 2];
+          }
+          bgR = sr / 4;
+          bgG = sg / 4;
+          bgB = sb / 4;
+        }
+
+        const isBgPixel = (idx4: number) => {
+          const r = d[idx4];
+          const g = d[idx4 + 1];
+          const b = d[idx4 + 2];
+          if (mode === 'chroma_magenta') {
+            // Detecta magenta chroma-key (#FF00FF) com margem segura para compressão JPEG/PNG
+            return r > 155 && b > 155 && g < 130 && r - g > 65 && b - g > 65;
+          }
+          const dist = Math.hypot(r - bgR, g - bgG, b - bgB);
+          return dist < 44;
+        };
+
+        const visited = new Uint8Array(total);
+        const queue = new Int32Array(total);
+        let head = 0;
+        let tail = 0;
+
+        const enqueueIfBg = (x: number, y: number) => {
+          const idx = y * w + x;
+          if (visited[idx]) return;
+          if (isBgPixel(idx * 4)) {
+            visited[idx] = 1;
+            queue[tail++] = idx;
+          }
+        };
+
+        for (let x = 0; x < w; x++) {
+          enqueueIfBg(x, 0);
+          enqueueIfBg(x, h - 1);
+        }
+        for (let y = 0; y < h; y++) {
+          enqueueIfBg(0, y);
+          enqueueIfBg(w - 1, y);
+        }
+
+        while (head < tail) {
+          const cur = queue[head++];
+          const cx = cur % w;
+          const cy = (cur - cx) / w;
+          d[cur * 4 + 3] = 0;
+          if (cx > 0) enqueueIfBg(cx - 1, cy);
+          if (cx < w - 1) enqueueIfBg(cx + 1, cy);
+          if (cy > 0) enqueueIfBg(cx, cy - 1);
+          if (cy < h - 1) enqueueIfBg(cx, cy + 1);
+        }
+
+        // Em modo chroma-key, também limpa pequenas ilhas internas fechadas de magenta puro + descontaminação de halo nas bordas
+        if (mode === 'chroma_magenta') {
+          for (let i = 0; i < total; i++) {
+            const i4 = i * 4;
+            if (d[i4 + 3] === 0) continue;
+            const r = d[i4];
+            const g = d[i4 + 1];
+            const b = d[i4 + 2];
+            if (r > 190 && b > 190 && g < 95 && r - g > 105 && b - g > 105) {
+              d[i4 + 3] = 0;
+            }
+          }
+          // Despill suave nas bordas adjacentes à transparência (remove qualquer resquício roxo/magenta)
+          for (let y = 1; y < h - 1; y++) {
+            const row = y * w;
+            for (let x = 1; x < w - 1; x++) {
+              const idx = row + x;
+              const i4 = idx * 4;
+              if (d[i4 + 3] === 0) continue;
+              const nearTrans =
+                d[(idx - 1) * 4 + 3] === 0 ||
+                d[(idx + 1) * 4 + 3] === 0 ||
+                d[(idx - w) * 4 + 3] === 0 ||
+                d[(idx + w) * 4 + 3] === 0;
+              if (nearTrans) {
+                const r = d[i4];
+                const g = d[i4 + 1];
+                const b = d[i4 + 2];
+                const magentaExcess = Math.min(r, b) - g;
+                if (magentaExcess > 25) {
+                  d[i4] = Math.max(0, r - Math.round(magentaExcess * 0.85));
+                  d[i4 + 2] = Math.max(0, b - Math.round(magentaExcess * 0.85));
+                  d[i4 + 3] = Math.round(d[i4 + 3] * 0.55);
+                }
+              }
+            }
+          }
+        }
+
+        // 1 passada Gaussiana 3x3 nas bordas do Alpha para acabamento sedoso
+        const alphaOrig = new Uint8Array(total);
+        for (let i = 0; i < total; i++) alphaOrig[i] = d[i * 4 + 3];
+        for (let y = 1; y < h - 1; y++) {
+          const row = y * w;
+          for (let x = 1; x < w - 1; x++) {
+            const idx = row + x;
+            const a = alphaOrig[idx];
+            if (a === 0) continue;
+            const hasEdge =
+              alphaOrig[idx - 1] < 250 ||
+              alphaOrig[idx + 1] < 250 ||
+              alphaOrig[idx - w] < 250 ||
+              alphaOrig[idx + w] < 250;
+            if (!hasEdge) continue;
+            const smooth =
+              (alphaOrig[idx - w - 1] +
+                alphaOrig[idx - w] * 2 +
+                alphaOrig[idx - w + 1] +
+                alphaOrig[idx - 1] * 2 +
+                a * 4 +
+                alphaOrig[idx + 1] * 2 +
+                alphaOrig[idx + w - 1] +
+                alphaOrig[idx + w] * 2 +
+                alphaOrig[idx + w + 1]) /
+              16;
+            d[idx * 4 + 3] = Math.round(smooth);
+          }
+        }
+
+        ctx.putImageData(imgData, 0, 0);
+        resolve(c.toDataURL('image/png'));
+      };
+      img.onerror = () => reject(new Error('Falha ao carregar imagem para remoção de fundo.'));
+      img.src = srcImageUrl;
+    });
+  };
+
+  // Passo 6b-2: Remover Fundo por IA (Gemini Chroma-Key + Recorte Alpha Local — zero Freepik/Magnific)
   const handleRemoveBackgroundAi = async () => {
     if (!generatedArtUrl) return;
     setRemovingBg(true);
-    setStep6Status('Removendo fundo por IA (Freepik/Magnific)...');
+    setStep6Status('Removendo fundo via Gemini IA + recorte Alpha transparente...');
     try {
-      const res = await fetch('/api/atelier/magnific', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          action: 'REMOVE_BACKGROUND',
-          imageUrl: generatedArtUrl,
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok || !data.success || !data.dataUrl) {
-        throw new Error(data.error || 'Falha ao remover fundo por IA.');
+      let transparentDataUrl: string;
+      try {
+        const res = await fetch('/api/atelier/magnific', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            action: 'REMOVE_BACKGROUND',
+            imageUrl: generatedArtUrl,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok || !data.success || !data.dataUrl) {
+          throw new Error(data.error || 'Fallback para recorte local.');
+        }
+        transparentDataUrl = await extractTransparentPngOnCanvas(data.dataUrl, 'chroma_magenta');
+      } catch {
+        setStep6Status('Aplicando recorte inteligente local de fundo (R$ 0)...');
+        transparentDataUrl = await extractTransparentPngOnCanvas(generatedArtUrl, 'auto_corners');
       }
 
-      const upRes = await fetch('/api/admin/product-grid', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          action: 'UPLOAD_MEDIA',
-          dataUrl: data.dataUrl,
-          prefix: `art_nobg_${artworkCode}`,
-          label: `${artworkTitle || artworkCode} (Sem Fundo)`,
-          artworkCode,
-        }),
-      });
-      const upData = await upRes.json();
-      if (!upData.success) {
-        throw new Error(upData.error || 'Erro ao salvar imagem sem fundo no servidor.');
-      }
-      setGeneratedArtUrl(upData.url);
-      setArtSha256(upData.sha256);
-      setJuridicoStatus('PENDING');
-      fetch('/api/admin/product-grid', { cache: 'no-store' })
-        .then((r) => r.json())
-        .then((g) => {
-          if (g.success && Array.isArray(g.savedArts)) setSavedArts(g.savedArts);
-        })
-        .catch(() => {});
-      setStep6Status('Fundo removido por IA e novo SHA-256 calculado! (Versão anterior preservada em Recuperar Arte Salva.)');
-      onNotify?.('Fundo removido por IA com transparência real!');
+      await persistArtDataUrl(
+        transparentDataUrl,
+        `art_nobg_${artworkCode}`,
+        `${artworkTitle || artworkCode} (Sem Fundo)`
+      );
+      setStep6Status('Fundo removido com transparência real! (Versão anterior preservada em Recuperar Arte Salva.)');
+      onNotify?.('Fundo removido com transparência real!');
     } catch (err: any) {
-      setStep6Status(err?.message || 'Erro ao remover fundo por IA.');
-      onNotify?.(err?.message || 'Erro ao remover fundo por IA.');
+      setStep6Status(err?.message || 'Erro ao remover fundo.');
+      onNotify?.(err?.message || 'Erro ao remover fundo.');
     } finally {
       setRemovingBg(false);
     }
@@ -1195,7 +1423,7 @@ export default function ProductBuilderCard({
         }).catch(() => {});
 
         setGeneratingArt(true);
-        setStep6Status('Prompt de Escrita atualizado! Regerando arte na Magnific (com referência de estrutura)...');
+        setStep6Status('Prompt de Escrita atualizado! Editando e regerando arte no Gemini IA...');
         try {
           const genRes = await fetch('/api/atelier/magnific', {
             method: 'POST',
@@ -1204,17 +1432,16 @@ export default function ProductBuilderCard({
               action: 'GENERATE_MYSTIC_IMAGE',
               prompt: nextCompiled,
               aspectRatio: 'traditional_3_4',
-              resolution: '2k',
               structureReferenceUrl: generatedArtUrl || undefined,
+              editInstruction: instruction,
             }),
           });
           const genData = await genRes.json();
-          if (!genData.success || !genData.taskId) {
-            throw new Error(genData.error || 'Erro ao regerar arte na Magnific.');
+          if (!genData.success || !genData.dataUrl) {
+            throw new Error(genData.error || 'Erro ao regerar arte no Gemini IA.');
           }
-          setStep6Status(`Processando nova versão Magnific (${genData.taskId.slice(0, 8)})...`);
-          await pollAndPersistMagnificTask(genData.taskId, 'mystic', `art_${artworkCode}`);
-          setStep6Status('Nova versão gerada com novo SHA-256! (Versão anterior preservada em Recuperar Arte Salva.)');
+          await persistArtDataUrl(genData.dataUrl, `art_${artworkCode}`);
+          setStep6Status('Nova versão gerada via Gemini IA! (Versão anterior preservada em Recuperar Arte Salva.)');
         } finally {
           setGeneratingArt(false);
         }
@@ -2468,7 +2695,7 @@ export default function ProductBuilderCard({
                 }}
                 className={styles.btnPrimary}
               >
-                {generatingArt ? 'Gerando Arte...' : 'Gerar Imagem (Magnific) & Ir p/ Tratamento ➔'}
+                {generatingArt ? 'Gerando Arte...' : 'Gerar Imagem (Gemini IA) & Ir p/ Tratamento ➔'}
               </button>
             </div>
           </div>
@@ -2550,7 +2777,7 @@ export default function ProductBuilderCard({
                       onClick={handleGenerateArt}
                       className={styles.btnPrimary}
                     >
-                      {generatingArt ? 'Gerando Arte...' : 'Regerar Imagem (Magnific)'}
+                      {generatingArt ? 'Gerando Arte...' : 'Regerar Imagem (Gemini IA)'}
                     </button>
                   )}
 

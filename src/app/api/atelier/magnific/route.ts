@@ -12,8 +12,213 @@ import {
 
 const execFileAsync = promisify(execFile);
 
-const MAGNIFIC_API_KEY = process.env.MAGNIFIC_API_KEY || 'MSe933d5d1caaf4234972dbe1843241bcf';
-const MAGNIFIC_API_URL = process.env.MAGNIFIC_API_URL || 'https://api.magnific.com';
+const GEMINI_IMAGE_MODELS = [
+  'gemini-3.1-flash-image',
+  'gemini-2.5-flash-image',
+  'gemini-3-pro-image',
+];
+
+function mapAspectRatioToGemini(aspectRatio?: string): string {
+  switch (aspectRatio) {
+    case 'square_1_1':
+    case '1:1':
+      return '1:1';
+    case 'social_story_9_16':
+    case '9:16':
+      return '9:16';
+    case 'widescreen_16_9':
+    case '16:9':
+      return '16:9';
+    case 'classic_4_3':
+    case '4:3':
+      return '4:3';
+    case 'traditional_3_4':
+    case '3:4':
+    default:
+      return '3:4';
+  }
+}
+
+async function generateImageWithGemini(params: {
+  prompt: string;
+  aspectRatio?: string;
+  referenceImageBuffer?: Buffer | null;
+  referenceMimeType?: string;
+}): Promise<{ base64: string; mimeType: string; modelUsed: string }> {
+  const apiKey = (process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || '').trim();
+  if (!apiKey) {
+    throw new Error('GEMINI_API_KEY não configurada no servidor.');
+  }
+
+  const parts: Array<Record<string, any>> = [];
+  if (params.referenceImageBuffer && params.referenceImageBuffer.length > 0) {
+    parts.push({
+      inline_data: {
+        mime_type: params.referenceMimeType || detectImageMimeType(params.referenceImageBuffer),
+        data: params.referenceImageBuffer.toString('base64'),
+      },
+    });
+  }
+  parts.push({ text: params.prompt });
+
+  const geminiRatio = mapAspectRatioToGemini(params.aspectRatio);
+  let lastError = 'Nenhum modelo Gemini Image respondeu com imagem.';
+
+  for (const model of GEMINI_IMAGE_MODELS) {
+    try {
+      const res = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            contents: [{ role: 'user', parts }],
+            generationConfig: {
+              responseModalities: ['IMAGE', 'TEXT'],
+              imageConfig: {
+                aspectRatio: geminiRatio,
+              },
+            },
+          }),
+        }
+      );
+
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        lastError = data?.error?.message || `Gemini Image (${model}) retornou HTTP ${res.status}`;
+        continue;
+      }
+
+      const candidateParts = data?.candidates?.[0]?.content?.parts || [];
+      for (const part of candidateParts) {
+        const inline = part?.inlineData || part?.inline_data;
+        if (inline?.data) {
+          return {
+            base64: String(inline.data),
+            mimeType: String(inline.mimeType || inline.mime_type || 'image/png'),
+            modelUsed: model,
+          };
+        }
+      }
+      lastError = `Gemini Image (${model}) retornou resposta sem imagem.`;
+    } catch (err: any) {
+      lastError = err?.message || lastError;
+    }
+  }
+
+  throw new Error(lastError);
+}
+
+async function searchOpenverseReferences(
+  term: string,
+  page: number,
+  limit: number
+): Promise<{ resources: MagnificStockResource[]; total: number; lastPage: number }> {
+  const pageSize = Math.min(Math.max(limit, 1), 50);
+  const url = new URL('https://api.openverse.org/v1/images/');
+  url.searchParams.set('q', term);
+  url.searchParams.set('page', String(page));
+  url.searchParams.set('page_size', String(pageSize));
+  url.searchParams.set('mature', 'false');
+
+  const res = await fetch(url.toString(), {
+    method: 'GET',
+    headers: {
+      Accept: 'application/json',
+      'User-Agent': 'AVA-Sem-Limites-Studio/1.0 (https://avasemlimites.com.br)',
+    },
+    cache: 'no-store',
+  });
+  if (!res.ok) {
+    throw new Error(`Openverse HTTP ${res.status}`);
+  }
+  const json = await res.json();
+  const rawItems = Array.isArray(json?.results) ? json.results : [];
+  const resources: MagnificStockResource[] = rawItems
+    .filter((it: any) => it?.thumbnail || it?.url)
+    .map((it: any, idx: number) => ({
+      id: String(it.id || `OV-${page}-${idx + 1}`),
+      title: String(it.title || `Referência #${idx + 1} (${term})`).slice(0, 110),
+      previewUrl: String(it.thumbnail || it.url),
+      type: String(it.category || 'photo'),
+      orientation:
+        Number(it.height || 0) >= Number(it.width || 0) ? 'vertical' : 'horizontal',
+      author: String(it.creator || it.source || 'Openverse CC'),
+      license: String(it.license ? `CC ${String(it.license).toUpperCase()}` : 'Open License'),
+    }));
+
+  return {
+    resources,
+    total: Number(json?.result_count || resources.length),
+    lastPage: Number(json?.page_count || 10),
+  };
+}
+
+async function searchWikimediaReferences(
+  term: string,
+  page: number,
+  limit: number
+): Promise<{ resources: MagnificStockResource[]; total: number; lastPage: number }> {
+  const safeLimit = Math.min(Math.max(limit, 1), 50);
+  const offset = Math.max(0, (page - 1) * safeLimit);
+  const url = new URL('https://commons.wikimedia.org/w/api.php');
+  url.searchParams.set('action', 'query');
+  url.searchParams.set('generator', 'search');
+  url.searchParams.set('gsrnamespace', '6');
+  url.searchParams.set('gsrsearch', `${term} filetype:bitmap`);
+  url.searchParams.set('gsrlimit', String(safeLimit));
+  url.searchParams.set('gsroffset', String(offset));
+  url.searchParams.set('prop', 'imageinfo');
+  url.searchParams.set('iiprop', 'url|size|extmetadata');
+  url.searchParams.set('iiurlwidth', '600');
+  url.searchParams.set('format', 'json');
+
+  const res = await fetch(url.toString(), {
+    method: 'GET',
+    headers: {
+      Accept: 'application/json',
+      'User-Agent': 'AVA-Sem-Limites-Studio/1.0 (https://avasemlimites.com.br)',
+    },
+    cache: 'no-store',
+  });
+  if (!res.ok) {
+    throw new Error(`Wikimedia HTTP ${res.status}`);
+  }
+  const json = await res.json();
+  const pagesObj = json?.query?.pages || {};
+  const pagesList = Object.values(pagesObj) as any[];
+
+  const resources: MagnificStockResource[] = [];
+  for (const p of pagesList) {
+    const info = Array.isArray(p?.imageinfo) ? p.imageinfo[0] : null;
+    const preview = info?.thumburl || info?.url;
+    if (!preview || /\.(svg|pdf|tif|tiff|djvu|ogv|webm)$/i.test(String(info?.url || ''))) continue;
+    const cleanTitle = String(p?.title || '')
+      .replace(/^File:/i, '')
+      .replace(/\.[^.]+$/, '')
+      .replace(/[_-]+/g, ' ')
+      .trim();
+    const artistRaw = String(info?.extmetadata?.Artist?.value || 'Wikimedia Commons')
+      .replace(/<[^>]+>/g, '')
+      .trim();
+    resources.push({
+      id: `WM-${p.pageid || resources.length + 1}`,
+      title: cleanTitle || `Referência Wikimedia (${term})`,
+      previewUrl: String(preview),
+      type: 'photo',
+      orientation:
+        Number(info?.height || 0) >= Number(info?.width || 0) ? 'vertical' : 'horizontal',
+      author: artistRaw.slice(0, 60) || 'Wikimedia Commons',
+      license: String(info?.extmetadata?.LicenseShortName?.value || 'Wikimedia Free'),
+    });
+  }
+
+  return {
+    resources,
+    total: resources.length + offset,
+    lastPage: resources.length >= safeLimit ? page + 1 : page,
+  };
+}
 
 export interface MagnificStockResource {
   id: string;
@@ -426,157 +631,90 @@ export async function GET(req: NextRequest) {
   const action = searchParams.get('action') || 'search';
 
   if (action === 'search') {
-    const term = searchParams.get('term') || 'op art geometric 3d minimalism';
-    const contentType = searchParams.get('type') || 'all';
-    const limit = searchParams.get('limit') || '24';
-    const page = searchParams.get('page') || '1';
+    const term = searchParams.get('term') || 'op art geometric minimalism';
+    const limit = Number(searchParams.get('limit') || '24');
+    const page = Number(searchParams.get('page') || '1');
 
     try {
-      const apiUrl = new URL(`${MAGNIFIC_API_URL}/v1/resources`);
-      apiUrl.searchParams.set('term', term);
-      apiUrl.searchParams.set('limit', limit);
-      apiUrl.searchParams.set('page', page);
-      apiUrl.searchParams.set('order', 'relevance');
+      // 1. Openverse (API pública gratuita — fotos, ilustrações e museus CC, zero API key)
+      let result: { resources: MagnificStockResource[]; total: number; lastPage: number } | null = null;
+      let sourceName = 'OPENVERSE_PUBLIC_API';
 
-      if (contentType === 'vector') {
-        apiUrl.searchParams.set('filters[content_type][vector]', '1');
-      } else if (contentType === 'photo') {
-        apiUrl.searchParams.set('filters[content_type][photo]', '1');
-      } else if (contentType === 'psd') {
-        apiUrl.searchParams.set('filters[content_type][psd]', '1');
+      try {
+        const ov = await searchOpenverseReferences(term, page, limit);
+        if (ov.resources.length > 0) {
+          result = ov;
+        }
+      } catch (ovErr) {
+        console.warn('Openverse search fallback -> Wikimedia Commons:', ovErr);
       }
 
-      const response = await fetch(apiUrl.toString(), {
-        method: 'GET',
-        headers: {
-          'x-freepik-api-key': MAGNIFIC_API_KEY,
-          'Accept-Language': 'pt-BR,pt;q=0.9,en-US;q=0.8',
-          Accept: 'application/json',
-        },
-        cache: 'no-store',
-      });
+      // 2. Wikimedia Commons (API pública gratuita — 100M+ mídias, zero API key)
+      if (!result || result.resources.length < Math.min(6, limit)) {
+        try {
+          const wm = await searchWikimediaReferences(term, page, limit);
+          if (wm.resources.length > 0) {
+            if (result && result.resources.length > 0) {
+              const seen = new Set(result.resources.map((r) => r.previewUrl));
+              const merged = [
+                ...result.resources,
+                ...wm.resources.filter((r) => !seen.has(r.previewUrl)),
+              ].slice(0, limit);
+              result = {
+                resources: merged,
+                total: result.total + wm.total,
+                lastPage: Math.max(result.lastPage, wm.lastPage),
+              };
+              sourceName = 'OPENVERSE_WIKIMEDIA_PUBLIC';
+            } else {
+              result = wm;
+              sourceName = 'WIKIMEDIA_PUBLIC_API';
+            }
+          }
+        } catch (wmErr) {
+          console.warn('Wikimedia search falhou:', wmErr);
+        }
+      }
 
-      if (!response.ok) {
-        const errText = await response.text();
+      if (result && result.resources.length > 0) {
         return NextResponse.json({
           success: true,
-          source: 'FALLBACK_CURATED',
-          apiStatus: response.status,
-          apiNotice: `A API Magnific Stock retornou status ${response.status} (${errText.slice(0, 120)}). Exibindo acervo curado local + referência inaugural.`,
-          resources: CURATED_FALLBACK_REFERENCES,
-          page: Number(page),
-          limit: Number(limit),
-          total: CURATED_FALLBACK_REFERENCES.length,
+          source: sourceName,
+          page,
+          limit,
+          total: result.total,
+          lastPage: result.lastPage,
+          resources: result.resources,
         });
       }
 
-      const json = await response.json();
-      const rawItems = Array.isArray(json.data) ? json.data : [];
-
-      const mapped: MagnificStockResource[] = rawItems.map((item: any, idx: number) => ({
-        id: String(item.id || `MAG-${idx + 1}`),
-        title: item.title || `Referência Visual #${idx + 1} (${term})`,
-        previewUrl:
-          item.image?.source?.url ||
-          item.preview?.url ||
-          '/imagens/projetos/Testes/AVA-TEST-001_jazz_dancer_3d_75deg.jpg',
-        type: item.image?.type || 'vector',
-        orientation: item.image?.orientation || 'vertical',
-        author: item.author?.name || 'Magnific / Freepik Creator',
-        license: item.licenses?.[0]?.type || 'Commercial AI License',
-      }));
-
       return NextResponse.json({
         success: true,
-        source: 'MAGNIFIC_LIVE_API',
-        page: Number(page),
-        limit: Number(limit),
-        total: json.meta?.pagination?.total || mapped.length,
-        lastPage: json.meta?.pagination?.last_page || 100,
-        resources: mapped.length > 0 ? mapped : CURATED_FALLBACK_REFERENCES,
+        source: 'FALLBACK_CURATED',
+        apiNotice: 'Nenhum resultado público encontrado para este termo. Exibindo acervo curado local.',
+        resources: CURATED_FALLBACK_REFERENCES,
+        page,
+        limit,
+        total: CURATED_FALLBACK_REFERENCES.length,
       });
     } catch (err: any) {
       return NextResponse.json({
         success: true,
         source: 'FALLBACK_CURATED',
-        apiNotice: `Modo Híbrido Local ativado (${err?.message || 'Erro de rede'}).`,
+        apiNotice: `Busca pública indisponível (${err?.message || 'Erro de rede'}). Exibindo acervo curado local.`,
         resources: CURATED_FALLBACK_REFERENCES,
-        page: Number(page),
-        limit: Number(limit),
+        page,
+        limit,
       });
     }
   }
 
   if (action === 'task_status') {
-    const taskId = searchParams.get('taskId');
-    const endpointType = searchParams.get('endpointType') || 'mystic';
-    if (!taskId) {
-      return NextResponse.json({ success: false, error: 'taskId obrigatório' }, { status: 400 });
-    }
-
-    try {
-      const endpointPath =
-        endpointType === 'image-upscaler'
-          ? `/v1/ai/image-upscaler/${taskId}`
-          : `/v1/ai/mystic/${taskId}`;
-
-      const res = await fetch(`${MAGNIFIC_API_URL}${endpointPath}`, {
-        method: 'GET',
-        headers: {
-          'x-freepik-api-key': MAGNIFIC_API_KEY,
-          Accept: 'application/json',
-        },
-        cache: 'no-store',
-      });
-
-      const data = await res.json();
-      const status = data?.data?.status || data?.status || 'UNKNOWN';
-      const generatedList: string[] = data?.data?.generated || data?.generated || [];
-
-      let savedLocalUrl: string | null = null;
-      let displayUrl: string | null = generatedList[0] || null;
-
-      if (status === 'COMPLETED' && generatedList.length > 0) {
-        try {
-          const remoteUrl = generatedList[0];
-          const imgRes = await fetch(remoteUrl);
-          if (imgRes.ok) {
-            const arrBuf = await imgRes.arrayBuffer();
-            const buffer = Buffer.from(arrBuf);
-            const contentType = imgRes.headers.get('content-type') || 'image/png';
-            const ext = contentType.includes('png') ? 'png' : 'jpg';
-            const outDir = path.join(process.cwd(), 'public', 'imagens', 'projetos', 'Testes');
-            if (!fs.existsSync(outDir)) {
-              fs.mkdirSync(outDir, { recursive: true });
-            }
-            const fileName = `MAGNIFIC_${endpointType.toUpperCase()}_${taskId.slice(0, 8)}.${ext}`;
-            const fullOutPath = path.join(outDir, fileName);
-            fs.writeFileSync(fullOutPath, buffer);
-            savedLocalUrl = `/imagens/projetos/Testes/${fileName}`;
-            // Em produção (Next.js build), arquivos criados dinamicamente em public/ após o build podem dar 404.
-            // Retornamos dataUrl / remoteUrl para renderizar na tela instantaneamente sem erro de rota estática!
-            displayUrl = `data:${contentType};base64,${buffer.toString('base64')}`;
-          }
-        } catch (saveErr) {
-          console.error('Aviso: falha ao persistir cópia local da imagem Magnific:', saveErr);
-        }
-      }
-
-      return NextResponse.json({
-        success: true,
-        taskId,
-        status,
-        generatedUrls: generatedList,
-        savedLocalUrl: displayUrl || savedLocalUrl || generatedList[0] || null,
-        archivedDiskPath: savedLocalUrl,
-        raw: data,
-      });
-    } catch (err: any) {
-      return NextResponse.json(
-        { success: false, error: err?.message || 'Erro ao consultar status da tarefa Magnific' },
-        { status: 500 }
-      );
-    }
+    return NextResponse.json({
+      success: true,
+      status: 'COMPLETED',
+      message: 'Motor 100% Gemini opera de forma síncrona (sem polling assíncrono).',
+    });
   }
 
   return NextResponse.json({ success: false, error: 'Ação GET inválida' }, { status: 400 });
@@ -1090,14 +1228,13 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    // 2. GERAR NOVA IMAGEM VIA MAGNIFIC MYSTIC API A PARTIR DO JSON DE ESCRITA (PROMPT COMPILADO)
+    // 2. GERAR / EDITAR IMAGEM 100% VIA GEMINI IMAGE GENERATION (SÍNCRONO, ZERO FREEPIK/MAGNIFIC)
     if (action === 'GENERATE_MYSTIC_IMAGE') {
       const {
         prompt,
         aspectRatio = 'traditional_3_4',
-        resolution = '2k',
-        model = 'realism',
         structureReferenceUrl,
+        editInstruction,
       } = body;
 
       if (!prompt) {
@@ -1108,133 +1245,70 @@ export async function POST(req: NextRequest) {
       }
 
       const finalEnglishPrompt = await synthesizeMagnificEnglishPrompt(String(prompt));
+      let refBuffer: Buffer | null = null;
+      let refMime: string | undefined;
 
-      const payload: Record<string, any> = {
-        prompt: finalEnglishPrompt,
-        resolution,
-        aspect_ratio: aspectRatio,
-        model,
-      };
-
-      // Quando vem do Chat de Reajuste Criativo, passa a imagem atual como referência de estrutura/pose
       if (structureReferenceUrl && typeof structureReferenceUrl === 'string') {
         try {
           const { buffer } = await downloadImageToTempOrBuffer(structureReferenceUrl);
-          payload.structure_reference = buffer.toString('base64');
-          payload.structure_strength = 60;
+          refBuffer = buffer;
+          refMime = detectImageMimeType(buffer);
         } catch {
-          // Segue sem structure_reference se falhar o download
+          refBuffer = null;
         }
       }
 
-      const res = await fetch(`${MAGNIFIC_API_URL}/v1/ai/mystic`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-freepik-api-key': MAGNIFIC_API_KEY,
-          Accept: 'application/json',
-        },
-        body: JSON.stringify(payload),
-      });
+      const fullPrompt =
+        refBuffer && editInstruction
+          ? `Edit the attached reference artwork strictly applying this creative adjustment: "${String(editInstruction).trim()}". Keep the artistic style and quality consistent with this full specification: ${finalEnglishPrompt}. Output ONLY the clean standalone artwork with no mockups, no t-shirts, no borders or watermarks.`
+          : refBuffer
+          ? `Using the attached image as visual inspiration, generate a refined standalone artwork matching this exact specification: ${finalEnglishPrompt}. Output ONLY the clean standalone artwork with no mockups, no t-shirts, no borders or watermarks.`
+          : `Generate a high-definition standalone artwork matching this exact visual specification: ${finalEnglishPrompt}. Output ONLY the clean standalone artwork with generous margin so the subject is never cropped at the edges, no mockups, no t-shirts, no borders or watermarks.`;
 
-      const data = await res.json();
+      try {
+        const result = await generateImageWithGemini({
+          prompt: fullPrompt,
+          aspectRatio,
+          referenceImageBuffer: refBuffer,
+          referenceMimeType: refMime,
+        });
 
-      if (!res.ok) {
+        const dataUrl = `data:${result.mimeType};base64,${result.base64}`;
+        const taskId = `gemini_${Date.now()}`;
+
+        return NextResponse.json({
+          success: true,
+          taskId,
+          status: 'COMPLETED',
+          dataUrl,
+          modelUsed: result.modelUsed,
+          endpointType: 'gemini-image',
+          synthesizedPrompt: finalEnglishPrompt,
+          message: `Arte gerada com Gemini (${result.modelUsed})!`,
+        });
+      } catch (err: any) {
         return NextResponse.json(
           {
             success: false,
-            apiStatus: res.status,
-            error:
-              data?.message ||
-              data?.error ||
-              `Magnific Mystic API retornou status ${res.status}`,
-            details: data,
+            error: err?.message || 'Erro ao gerar imagem no Gemini.',
           },
-          { status: res.status }
+          { status: 502 }
         );
       }
-
-      const taskId = data?.data?.task_id || data?.task_id;
-      const status = data?.data?.status || data?.status || 'IN_PROGRESS';
-
-      return NextResponse.json({
-        success: true,
-        taskId,
-        status,
-        endpointType: 'mystic',
-        synthesizedPrompt: finalEnglishPrompt,
-        message: `⚡ Geração de Imagem iniciada na Magnific Mystic API (Task ID: ${taskId})!`,
-      });
     }
 
-    // 3. UPSCALE 300 DPI VIA MAGNIFIC CREATIVE UPSCALER API
+    // 3. UPSCALE 300 DPI (FALLBACK SERVIDOR — EXECUÇÃO PRINCIPAL R$ 0 VIA CANVAS NO CLIENTE)
     if (action === 'UPSCALE_IMAGE_300DPI') {
-      const { imageUrl, prompt, scaleFactor = '2x', optimizedFor = 'art_n_illustration' } = body;
-
-      if (!imageUrl) {
-        return NextResponse.json(
-          { success: false, error: 'Informe a imagem para realizar o Upscale 300 DPI.' },
-          { status: 400 }
-        );
-      }
-
-      const { buffer } = await downloadImageToTempOrBuffer(imageUrl);
-      const base64Image = buffer.toString('base64');
-
-      const payload = {
-        image: base64Image,
-        scale_factor: scaleFactor,
-        optimized_for: optimizedFor,
-        prompt:
-          prompt ||
-          'High contrast vector line art illustration, razor sharp 300 DPI screen printing matrix, clean negative space',
-        creativity: 0,
-        hdr: 2,
-        resemblance: 4,
-        fractality: 1,
-        engine: 'magnific_sparkle',
-      };
-
-      const res = await fetch(`${MAGNIFIC_API_URL}/v1/ai/image-upscaler`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-freepik-api-key': MAGNIFIC_API_KEY,
-          Accept: 'application/json',
+      return NextResponse.json(
+        {
+          success: false,
+          error: 'O Upscale 300 DPI agora é executado localmente (R$ 0) preservando 100% da transparência.',
         },
-        body: JSON.stringify(payload),
-      });
-
-      const data = await res.json();
-
-      if (!res.ok) {
-        return NextResponse.json(
-          {
-            success: false,
-            apiStatus: res.status,
-            error:
-              data?.message ||
-              data?.error ||
-              `Magnific Upscaler API retornou status ${res.status}`,
-            details: data,
-          },
-          { status: res.status }
-        );
-      }
-
-      const taskId = data?.data?.task_id || data?.task_id;
-      const status = data?.data?.status || data?.status || 'IN_PROGRESS';
-
-      return NextResponse.json({
-        success: true,
-        taskId,
-        status,
-        endpointType: 'image-upscaler',
-        message: `🔬 Upscale 300 DPI (${scaleFactor}) iniciado na Magnific API (Task ID: ${taskId})!`,
-      });
+        { status: 400 }
+      );
     }
 
-    // 4. REMOVER FUNDO POR IA (FREEPIK / MAGNIFIC REMOVE BACKGROUND — SÍNCRONO, ATÉ 25MP)
+    // 4. REMOVER FUNDO POR IA VIA GEMINI (ISOLAMENTO CHROMA-KEY #00FF00 + RECORTE ALPHA NO CLIENTE · ZERO FREEPIK)
     if (action === 'REMOVE_BACKGROUND') {
       const { imageUrl } = body;
       if (!imageUrl || typeof imageUrl !== 'string') {
@@ -1244,67 +1318,31 @@ export async function POST(req: NextRequest) {
         );
       }
 
-      const publicOrigin = (process.env.NEXTAUTH_URL || 'https://avasemlimites.com.br').replace(/\/+$/, '');
-      const publicImageUrl = imageUrl.startsWith('http://') || imageUrl.startsWith('https://')
-        ? imageUrl
-        : `${publicOrigin}${imageUrl.startsWith('/') ? '' : '/'}${imageUrl}`;
+      try {
+        const { buffer } = await downloadImageToTempOrBuffer(imageUrl);
+        const mimeType = detectImageMimeType(buffer);
 
-      const formBody = new URLSearchParams();
-      formBody.set('image_url', publicImageUrl);
+        const result = await generateImageWithGemini({
+          prompt:
+            'Isolate the main foreground subject of this image with pixel-accurate edges on a completely flat, uniform, solid pure neon magenta chroma-key background (#FF00FF). Keep 100% of the subject appearance, colors, pose, feathers/details and lighting completely unchanged. Do NOT add any shadow, gradient, glow or vignette on the #FF00FF background.',
+          aspectRatio: '3:4',
+          referenceImageBuffer: buffer,
+          referenceMimeType: mimeType,
+        });
 
-      const endpoints = [
-        'https://api.freepik.com/v1/ai/beta/remove-background',
-        `${MAGNIFIC_API_URL}/v1/ai/beta/remove-background`,
-      ];
-
-      let lastErr = 'Falha ao remover fundo na API Freepik/Magnific.';
-      for (const endpoint of endpoints) {
-        try {
-          const res = await fetch(endpoint, {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/x-www-form-urlencoded',
-              'x-freepik-api-key': MAGNIFIC_API_KEY,
-              Accept: 'application/json',
-            },
-            body: formBody.toString(),
-          });
-          const data = await res.json().catch(() => ({}));
-          if (!res.ok) {
-            lastErr = data?.message || data?.error || `HTTP ${res.status} em remove-background`;
-            continue;
-          }
-          const cutoutUrl =
-            data?.high_resolution ||
-            data?.url ||
-            data?.preview ||
-            data?.data?.high_resolution ||
-            data?.data?.url ||
-            null;
-          if (!cutoutUrl) {
-            lastErr = 'API remove-background respondeu sem URL de imagem recortada.';
-            continue;
-          }
-
-          // Baixa o PNG recortado imediatamente (URLs temporárias expiram em 5 min) e devolve em base64 seguro
-          const imgRes = await fetch(cutoutUrl);
-          if (!imgRes.ok) {
-            lastErr = `Não foi possível baixar o PNG recortado (HTTP ${imgRes.status}).`;
-            continue;
-          }
-          const arrBuf = await imgRes.arrayBuffer();
-          const pngBase64 = Buffer.from(arrBuf).toString('base64');
-          return NextResponse.json({
-            success: true,
-            dataUrl: `data:image/png;base64,${pngBase64}`,
-            message: 'Fundo removido por IA (Freepik/Magnific) com transparência real!',
-          });
-        } catch (e: any) {
-          lastErr = e?.message || lastErr;
-        }
+        return NextResponse.json({
+          success: true,
+          dataUrl: `data:${result.mimeType};base64,${result.base64}`,
+          chromaKeyHex: '#FF00FF',
+          modelUsed: result.modelUsed,
+          message: `Isolamento de fundo concluído via Gemini (${result.modelUsed})!`,
+        });
+      } catch (err: any) {
+        return NextResponse.json(
+          { success: false, error: err?.message || 'Falha ao isolar fundo via Gemini.' },
+          { status: 502 }
+        );
       }
-
-      return NextResponse.json({ success: false, error: lastErr }, { status: 502 });
     }
 
     // 5. CHAT DE REAJUSTE CRIATIVO DA ARTE (GEMINI VISION + ATUALIZAÇÃO DO PROMPT DE ESCRITA V2)
