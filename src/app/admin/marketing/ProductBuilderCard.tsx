@@ -181,8 +181,10 @@ export default function ProductBuilderCard({
     'briefing' | 'prompt' | 'typo' | 'finish' | 'studio' | 'grid'
   >('briefing');
   const [creationOrigin, setCreationOrigin] = useState<
-    'create_image' | 'create_phrase' | 'import' | null
+    'create_image' | 'recreate_image' | 'create_phrase' | 'import' | null
   >(null);
+  const isImageOrigin =
+    creationOrigin === 'create_image' || creationOrigin === 'recreate_image';
   const [isDraggingImportFile, setIsDraggingImportFile] = useState(false);
   const [removingBg, setRemovingBg] = useState(false);
   const [smoothingEdges, setSmoothingEdges] = useState(false);
@@ -443,7 +445,7 @@ export default function ProductBuilderCard({
     setPromptSavedAt(picked.savedAt || null);
     setActiveSavedPromptCode(picked.artworkCode);
     setPromptDirty(false);
-    setCreationOrigin('create_image');
+    setCreationOrigin('recreate_image');
     if (!silent) {
       onNotify?.(
         `Prompt de Escrita "${picked.artworkTitle || picked.artworkCode}" (${picked.artworkCode}) recuperado! Edite os blocos e gere a nova imagem.`
@@ -1233,11 +1235,11 @@ export default function ProductBuilderCard({
           side: override?.side || 'front',
           imageSha256: finalSha256,
           imageUrl: finalImageUrl,
-          compiledPrompt: creationOrigin === 'create_image' ? compiledPrompt : undefined,
-          visualPromptV2: creationOrigin === 'create_image' ? writingPrompt : undefined,
-          disabledBlocks: creationOrigin === 'create_image' ? Array.from(disabledBlocks) : undefined,
+          compiledPrompt: isImageOrigin ? compiledPrompt : undefined,
+          visualPromptV2: isImageOrigin ? writingPrompt : undefined,
+          disabledBlocks: isImageOrigin ? Array.from(disabledBlocks) : undefined,
           customKeys:
-            creationOrigin === 'create_image' ? customKeys.filter((k) => k.enabled) : undefined,
+            isImageOrigin ? customKeys.filter((k) => k.enabled) : undefined,
           stampedAt: new Date().toISOString(),
         },
         null,
@@ -1578,9 +1580,12 @@ export default function ProductBuilderCard({
                         setArtSha256(picked.sha256);
                         if (picked.label) setArtworkTitle(picked.label);
                         if (picked.artworkCode) setArtworkCode(picked.artworkCode);
+                        const normCode = (s: string) => s.replace(/[^A-Z0-9]/gi, '').toUpperCase();
                         const matchingPrompt = picked.artworkCode
                           ? savedPrompts.find(
-                              (p) => p.artworkCode.toUpperCase() === picked.artworkCode!.toUpperCase()
+                              (p) =>
+                                p.artworkCode.toUpperCase() === picked.artworkCode!.toUpperCase() ||
+                                normCode(p.artworkCode) === normCode(picked.artworkCode!)
                             )
                           : undefined;
                         if (matchingPrompt) {
@@ -1670,7 +1675,7 @@ export default function ProductBuilderCard({
             </div>
 
             <div className={studioStyles.artTypeBar} style={{ gap: '6px' }}>
-              {(creationOrigin === 'create_image'
+              {(isImageOrigin
                 ? ([
                     { id: 'briefing', label: '1 · Origem da Arte' },
                     { id: 'prompt', label: '2 · Prompt to Image' },
@@ -1769,30 +1774,59 @@ export default function ProductBuilderCard({
               <div
                 style={{
                   display: 'grid',
-                  gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))',
+                  gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
                   gap: '10px',
                 }}
               >
-                <button
-                  type="button"
-                  onClick={() => setCreationOrigin('create_image')}
+                <div
                   className={`${studioStyles.artTypeBtn} ${
-                    creationOrigin === 'create_image' ? studioStyles.artTypeBtnActive : ''
+                    isImageOrigin ? studioStyles.artTypeBtnActive : ''
                   }`}
                   style={{
                     display: 'flex',
                     flexDirection: 'column',
                     alignItems: 'flex-start',
+                    justifyContent: 'space-between',
                     textAlign: 'left',
-                    gap: '4px',
+                    gap: '10px',
                     padding: '14px 16px',
+                    cursor: 'default',
                   }}
                 >
-                  <span style={{ fontSize: '13px', fontWeight: 700 }}>1 · Criar Imagem</span>
-                  <span style={{ fontSize: '11.5px', fontWeight: 400, opacity: 0.85 }}>
-                    Escolher referência visual, Prompt to Image e criar a arte com IA.
-                  </span>
-                </button>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                    <span style={{ fontSize: '13px', fontWeight: 700 }}>1 · Imagem</span>
+                    <span style={{ fontSize: '11.5px', fontWeight: 400, opacity: 0.85 }}>
+                      Criar imagem do zero ou recriar a partir de um Prompt de Escrita salvo no banco.
+                    </span>
+                  </div>
+                  <div style={{ display: 'flex', gap: '8px', width: '100%' }}>
+                    <button
+                      type="button"
+                      onClick={() => setCreationOrigin('create_image')}
+                      className={`${studioStyles.artTypeBtn} ${
+                        creationOrigin === 'create_image' ? studioStyles.artTypeBtnActive : ''
+                      }`}
+                      style={{ flex: 1, padding: '6px 10px', fontSize: '11.5px', fontWeight: 700 }}
+                      title="Iniciar nova imagem do zero (Referência ➔ Prompt de Leitura ➔ Prompt de Escrita)"
+                    >
+                      Criar
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCreationOrigin('recreate_image');
+                        setActiveBuilderTab('prompt');
+                      }}
+                      className={`${studioStyles.artTypeBtn} ${
+                        creationOrigin === 'recreate_image' ? studioStyles.artTypeBtnActive : ''
+                      }`}
+                      style={{ flex: 1, padding: '6px 10px', fontSize: '11.5px', fontWeight: 700 }}
+                      title="Recuperar um Prompt de Escrita salvo no banco para editar e gerar nova versão"
+                    >
+                      Recriar{savedPrompts.length > 0 ? ` (${savedPrompts.length})` : ''}
+                    </button>
+                  </div>
+                </div>
 
                 <button
                   type="button"
@@ -2109,7 +2143,8 @@ export default function ProductBuilderCard({
               gap: '14px',
             }}
           >
-          {/* PASSO 4 · CRIAÇÃO DO PROMPT DE LEITURA (JSON VISUAL v2 · 8 BLOCOS) */}
+          {/* PASSO 4 · CRIAÇÃO DO PROMPT DE LEITURA (APENAS NO MODO CRIAR — OCULTO EM RECRIAR) */}
+          {creationOrigin !== 'recreate_image' && (
           <div className={studioStyles.stepBlock}>
             <div className={studioStyles.stepHeader}>
               <h3 className={studioStyles.stepTitle}>4 - Prompt de Leitura (JSON Visual · 8 Blocos)</h3>
@@ -2132,65 +2167,71 @@ export default function ProductBuilderCard({
               </div>
             )}
           </div>
+          )}
 
           {/* PASSO 5 · EDIÇÃO DO PROMPT DE LEITURA -> PROMPT DE ESCRITA */}
           <div className={studioStyles.stepBlock}>
             <div className={studioStyles.stepHeader}>
-              <h3 className={studioStyles.stepTitle}>5 - Prompt de Escrita (JSON Visual v2)</h3>
+              <h3 className={studioStyles.stepTitle}>
+                {creationOrigin === 'recreate_image'
+                  ? 'Prompt de Escrita — Recriar a partir do Banco'
+                  : '5 - Prompt de Escrita (JSON Visual v2)'}
+              </h3>
               <div className={styles.flexRowStart} style={{ flexWrap: 'wrap', gap: '6px' }}>
-                {savedPrompts.length > 0 && (
-                  <>
-                    <select
-                      value={
-                        savedPrompts.some((p) => p.artworkCode === activeSavedPromptCode)
-                          ? activeSavedPromptCode
-                          : ''
-                      }
-                      onChange={(e) => {
-                        const picked = savedPrompts.find((p) => p.artworkCode === e.target.value);
-                        if (picked) applySavedWritingPrompt(picked, false);
-                      }}
-                      className={studioStyles.refLimitSelect}
-                      style={{ maxWidth: '240px', fontSize: '11px', padding: '4px 8px' }}
-                      title="Recuperar um Prompt de Escrita salvo para editar e gerar nova imagem"
-                    >
-                      <option value="">Recuperar Prompt de Escrita ({savedPrompts.length})</option>
-                      {savedPrompts.map((p) => {
-                        const dt = p.savedAt
-                          ? new Date(p.savedAt).toLocaleString('pt-BR', {
-                              day: '2-digit',
-                              month: '2-digit',
-                              hour: '2-digit',
-                              minute: '2-digit',
-                            })
-                          : '';
-                        const name = p.artworkTitle
-                          ? `${p.artworkTitle} (${p.artworkCode})`
-                          : p.artworkCode;
-                        return (
-                          <option key={p.artworkCode} value={p.artworkCode}>
-                            {dt ? `${name} — ${dt}` : name}
-                          </option>
-                        );
-                      })}
-                    </select>
-                    {savedPrompts.some((p) => p.artworkCode === activeSavedPromptCode) && (
-                      <button
-                        type="button"
-                        onClick={handleDeleteWritingPrompt}
-                        className={styles.btnSecondary}
-                        style={{
-                          color: '#991B1B',
-                          borderColor: 'rgba(220, 38, 38, 0.45)',
-                          padding: '4px 9px',
-                          fontSize: '11px',
-                        }}
-                        title="Excluir o Prompt de Escrita selecionado"
-                      >
-                        Excluir
-                      </button>
-                    )}
-                  </>
+                <select
+                  value={
+                    savedPrompts.some((p) => p.artworkCode === activeSavedPromptCode)
+                      ? activeSavedPromptCode
+                      : ''
+                  }
+                  disabled={savedPrompts.length === 0}
+                  onChange={(e) => {
+                    const picked = savedPrompts.find((p) => p.artworkCode === e.target.value);
+                    if (picked) applySavedWritingPrompt(picked, false);
+                  }}
+                  className={studioStyles.refLimitSelect}
+                  style={{ maxWidth: '250px', fontSize: '11px', padding: '4px 8px' }}
+                  title="Recuperar um Prompt de Escrita salvo para editar e gerar nova imagem"
+                >
+                  <option value="">
+                    {savedPrompts.length > 0
+                      ? `Recuperar Prompt de Escrita (${savedPrompts.length})`
+                      : 'Recuperar Prompt de Escrita (0 salvos)'}
+                  </option>
+                  {savedPrompts.map((p) => {
+                    const dt = p.savedAt
+                      ? new Date(p.savedAt).toLocaleString('pt-BR', {
+                          day: '2-digit',
+                          month: '2-digit',
+                          hour: '2-digit',
+                          minute: '2-digit',
+                        })
+                      : '';
+                    const name = p.artworkTitle
+                      ? `${p.artworkTitle} (${p.artworkCode})`
+                      : p.artworkCode;
+                    return (
+                      <option key={p.artworkCode} value={p.artworkCode}>
+                        {dt ? `${name} — ${dt}` : name}
+                      </option>
+                    );
+                  })}
+                </select>
+                {savedPrompts.some((p) => p.artworkCode === activeSavedPromptCode) && (
+                  <button
+                    type="button"
+                    onClick={handleDeleteWritingPrompt}
+                    className={styles.btnSecondary}
+                    style={{
+                      color: '#991B1B',
+                      borderColor: 'rgba(220, 38, 38, 0.45)',
+                      padding: '4px 9px',
+                      fontSize: '11px',
+                    }}
+                    title="Excluir o Prompt de Escrita selecionado"
+                  >
+                    Excluir
+                  </button>
                 )}
                 <button
                   type="button"
@@ -2410,7 +2451,7 @@ export default function ProductBuilderCard({
 
               <div className={studioStyles.studioControls}>
                 <div className={studioStyles.artTypeBar}>
-                  {creationOrigin === 'create_image' && (
+                  {isImageOrigin && (
                     <button
                       type="button"
                       disabled={generatingArt || refiningWithChat}
@@ -2461,8 +2502,8 @@ export default function ProductBuilderCard({
                   </button>
                 </div>
 
-                {/* Chat de Reajuste Criativo: exclusivo do caminho Criar Imagem (Prompt to Image) */}
-                {creationOrigin === 'create_image' && (
+                {/* Chat de Reajuste Criativo: exclusivo do caminho Imagem (Criar ou Recriar) */}
+                {isImageOrigin && (
                   <div
                     style={{
                       border: '1px solid rgba(0,0,0,0.12)',
