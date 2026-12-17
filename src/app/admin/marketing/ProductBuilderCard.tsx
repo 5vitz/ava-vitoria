@@ -416,10 +416,40 @@ export default function ProductBuilderCard({
   };
 
   const applySavedWritingPrompt = (picked: SavedWritingPromptItem, silent = false) => {
-    if (picked.writingMatrix && typeof picked.writingMatrix === 'object') {
-      const merged: VisualPromptV2 = structuredClone(DEFAULT_VISUAL_PROMPT_V2);
+    const emptyV2: VisualPromptV2 = {
+      style_and_medium: { medium: '', art_movement: '', rendering_quality: '' },
+      subject: {
+        main_element: '',
+        pose_and_orientation: '',
+        expression_or_mood: '',
+        distinctive_details: '',
+      },
+      composition: { framing: '', symmetry_and_balance: '', negative_space: '' },
+      camera_and_optics: { viewpoint: '', lens_and_depth: '' },
+      lighting: { direction_and_type: '', shadows_and_contrast: '' },
+      color_palette: { dominant_colors: '', accent_colors: '' },
+      textures_and_details: { surface_finish: '', line_precision: '' },
+      background: { type: '' },
+      typography: { exact_text: '', lettering_style: '', placement: '' },
+    };
+
+    const raw = (picked.writingMatrix || {}) as Record<string, any>;
+    const hasV2Block = VISUAL_PROMPT_V2_BLOCKS.some(
+      (b) => raw[b.id] && typeof raw[b.id] === 'object' && !Array.isArray(raw[b.id])
+    );
+
+    const nextDisabled = new Set<VisualPromptBlockKey>();
+    const validV2Ids = new Set<string>(VISUAL_PROMPT_V2_BLOCKS.map((b) => b.id));
+    if (Array.isArray(picked.disabledKeys)) {
+      for (const k of picked.disabledKeys) {
+        if (validV2Ids.has(k)) nextDisabled.add(k as VisualPromptBlockKey);
+      }
+    }
+
+    if (hasV2Block) {
+      const merged: VisualPromptV2 = structuredClone(emptyV2);
       for (const block of VISUAL_PROMPT_V2_BLOCKS) {
-        const incomingBlock = (picked.writingMatrix as Record<string, any>)[block.id];
+        const incomingBlock = raw[block.id];
         if (incomingBlock && typeof incomingBlock === 'object') {
           (merged as Record<string, any>)[block.id] = {
             ...(merged as Record<string, any>)[block.id],
@@ -428,10 +458,59 @@ export default function ProductBuilderCard({
         }
       }
       setWritingPrompt(merged);
+    } else {
+      // Conversão automática de prompts legados (Matriz 26 Chaves v1 -> JSON Visual v2 sem fallback de Op-Art)
+      const str = (k: string) => (typeof raw[k] === 'string' ? raw[k].trim() : '');
+      const join = (...vals: string[]) => vals.filter(Boolean).join(' · ');
+      const converted: VisualPromptV2 = {
+        style_and_medium: {
+          medium: join(str('24_medium_simulation'), str('17_linework_typology')),
+          art_movement: join(str('01_ontological_essence'), str('02_archetypal_symbolism')),
+          rendering_quality: join(str('20_edge_definition'), str('22_optical_effects')),
+        },
+        subject: {
+          main_element: str('04_primary_subject') || (picked.compiledPrompt || '').trim(),
+          pose_and_orientation: join(str('11_dynamic_force_vectors'), str('15_scale_and_proportions')),
+          expression_or_mood: str('03_emotional_gravity'),
+          distinctive_details: join(str('05_satellite_elements'), str('19_mass_and_fill_treatment')),
+        },
+        composition: {
+          framing: str('23_framing_and_containment'),
+          symmetry_and_balance: join(str('09_compositional_geometry'), str('10_focal_anchor_point')),
+          negative_space: join(str('08_spatial_density_ratio'), str('16_visual_silence_level')),
+        },
+        camera_and_optics: {
+          viewpoint: str('09_compositional_geometry'),
+          lens_and_depth: str('25_zonal_complexity_map'),
+        },
+        lighting: {
+          direction_and_type: str('12_lighting_source_and_angle'),
+          shadows_and_contrast: str('13_chiaroscuro_depth'),
+        },
+        color_palette: {
+          dominant_colors: str('14_chromatic_hierarchy'),
+          accent_colors: '',
+        },
+        textures_and_details: {
+          surface_finish: str('21_texture_and_surface_grain'),
+          line_precision: join(str('18_stroke_weight_and_pressure'), str('17_linework_typology')),
+        },
+        background: {
+          type: str('06_narrative_context'),
+        },
+        typography: {
+          exact_text: str('07_typography_and_epigraphy'),
+          lettering_style: '',
+          placement: '',
+        },
+      };
+      if (!converted.typography.exact_text) {
+        nextDisabled.add('typography');
+      }
+      setWritingPrompt(converted);
     }
-    if (Array.isArray(picked.disabledKeys)) {
-      setDisabledBlocks(new Set(picked.disabledKeys));
-    }
+
+    setDisabledBlocks(nextDisabled);
     if (Array.isArray(picked.customKeys)) {
       setCustomKeys(picked.customKeys);
     }
@@ -1779,9 +1858,7 @@ export default function ProductBuilderCard({
                 }}
               >
                 <div
-                  className={`${studioStyles.artTypeBtn} ${
-                    isImageOrigin ? studioStyles.artTypeBtnActive : ''
-                  }`}
+                  className={studioStyles.artTypeBtn}
                   style={{
                     display: 'flex',
                     flexDirection: 'column',
@@ -2235,7 +2312,10 @@ export default function ProductBuilderCard({
                 )}
                 <button
                   type="button"
-                  disabled={savingPrompt}
+                  disabled={
+                    savingPrompt ||
+                    (creationOrigin === 'recreate_image' && !activeSavedPromptCode)
+                  }
                   onClick={handleSaveWritingPrompt}
                   className={styles.btnSecondary}
                 >
@@ -2243,6 +2323,7 @@ export default function ProductBuilderCard({
                 </button>
                 <button
                   type="button"
+                  disabled={creationOrigin === 'recreate_image' && !activeSavedPromptCode}
                   onClick={() => setShowJsonPreview(true)}
                   className={styles.btnSecondary}
                 >
@@ -2250,6 +2331,7 @@ export default function ProductBuilderCard({
                 </button>
                 <button
                   type="button"
+                  disabled={creationOrigin === 'recreate_image' && !activeSavedPromptCode}
                   onClick={() => setIsMatrixFullscreen(true)}
                   className={styles.btnPrimary}
                 >
@@ -2257,6 +2339,12 @@ export default function ProductBuilderCard({
                 </button>
               </div>
             </div>
+
+            {creationOrigin === 'recreate_image' && !activeSavedPromptCode && (
+              <div className={studioStyles.stepMeta}>
+                Escolha um Prompt de Escrita na lista acima (&ldquo;Recuperar Prompt de Escrita&rdquo;) para carregar seus blocos antes de editar ou gerar.
+              </div>
+            )}
 
             {promptSavedAt && (
               <div className={studioStyles.stepMeta}>
@@ -2369,7 +2457,11 @@ export default function ProductBuilderCard({
               </span>
               <button
                 type="button"
-                disabled={generatingArt || refiningWithChat}
+                disabled={
+                  generatingArt ||
+                  refiningWithChat ||
+                  (creationOrigin === 'recreate_image' && !activeSavedPromptCode)
+                }
                 onClick={() => {
                   setActiveBuilderTab('finish');
                   handleGenerateArt();
