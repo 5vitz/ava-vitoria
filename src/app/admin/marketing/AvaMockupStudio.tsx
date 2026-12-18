@@ -855,6 +855,7 @@ export default function AvaMockupStudio({
   // Variações Adaptativas da Arte + Espectro Total (recorte/suavização agora ficam na sessão Tratamento)
   const [artVariantMode, setArtVariantMode] = useState<'AUTO' | 'LIGHT_BG' | 'DARK_BG' | 'SPECIAL'>('AUTO');
   const [artColorTint, setArtColorTint] = useState<LayerColorTint>(null);
+  const [artOpacity, setArtOpacity] = useState<number>(100);
   const [removeLightBg, setRemoveLightBg] = useState<boolean>(false);
   const [invertDarkBgArt, setInvertDarkBgArt] = useState<boolean>(false);
   const [specialArtDataUrl, setSpecialArtDataUrl] = useState<string | null>(null);
@@ -2007,10 +2008,15 @@ export default function AvaMockupStudio({
       const drawLayerWithPhysics = (
         source: HTMLImageElement | HTMLCanvasElement,
         rect: { x: number; y: number; w: number; h: number },
-        blendMode: BlendModeOption
+        blendMode: BlendModeOption,
+        layerOpacityPercent = 100
       ) => {
+        const layerAlpha = Math.max(0.05, Math.min(1, layerOpacityPercent / 100));
         if (!artisticAsset) {
+          targetCtx.save();
+          targetCtx.globalAlpha = layerAlpha;
           targetCtx.drawImage(source, rect.x, rect.y, rect.w, rect.h);
+          targetCtx.restore();
           return;
         }
 
@@ -2021,10 +2027,10 @@ export default function AvaMockupStudio({
           displacementStrength
         );
 
-        // 1) Aplica a camada deslocada (3× Retina) com o Modo de Mesclagem escolhido e Opacidade da Tinta
+        // 1) Aplica a camada deslocada (3× Retina) com o Modo de Mesclagem escolhido e Opacidade combinada (Camada × Tinta)
         targetCtx.save();
         targetCtx.globalCompositeOperation = blendMode;
-        targetCtx.globalAlpha = Math.max(0.1, Math.min(1, inkOpacity / 100));
+        targetCtx.globalAlpha = Math.max(0.05, Math.min(1, (inkOpacity / 100) * layerAlpha));
         targetCtx.drawImage(
           displaced.canvas,
           displaced.drawX,
@@ -2054,7 +2060,7 @@ export default function AvaMockupStudio({
             );
             targetCtx.save();
             targetCtx.globalCompositeOperation = 'hard-light';
-            targetCtx.globalAlpha = (fabricShading / 100) * 0.85;
+            targetCtx.globalAlpha = (fabricShading / 100) * 0.85 * layerAlpha;
             targetCtx.drawImage(
               shadeMask,
               displaced.drawX,
@@ -2080,7 +2086,7 @@ export default function AvaMockupStudio({
       if (artSource && sideCfg.enabled) {
         const r = computeLayerRect(box, artSource, sideCfg);
         drawnArtRect = r;
-        drawLayerWithPhysics(artSource, r, artBlendMode);
+        drawLayerWithPhysics(artSource, r, artBlendMode, artOpacity);
       }
 
       // Camada 2: Logo da Marca
@@ -2091,7 +2097,7 @@ export default function AvaMockupStudio({
       if (logoCfg && logoSource) {
         const r = computeLayerRect(box, logoSource, logoCfg);
         drawnLogoRect = r;
-        drawLayerWithPhysics(logoSource, r, logoBlendMode);
+        drawLayerWithPhysics(logoSource, r, logoBlendMode, 100);
       }
 
       // Camadas Extras Multicamadas (Imagens + Textos Editáveis em ordem Z-index)
@@ -2107,12 +2113,7 @@ export default function AvaMockupStudio({
           extraSource instanceof HTMLImageElement ? extraSource.naturalHeight : extraSource.height;
         const r = computeRectFromAspect(box, natW, natH, extraLayer);
         drawnExtraRects.push({ id: extraLayer.id, rect: r });
-        targetCtx.save();
-        if (extraLayer.opacity < 100) {
-          targetCtx.globalAlpha = Math.max(0.05, Math.min(1, extraLayer.opacity / 100));
-        }
-        drawLayerWithPhysics(extraSource, r, extraLayer.blendMode);
-        targetCtx.restore();
+        drawLayerWithPhysics(extraSource, r, extraLayer.blendMode, extraLayer.opacity);
       }
 
       targetCtx.restore();
@@ -2186,6 +2187,7 @@ export default function AvaMockupStudio({
       displacementStrength,
       fabricShading,
       inkOpacity,
+      artOpacity,
       getPrintBoxForSide,
       modelSpec.garmentSilhouette,
       placement,
@@ -2370,6 +2372,10 @@ export default function AvaMockupStudio({
 
       if (artSource && sideCfg.enabled) {
         const r = computeLayerRect(box, artSource, sideCfg);
+        sCtx.save();
+        if (artOpacity < 100) {
+          sCtx.globalAlpha = Math.max(0.05, Math.min(1, artOpacity / 100));
+        }
         sCtx.drawImage(
           artSource,
           (r.x - box.x) * scaleX,
@@ -2377,6 +2383,7 @@ export default function AvaMockupStudio({
           r.w * scaleX,
           r.h * scaleY
         );
+        sCtx.restore();
       }
 
       if (logoCfg && logoSource) {
@@ -2425,6 +2432,7 @@ export default function AvaMockupStudio({
       getProcessedLogoSource,
       extraLayersBySide,
       extraLayersTick,
+      artOpacity,
       getProcessedExtraLayerSource,
       computeLayerRect,
     ]
@@ -2494,6 +2502,7 @@ export default function AvaMockupStudio({
     tintedArtCacheRef.current = null;
     extraLayerCacheRef.current.clear();
     setArtColorTint(null);
+    setArtOpacity(100);
     setEffectiveArtworkImageUrl(unifiedDataUrl);
     setPlacement((prev) => ({
       ...prev,
@@ -2628,7 +2637,7 @@ export default function AvaMockupStudio({
   // Redesenha sempre que qualquer estado visual ou enquadramento (9:16 | 1:1) mudar
   useEffect(() => {
     renderToStageCanvas();
-  }, [placement, logoLayers, activeLayer, extraLayersBySide, selectedExtraLayerId, extraLayersTick, stageAspect, renderToStageCanvas]);
+  }, [placement, logoLayers, activeLayer, extraLayersBySide, selectedExtraLayerId, extraLayersTick, artOpacity, stageAspect, renderToStageCanvas]);
 
   // Ao aumentar o zoom, centraliza o scroll na área do tracejado vermelho (peito)
   useEffect(() => {
@@ -3213,6 +3222,7 @@ export default function AvaMockupStudio({
             extraLayers: extraLayersBySide,
             artVariantMode,
             artColorTint,
+            artOpacity,
             removeLightBg,
             invertDarkBgArt,
           },
@@ -3278,6 +3288,7 @@ export default function AvaMockupStudio({
     setActiveSide(target.activeSide || 'front');
     setArtVariantMode(target.artVariantMode || 'AUTO');
     setArtColorTint(target.artColorTint ?? null);
+    setArtOpacity(typeof target.artOpacity === 'number' ? Math.max(5, Math.min(100, target.artOpacity)) : 100);
     setRemoveLightBg(Boolean(target.removeLightBg));
     setInvertDarkBgArt(Boolean(target.invertDarkBgArt));
 
@@ -3367,6 +3378,7 @@ export default function AvaMockupStudio({
     setShowRedGuide(true);
     setArtVariantMode('AUTO');
     setArtColorTint(null);
+    setArtOpacity(100);
     loadedImgRef.current = null;
     processedArtCacheRef.current.clear();
     tintedArtCacheRef.current = null;
@@ -3433,7 +3445,12 @@ export default function AvaMockupStudio({
 
     if (hasArt && artSource) {
       const r = computeLayerRect(fullBox, artSource, sideCfg);
+      outCtx.save();
+      if (artOpacity < 100) {
+        outCtx.globalAlpha = Math.max(0.05, Math.min(1, artOpacity / 100));
+      }
       outCtx.drawImage(artSource, r.x, r.y, r.w, r.h);
+      outCtx.restore();
     }
 
     if (hasLogo && logoSource && logoCfg) {
@@ -4412,6 +4429,74 @@ export default function AvaMockupStudio({
                     title="Arraste do Vermelho ao Violeta para recolorir a camada selecionada em tempo real"
                   />
                 </div>
+
+                {/* Termômetro Analógico de Opacidade (5%–100%, contínuo, salvo na Prancha A3 300 DPI) */}
+                {(() => {
+                  const activeOpacity = selectedExtraLayer
+                    ? selectedExtraLayer.opacity
+                    : tintAllExtras
+                      ? sideExtrasForTint[0].opacity
+                      : artOpacity;
+                  const setActiveOpacity = (next: number) => {
+                    const clamped = Math.max(5, Math.min(100, Math.round(next)));
+                    if (selectedExtraLayer) {
+                      handleUpdateExtraLayer(selectedExtraLayer.id, { opacity: clamped });
+                    } else if (tintAllExtras) {
+                      setExtraLayersBySide((prev) => ({
+                        ...prev,
+                        [activeSide]: prev[activeSide].map((l) => ({ ...l, opacity: clamped })),
+                      }));
+                    } else {
+                      setArtOpacity(clamped);
+                    }
+                  };
+                  const solidColorForOpacityBar =
+                    activeTint === 'WHITE'
+                      ? '#E4E4E7'
+                      : activeTint === 'BLACK'
+                        ? '#111111'
+                        : typeof activeTint === 'number'
+                          ? `hsl(${activeTint}, 88%, 48%)`
+                          : '#27272A';
+                  return (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', paddingTop: '4px', borderTop: '1px solid rgba(0,0,0,0.07)' }}>
+                      <div className={styles.flexRowBetween} style={{ gap: '6px' }}>
+                        <span style={{ fontSize: '11px', fontWeight: 600, color: '#27272A' }}>
+                          Opacidade: <strong>{activeOpacity}%</strong>
+                        </span>
+                        {activeOpacity < 100 && (
+                          <button
+                            type="button"
+                            onClick={() => setActiveOpacity(100)}
+                            className={styles.btnSecondary}
+                            style={{ padding: '1px 6px', fontSize: '10px' }}
+                          >
+                            100%
+                          </button>
+                        )}
+                      </div>
+                      <input
+                        type="range"
+                        min={5}
+                        max={100}
+                        step={1}
+                        value={activeOpacity}
+                        onChange={(e) => setActiveOpacity(Number(e.target.value))}
+                        style={{
+                          width: '100%',
+                          height: '6px',
+                          borderRadius: '999px',
+                          appearance: 'none',
+                          WebkitAppearance: 'none',
+                          cursor: 'pointer',
+                          border: '1px solid rgba(0,0,0,0.20)',
+                          background: `linear-gradient(90deg, rgba(255,255,255,0.15) 0%, ${solidColorForOpacityBar} 100%)`,
+                        }}
+                        title="Ajuste fino contínuo de opacidade (5% a 100%) — refletido no Palco e na Prancha A3 300 DPI"
+                      />
+                    </div>
+                  );
+                })()}
               </div>
             );
           })()}

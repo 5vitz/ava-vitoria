@@ -62,6 +62,7 @@ export interface SavedAppliedMockup {
   extraLayers?: StudioLayersBySide;
   artVariantMode: 'AUTO' | 'LIGHT_BG' | 'DARK_BG' | 'SPECIAL';
   artColorTint?: null | 'WHITE' | 'BLACK' | number;
+  artOpacity?: number;
   removeLightBg: boolean;
   invertDarkBgArt: boolean;
   previewThumbUrl?: string;
@@ -672,6 +673,7 @@ export async function POST(req: NextRequest) {
             : { front: [], back: [] },
         artVariantMode: preset.artVariantMode || 'AUTO',
         artColorTint: preset.artColorTint ?? null,
+        artOpacity: typeof preset.artOpacity === 'number' ? Math.max(5, Math.min(100, preset.artOpacity)) : 100,
         removeLightBg: Boolean(preset.removeLightBg),
         invertDarkBgArt: Boolean(preset.invertDarkBgArt),
         previewThumbUrl,
