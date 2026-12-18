@@ -3890,22 +3890,22 @@ export default function AvaMockupStudio({
 
           {/* Ações Decisórias do Palco (alinhadas à base do Palco para equilíbrio visual) */}
           <div className={styles.flexRowStart} style={{ marginTop: 'auto', paddingTop: '8px', gap: '10px', flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              disabled={
+                savingAppliedMockup ||
+                savingGrid ||
+                (!effectiveArtworkImageUrl && !logoLayers.front && !logoLayers.back)
+              }
+              onClick={handleSaveAppliedMockup}
+              className={styles.btnPrimary}
+              title="Ato decisório: aprova e salva a Arte Final (1 ou 2 camadas + posição + cores), gera SHA-256 e protocola no Jurídico"
+            >
+              {savingAppliedMockup ? 'Salvando Arte Final...' : 'Salvar Arte Final'}
+            </button>
+
             {studioMode === 'technical' ? (
               <>
-                <button
-                  type="button"
-                  disabled={
-                    savingAppliedMockup ||
-                    savingGrid ||
-                    (!effectiveArtworkImageUrl && !logoLayers.front && !logoLayers.back)
-                  }
-                  onClick={handleSaveAppliedMockup}
-                  className={styles.btnPrimary}
-                  title="Ato decisório: aprova e salva a Arte Final (1 ou 2 camadas + posição + cores) na lista das 10 últimas"
-                >
-                  {savingAppliedMockup ? 'Salvando Arte Final...' : 'Salvar Arte Final'}
-                </button>
-
                 <button
                   type="button"
                   disabled={savingGrid || (!effectiveArtworkImageUrl && !logoLayers.front && !logoLayers.back)}
@@ -3933,7 +3933,7 @@ export default function AvaMockupStudio({
                 type="button"
                 disabled={!effectiveArtworkImageUrl && !logoLayers.front && !logoLayers.back}
                 onClick={() => handleDownloadFramedMockupPng('artistic')}
-                className={styles.btnPrimary}
+                className={styles.btnSecondary}
                 title={`Exporta o mockup artístico no formato ${stageAspect} (${stageAspect === '1:1' ? '1800×1800' : '1800×3200'} PNG) sem o tracejado`}
               >
                 Baixar Mockup Artístico ({stageAspect})

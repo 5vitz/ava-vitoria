@@ -18,7 +18,30 @@ Este documento é a nossa âncora de persistência para as sessões de planejame
 
 ---
 
-## 1. O que realizamos nesta sessão (Estado Atual — 15/12/2026 · Tarde/Noite)
+## 1. O que realizamos nesta sessão (Estado Atual — 16–17/12/2026 · Noite/Madrugada)
+
+*   **🔄 `DEPTO 07` — SEPARAÇÃO SOBERANA `1 · IMAGEM (CRIAR | RECRIAR)` + SALVAR & RECUPERAR PROMPT DE ESCRITA + CONVERSOR `v1 ➔ v2` ([`ProductBuilderCard.tsx`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/admin/marketing/ProductBuilderCard.tsx) & [`/api/admin/product-grid/route.ts`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/api/admin/product-grid/route.ts)) ✅:**
+    *   **Fronteira conceitual blindada:** `Prompt de Escrita` (receita criativa editável da imagem-base, no Passo 2 · `Prompt to Image`) 100% separado de `Arte Final + Dossiê Blockchain` (composição completa aprovada no Passo 4 · `Palco` ➔ Depto 01 · Jurídico).
+    *   **Card `1 · Imagem` com dois botões distintos (`Criar` | `Recriar (X)`):** `Criar` inicia do zero (`Referência ➔ Prompt de Leitura ➔ Prompt de Escrita` gravando no PostgreSQL); `Recriar` pula Referência e oculta `Prompt de Leitura`, abrindo direto **`Prompt de Escrita — Recriar a partir do Banco`** com seletor **`Recuperar Prompt de Escrita (X)`**, **`Excluir`**, **`Salvar Prompt`** e trava de segurança impedindo abrir o modelo padrão de *Op Art* antes de escolher um prompt salvo.
+    *   **Auto-save + Conversor automático `v1 ➔ v2`:** toda imagem gerada (ou reajustada no Chat) grava automaticamente o Prompt de Escrita em `ava_writing_prompts_v1` (`GET` agora devolve `savedPrompts` + nova ação `DELETE_WRITING_PROMPT`), e os 4 prompts legados de 04/12–07/12 (`Aguia`, `Concha`, `Estrela do Mar`, `Obra 01`) agora abrem automaticamente convertidos da antiga Matriz de 26 Chaves (v1) para os 8 blocos amigáveis do JSON Visual v2 (zero fallback de Op-Art).
+*   **⚡ MIGRAÇÃO COMPLETA `FREEPIK / MAGNIFIC ➔ 100% GEMINI IA + BUSCA PÚBLICA GRATUITA + MOTOR LOCAL R$ 0` ([`src/app/api/atelier/magnific/route.ts`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/api/atelier/magnific/route.ts), [`ProductBuilderCard.tsx`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/admin/marketing/ProductBuilderCard.tsx) & [`marketing-studio.module.css`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/admin/marketing/marketing-studio.module.css)) ✅:**
+    *   **Zero dependência e zero custo recorrente Freepik/Magnific** *(Genera cancela a assinatura teste do Magnific Web até 25/12, antes do vencimento em 27/12)*: removidas 100% das chamadas a `api.freepik.com` / `api.magnific.com`.
+    *   **Geração & Edição Conversacional 100% Gemini (`GEMINI_API_KEY`):** `GENERATE_MYSTIC_IMAGE` migrado para `gemini-3.1-flash-image` ➔ `gemini-2.5-flash-image` ➔ `gemini-3-pro-image` (síncrono, sem polling lento, com edição direta da imagem no Chat de Reajuste).
+    *   **Remover Fundo (IA) & Upscale 300 DPI (R$ 0):** `REMOVE_BACKGROUND` via Gemini chroma-key `#FF00FF` + recorte BFS/despill/Gaussian Alpha no Canvas (com fallback local R$ 0); `Upscale 300 DPI` 100% local no Canvas (padrão Dimona A3 até `3508px` + *Unsharp Mask* 3×3 preservando transparência e pose).
+    *   **Busca de Referências Pública Gratuita + Lightbox Editorial Ampliado:** migrada para **Openverse API** (`3 × 20 = 60` imagens reais em paralelo + relaxamento automático de termos restritivos) + **Wikimedia Commons** (zero API key, R$ 0), com **Lightbox ampliado no clique** (`‹ Anterior` / `Próxima ›`, setas `←`/`→`, `ESC`, **`Selecionar esta`** e **`Usar & Avançar p/ Prompt to Image ➔`**) validado ao vivo em produção pelo Genera!
+*   **🦅✈️ NOVA ARTE EDITORIAL ICÔNICA — `AVA GAIVOTA-JATO` (PADRÃO DIMONA 300 DPI TRANSPARENTE) ✅:**
+    *   Criada e homologada visualmente no Palco Artístico do Cockpit (com `sem LIMITES AVA` no peito direito + Gaivota vista de baixo para cima subindo na diagonal oblíqua com rastro de jato 3,5× longo saindo milimetricamente do centro do leque da cauda): [`AVA_Gaivota_Rastro_Longo_Dimona_A3_300DPI.png`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/public/imagens/AvaNovaEra/AVA_Gaivota_Rastro_Longo_Dimona_A3_300DPI.png) (`2026×4521 px` · `300 DPI` · RGBA transparente · Off-White Marfim `#F2EFE6`, recorte justo sem margem morta).
+    *   Validado com `npx tsc --noEmit` (**0 erros**).
+*   **🎯 PRÓXIMAS TAREFAS (17/12/2026):**
+    1. **Salvar Arte Final & Gerar Grade da `AVA Gaivota-Jato`** nas cores da Estonada (Verde Musgo, Azul Marinho, Cinza Chumbo) + validar o **Dimensionamento Real Automático da Coleção** no Bloco `Grade de Produtos` + botão `+ Nova Arte`.
+    2. **Testar geração & Chat de Reajuste 100% Gemini IA** no `Depto 07` em produção.
+    3. **Retorno da Dimona:** conferir tabela B2B Dropsimples, planilha `.xlsx`, etiqueta lateral INMETRO e orçamento do KIT de etiqueta interna (`8×8 cm`).
+    4. **Lembrete financeiro (até 25/12):** cancelar assinatura teste do **Magnific Web** (`R$ 80/mês`, vence `27/12/2026`) — site já 100% independente.
+    5. **Reta final de produção:** Google 2FA (`avasemlimites@gmail.com`) no Cofre do Jurídico ➔ 1ª Compra Real E2E ➔ Virada do Bling (`Homologação ➔ Produção`).
+
+---
+
+## 1.0-AAAAAAAAAAAAAAAAAAAAAA. Histórico da Sessão Anterior (15/12/2026 · Tarde/Noite)
 
 *   **🧹 ESTÉTICA DA SUBTRAÇÃO NO `DEPTO 07 · MARKETING DE PRODUTO` — DE 3 CARDS PARA 2 CARDS + FLUXO ÚNICO EM 3 CATEGORIAS ([`page.tsx`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/admin/marketing/page.tsx), [`ProductBuilderCard.tsx`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/admin/marketing/ProductBuilderCard.tsx), [`TypographicAgentCard.tsx`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/admin/marketing/TypographicAgentCard.tsx)) ✅:**
     *   **Card 1 (`COLEÇÃO - Concepção`):** removida a planilha manual de Dimensionamento (35 modelos) do início; restam apenas Nome, Estação, Ano, Tema e Conceito (o Dimensionamento passa a nascer automaticamente da Grade no final).
