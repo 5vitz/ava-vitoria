@@ -2431,6 +2431,91 @@ export default function AvaMockupStudio({
   );
 
   // Download direto da arte da fábrica: PNG 100% transparente no gabarito A3 300 DPI (sem camiseta)
+  const handleFlattenActiveSideLayers = useCallback(() => {
+    const sheetW = 2400;
+    const sheetH = Math.round(
+      sheetW *
+        ((supplierTemplate.exportHeightPx || 4961) / (supplierTemplate.exportWidthPx || 3508))
+    );
+    const sheet = renderA3SheetCanvas(sheetW, sheetH);
+    if (!sheet) {
+      setStatusMsg('Nenhuma camada visível no Palco para unificar.');
+      return;
+    }
+
+    const sCtx = sheet.getContext('2d');
+    if (!sCtx) return;
+    const imgData = sCtx.getImageData(0, 0, sheetW, sheetH).data;
+
+    let minX = sheetW;
+    let minY = sheetH;
+    let maxX = -1;
+    let maxY = -1;
+    for (let y = 0; y < sheetH; y++) {
+      const row = y * sheetW;
+      for (let x = 0; x < sheetW; x++) {
+        if (imgData[(row + x) * 4 + 3] > 6) {
+          if (x < minX) minX = x;
+          if (x > maxX) maxX = x;
+          if (y < minY) minY = y;
+          if (y > maxY) maxY = y;
+        }
+      }
+    }
+
+    if (maxX < minX || maxY < minY) {
+      setStatusMsg('Nenhuma camada visível com conteúdo para unificar.');
+      return;
+    }
+
+    const pad = 8;
+    const cropX = Math.max(0, minX - pad);
+    const cropY = Math.max(0, minY - pad);
+    const cropW = Math.min(sheetW - cropX, maxX - minX + 1 + pad * 2);
+    const cropH = Math.min(sheetH - cropY, maxY - minY + 1 + pad * 2);
+
+    const trimmed = document.createElement('canvas');
+    trimmed.width = Math.max(1, cropW);
+    trimmed.height = Math.max(1, cropH);
+    const tCtx = trimmed.getContext('2d');
+    if (!tCtx) return;
+    tCtx.drawImage(sheet, cropX, cropY, cropW, cropH, 0, 0, cropW, cropH);
+
+    const unifiedDataUrl = trimmed.toDataURL('image/png');
+    const centerXPercent = Number((((cropX + cropW / 2) / sheetW) * 100).toFixed(1));
+    const centerYPercent = Number((((cropY + cropH / 2) / sheetH) * 100).toFixed(1));
+    const scalePercent = Math.max(
+      8,
+      Math.min(100, Number(((cropW / sheetW) * 100).toFixed(1)))
+    );
+
+    // Promove a composição unificada para a 1ª Camada na posição exata que estava no Palco
+    processedArtCacheRef.current.clear();
+    tintedArtCacheRef.current = null;
+    extraLayerCacheRef.current.clear();
+    setArtColorTint(null);
+    setEffectiveArtworkImageUrl(unifiedDataUrl);
+    setPlacement((prev) => ({
+      ...prev,
+      [activeSide]: {
+        xPercent: centerXPercent,
+        yPercent: centerYPercent,
+        scalePercent,
+        enabled: true,
+      },
+    }));
+    setExtraLayersBySide((prev) => ({ ...prev, [activeSide]: [] }));
+    setLogoLayers((prev) => ({ ...prev, [activeSide]: null }));
+    logoImgRefs.current[activeSide] = null;
+    setSelectedExtraLayerId(null);
+    setActiveLayer('art');
+    setExtraLayersTick((t) => t + 1);
+    setStatusMsg(
+      'Camadas unificadas em 1 única Arte 300 DPI! Agora Termômetro de Cores, Mesclagem, Dobra e movimento atuam no conjunto inteiro.'
+    );
+    canvasRef.current?.focus();
+  }, [activeSide, renderA3SheetCanvas, supplierTemplate]);
+
   const handleDownloadFactoryA3Png = useCallback(async () => {
     const hasSomething = Boolean(
       (placement[activeSide].enabled && effectiveArtworkImageUrl) ||
@@ -3871,14 +3956,24 @@ export default function AvaMockupStudio({
 
           {/* Modo Artístico: Física do Tecido (Displacement Map + Luz & Sombra + Modo de Mesclagem por Camada) */}
           {studioMode === 'artistic' && (() => {
+            const sideExtras = extraLayersBySide[activeSide] || [];
+            const applyToAllExtras = !selectedExtraLayer && !isEditingLogo && sideExtras.length > 0 && !effectiveArtworkImageUrl;
             const activeBlend: BlendModeOption = selectedExtraLayer
               ? selectedExtraLayer.blendMode
-              : isEditingLogo
-                ? logoBlendMode
-                : artBlendMode;
+              : applyToAllExtras
+                ? sideExtras[0].blendMode
+                : isEditingLogo
+                  ? logoBlendMode
+                  : artBlendMode;
             const setActiveBlend = (next: BlendModeOption) => {
               if (selectedExtraLayer) {
                 handleUpdateExtraLayer(selectedExtraLayer.id, { blendMode: next });
+              } else if (applyToAllExtras) {
+                extraLayerCacheRef.current.clear();
+                setExtraLayersBySide((prev) => ({
+                  ...prev,
+                  [activeSide]: prev[activeSide].map((l) => ({ ...l, blendMode: next })),
+                }));
               } else if (isEditingLogo) {
                 setLogoBlendMode(next);
               } else {
@@ -3889,9 +3984,11 @@ export default function AvaMockupStudio({
               BLEND_MODE_OPTIONS.find((b) => b.value === activeBlend) || BLEND_MODE_OPTIONS[0];
             const blendTargetLabel = selectedExtraLayer
               ? `Camada · ${selectedExtraLayer.name}`
-              : isEditingLogo
-                ? '2ª Camada · Logo'
-                : '1ª Camada · Arte';
+              : applyToAllExtras
+                ? `Todas as Camadas (${sideExtras.length})`
+                : isEditingLogo
+                  ? '2ª Camada · Logo'
+                  : '1ª Camada · Arte';
 
             return (
               <div
@@ -4070,9 +4167,15 @@ export default function AvaMockupStudio({
             onDuplicateLayer={handleDuplicateExtraLayer}
             onDeleteLayer={handleDeleteExtraLayer}
             onCenterLayer={handleCenterExtraLayer}
+            canFlatten={
+              (extraLayersBySide[activeSide] || []).length > 0 ||
+              Boolean(effectiveArtworkImageUrl && placement[activeSide].enabled && currentLogoCfg)
+            }
+            onFlattenLayers={handleFlattenActiveSideLayers}
           />
 
-          {/* 2ª Camada: Importar Arquivo (Logo, Frase PNG ou Imagem — disponível no Técnico e no Artístico) */}
+          {/* 2ª Camada Legada (exibida apenas quando uma Arte Final antiga carregada possui logo legada) */}
+          {currentLogoCfg && (
           <div>
             <label className={styles.formLabel}>
               2ª Camada ({activeSide === 'front' ? 'Frente' : 'Costas'})
@@ -4162,14 +4265,19 @@ export default function AvaMockupStudio({
               )}
             </div>
           </div>
+          )}
 
           {/* Espectro Total de Cores (0° Vermelho -> 360° Violeta + Original / Branco / Preto) */}
           {(() => {
+            const sideExtrasForTint = extraLayersBySide[activeSide] || [];
+            const tintAllExtras = !selectedExtraLayer && !isEditingLogo && sideExtrasForTint.length > 0 && !effectiveArtworkImageUrl;
             const activeTint: LayerColorTint = selectedExtraLayer
               ? selectedExtraLayer.colorTint
-              : isEditingLogo
-                ? currentLogoCfg?.colorTint ?? null
-                : artColorTint;
+              : tintAllExtras
+                ? sideExtrasForTint[0].colorTint
+                : isEditingLogo
+                  ? currentLogoCfg?.colorTint ?? null
+                  : artColorTint;
             const sliderHue = typeof activeTint === 'number' ? activeTint : 210;
 
             const setActiveLayerTint = (next: LayerColorTint) => {
@@ -4178,6 +4286,18 @@ export default function AvaMockupStudio({
                   colorTint: next,
                   autoContrast: next === null ? selectedExtraLayer.autoContrast : false,
                 });
+                return;
+              }
+              if (tintAllExtras) {
+                extraLayerCacheRef.current.clear();
+                setExtraLayersBySide((prev) => ({
+                  ...prev,
+                  [activeSide]: prev[activeSide].map((l) => ({
+                    ...l,
+                    colorTint: next,
+                    autoContrast: next === null ? l.autoContrast : false,
+                  })),
+                }));
                 return;
               }
               if (isEditingLogo) {

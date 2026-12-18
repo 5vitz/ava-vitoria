@@ -21,6 +21,8 @@ interface LayerPanelProps {
   onDuplicateLayer: (id: string) => void;
   onDeleteLayer: (id: string) => void;
   onCenterLayer: (id: string) => void;
+  canFlatten?: boolean;
+  onFlattenLayers?: () => void;
 }
 
 export default function LayerPanel({
@@ -38,6 +40,8 @@ export default function LayerPanel({
   onDuplicateLayer,
   onDeleteLayer,
   onCenterLayer,
+  canFlatten = false,
+  onFlattenLayers,
 }: LayerPanelProps) {
   const selectedLayer = layers.find((l) => l.id === selectedLayerId) || null;
   // Exibe no estilo Photoshop: camada de cima (última desenhada / mais à frente) no topo da lista
@@ -89,6 +93,17 @@ export default function LayerPanel({
           >
             + Texto
           </button>
+          {canFlatten && onFlattenLayers && (
+            <button
+              type="button"
+              onClick={onFlattenLayers}
+              className={`${studioStyles.artTypeBtn} ${studioStyles.artTypeBtnActive}`}
+              style={{ padding: '3px 9px', fontSize: '11px' }}
+              title="Achata todas as camadas visíveis em 1 única imagem 300 DPI para mover junto e aplicar cor/mesclagem no conjunto inteiro"
+            >
+              Unificar Camadas
+            </button>
+          )}
         </div>
       </div>
 
