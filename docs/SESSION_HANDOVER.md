@@ -18,7 +18,33 @@ Este documento é a nossa âncora de persistência para as sessões de planejame
 
 ---
 
-## 1. O que realizamos nesta sessão (Estado Atual — 16–17/12/2026 · Noite/Madrugada)
+## 1. O que realizamos nesta sessão (Estado Atual — 17–18/12/2026 · Noite)
+
+*   **💾 `AvaMockupStudio` — BOTÃO `SALVAR ARTE FINAL` LIBERADO TAMBÉM NO MODO ARTÍSTICO ([`AvaMockupStudio.tsx`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/admin/marketing/AvaMockupStudio.tsx#L3891-L3952)) ✅:**
+    *   Movido o botão principal **`Salvar Arte Final`** para fora do bloco condicional `studioMode === 'technical'`, deixando-o sempre disponível tanto no **Modo Técnico** quanto no **Modo Artístico** (gerando SHA-256 da prancha A3 300 DPI, protocolando automaticamente no `Depto 01 · Jurídico` e gravando na lista **`Artes Finais Salvas`**). Validado com `npx tsc --noEmit` (**0 erros**).
+*   **🏙️ NOVA ESTAMPA COLLEGIATE AUTORAL — `VIX CITY · CAMBURI · 2027` (300 DPI TRANSPARENTE + SVG EDITÁVEL + 8 ELEMENTOS SEPARADOS) ✅:**
+    *   Criada estampa **100% vetorial/alta precisão** inspirada na referência `Camisa005a.png`, preservando integralmente o [`SELO_AVA_PRETO_ISOLADO_300DPI.png`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/public/imagens/AMOSTRAS/LOGOS/SELO_AVA_PRETO_ISOLADO_300DPI.png) no centro entre `20` e `27` (com as 12 bolinhas alinhadas), `ESPÍRITO SANTO` e `VIX CITY` retos no topo, `CAMBURI` e `VITÓRIA - ES` na base:
+        *   **PNG 300 DPI pronto para o Palco:** [`AVA_VixCity_Camburi_2027_Dimona_300DPI.png`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/public/imagens/AvaNovaEra/ArteEstampas/AVA_VixCity_Camburi_2027_Dimona_300DPI.png) (`2060 × 2108 px` · `300 DPI` · RGBA transparente puro).
+        *   **SVG Editável (textos reais + grupos nomeados):** [`AVA_VixCity_Camburi_2027_Editavel.svg`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/public/imagens/AvaNovaEra/ArteEstampas/AVA_VixCity_Camburi_2027_Editavel.svg) (fontes Google Fonts: `Bevan` + `Roboto Slab`).
+        *   **8 Elementos Separados (PNG 300 DPI):** pasta `public/imagens/AvaNovaEra/ArteEstampas/VixCity_Camburi_2027_Elementos/` (`01_Espirito_Santo.png` até `08_Vitoria_ES.png`).
+*   **🧱 PALCO MULTICAMADAS MODULAR IMPLANTADO (DESACOPLAMENTO GERAL · N IMAGENS + N TEXTOS EDITÁVEIS RETO/ARQUEADO · 100% CLIENT-SIDE ESCALÁVEL) ✅:**
+    *   Construído e integrado ao `AvaMockupStudio` com arquitetura 100% desacoplada (reaproveitável na Holding Multi-Lojas, zero biblioteca externa pesada, 100% retrocompatível com todas as Artes Finais já salvas):
+        1. [`src/lib/studio/layerTypes.ts`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/lib/studio/layerTypes.ts) — Contrato puro `StudioLayer` (`kind: 'image' | 'text'`), `StudioLayersBySide` e fábricas (`createImageLayer`, `createTextLayer`, `duplicateStudioLayer`).
+        2. [`src/lib/studio/layerGeometry.ts`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/lib/studio/layerGeometry.ts) — Motor puro de geometria (cálculo de retângulo sem zona morta, hit-test de cantos, âncora oposta, redimensionamento proporcional e união multi-camada).
+        3. [`src/lib/studio/layerRenderer.ts`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/lib/studio/layerRenderer.ts) — Motor puro Canvas 2D com carregamento dinâmico de Google Fonts (`Bevan` e `Roboto Slab` adicionadas em [`avaFonts.ts`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/lib/avaFonts.ts)), rasterização de **Texto Editável em alta resolução (reto ou arqueado `-100%..+100%`)** com auto-trim, e tint/auto-contraste de imagens com cache LRU 60 FPS.
+        4. [`src/app/admin/marketing/studio/LayerPanel.tsx`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/admin/marketing/studio/LayerPanel.tsx) — Painel de Camadas estilo Photoshop (`+ Imagem` com seleção múltipla de arquivos, `+ Texto`, ordem `↑ ↓`, visibilidade, bloqueio `Fix/Liv`, duplicar `+1`, excluir `×`, `Centralizar X`, e inspetor contextual de Texto com fonte, peso, `AA`, espaçamento e curvatura/arco).
+        5. Integração completa em [`AvaMockupStudio.tsx`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/admin/marketing/AvaMockupStudio.tsx) e [`/api/admin/product-grid/route.ts`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/api/admin/product-grid/route.ts): hit-test por Z-index, drag/resize/setas/`Delete`, Espectro de Cor e Modo de Mesclagem por camada, Displacement Map + Luz & Sombra no Artístico, exportação A3 300 DPI + SHA-256 Jurídico + Grade de Produtos, e persistência/restauração de `extraLayers` no PostgreSQL. Validado com `npx tsc --noEmit` (**0 erros**).
+*   **🎯 PRÓXIMAS TAREFAS (18/12/2026):**
+    1. **Deploy local ➔ VPS Contabo** *(ato soberano do Genera)* e testar ao vivo o **Palco Multicamadas** (importando múltiplos PNGs de uma vez + criando Textos editáveis retos/arqueados + salvando Arte Final no Modo Artístico).
+    2. **Evolução Fase 2 do Multicamadas (se desejado):** multi-seleção/agrupamento de N camadas extras com `Shift+Clique` + tabela relacional dedicada `StudioProject` (`storeId` + `userId`) no PostgreSQL para concorrência multi-usuário da Holding.
+    3. **Dimensionamento Real Automático da Coleção** na `Grade de Produtos` + botão `+ Nova Arte`.
+    4. **Retorno da Dimona:** conferir tabela B2B Dropsimples, planilha `.xlsx`, etiqueta lateral INMETRO e orçamento do kit de etiqueta interna (`8×8 cm`).
+    5. **Lembrete financeiro (até 25/12):** cancelar assinatura teste do **Magnific Web** (`R$ 80/mês`, vence `27/12/2026`) — site já 100% independente.
+    6. **Reta final de produção:** Google 2FA (`avasemlimites@gmail.com`) no Cofre do Jurídico ➔ 1ª Compra Real E2E ➔ Virada do Bling (`Homologação ➔ Produção`).
+
+---
+
+## 1.0-AAAAAAAAAAAAAAAAAAAAAAA. Histórico da Sessão Anterior (16–17/12/2026 · Noite/Madrugada)
 
 *   **🔄 `DEPTO 07` — SEPARAÇÃO SOBERANA `1 · IMAGEM (CRIAR | RECRIAR)` + SALVAR & RECUPERAR PROMPT DE ESCRITA + CONVERSOR `v1 ➔ v2` ([`ProductBuilderCard.tsx`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/admin/marketing/ProductBuilderCard.tsx) & [`/api/admin/product-grid/route.ts`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/api/admin/product-grid/route.ts)) ✅:**
     *   **Fronteira conceitual blindada:** `Prompt de Escrita` (receita criativa editável da imagem-base, no Passo 2 · `Prompt to Image`) 100% separado de `Arte Final + Dossiê Blockchain` (composição completa aprovada no Passo 4 · `Palco` ➔ Depto 01 · Jurídico).

@@ -4,6 +4,7 @@ import fs from 'fs';
 import path from 'path';
 import { prisma } from '@/lib/db';
 import { ProductGridItem } from '@/lib/productGrid';
+import type { StudioLayersBySide } from '@/lib/studio/layerTypes';
 
 export const dynamic = 'force-dynamic';
 
@@ -58,6 +59,7 @@ export interface SavedAppliedMockup {
     front: { src: string; xPercent: number; yPercent: number; scalePercent: number; autoContrast: boolean; colorTint?: null | 'WHITE' | 'BLACK' | number } | null;
     back: { src: string; xPercent: number; yPercent: number; scalePercent: number; autoContrast: boolean; colorTint?: null | 'WHITE' | 'BLACK' | number } | null;
   };
+  extraLayers?: StudioLayersBySide;
   artVariantMode: 'AUTO' | 'LIGHT_BG' | 'DARK_BG' | 'SPECIAL';
   artColorTint?: null | 'WHITE' | 'BLACK' | number;
   removeLightBg: boolean;
@@ -661,6 +663,13 @@ export async function POST(req: NextRequest) {
         activeSide: preset.activeSide === 'back' ? 'back' : 'front',
         placement: preset.placement,
         logoLayers: preset.logoLayers || { front: null, back: null },
+        extraLayers:
+          preset.extraLayers && typeof preset.extraLayers === 'object'
+            ? {
+                front: Array.isArray(preset.extraLayers.front) ? preset.extraLayers.front : [],
+                back: Array.isArray(preset.extraLayers.back) ? preset.extraLayers.back : [],
+              }
+            : { front: [], back: [] },
         artVariantMode: preset.artVariantMode || 'AUTO',
         artColorTint: preset.artColorTint ?? null,
         removeLightBg: Boolean(preset.removeLightBg),

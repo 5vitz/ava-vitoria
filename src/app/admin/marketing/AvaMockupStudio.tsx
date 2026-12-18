@@ -20,6 +20,27 @@ import {
   getSupplierTemplateById,
 } from '@/lib/supplierTemplates';
 import type { SavedAppliedMockup } from '@/app/api/admin/product-grid/route';
+import LayerPanel from './studio/LayerPanel';
+import {
+  StudioLayer,
+  StudioLayersBySide,
+  createEmptyLayersBySide,
+  createImageLayer,
+  createTextLayer,
+  duplicateStudioLayer,
+} from '@/lib/studio/layerTypes';
+import {
+  computeAnchorForCorner,
+  computeRectFromAspect,
+  computeResizedPlacement,
+  hitTestCornerHandle,
+  isPointInsideBox,
+} from '@/lib/studio/layerGeometry';
+import {
+  ensureStudioGoogleFont,
+  rasterizeImageLayer,
+  rasterizeTextLayer,
+} from '@/lib/studio/layerRenderer';
 
 export interface LiveA3PreviewPayload {
   dataUrl: string;
@@ -817,6 +838,20 @@ export default function AvaMockupStudio({
   }>({ front: null, back: null });
   const [logoTick, setLogoTick] = useState(0);
 
+  // Motor Multicamadas Desacoplado (N Imagens + N Textos Editáveis por lado)
+  const [extraLayersBySide, setExtraLayersBySide] = useState<StudioLayersBySide>(
+    createEmptyLayersBySide
+  );
+  const [selectedExtraLayerId, setSelectedExtraLayerId] = useState<string | null>(null);
+  const extraLayerImgsRef = useRef<Map<string, HTMLImageElement>>(new Map());
+  const extraLayerCacheRef = useRef<Map<string, HTMLCanvasElement | HTMLImageElement>>(new Map());
+  const [extraLayersTick, setExtraLayersTick] = useState(0);
+
+  const selectedExtraLayer =
+    (extraLayersBySide[activeSide] || []).find((l) => l.id === selectedExtraLayerId) || null;
+  const hasAnyExtraLayers =
+    extraLayersBySide.front.length > 0 || extraLayersBySide.back.length > 0;
+
   // Variações Adaptativas da Arte + Espectro Total (recorte/suavização agora ficam na sessão Tratamento)
   const [artVariantMode, setArtVariantMode] = useState<'AUTO' | 'LIGHT_BG' | 'DARK_BG' | 'SPECIAL'>('AUTO');
   const [artColorTint, setArtColorTint] = useState<LayerColorTint>(null);
@@ -1258,6 +1293,7 @@ export default function AvaMockupStudio({
           },
         }));
         setActiveLayer('logo');
+        setSelectedExtraLayerId(null);
         setLogoTick((t) => t + 1);
         setStatusMsg(`Logo da marca aplicada (${side === 'front' ? 'Frente' : 'Costas'}). Arraste ou ajuste pelos 4 cantos.`);
         canvasRef.current?.focus();
@@ -1265,6 +1301,199 @@ export default function AvaMockupStudio({
       img.src = src;
     },
     []
+  );
+
+  // Resolve o Canvas/Imagem rasterizado de uma camada extra (Imagem ou Texto editável) com cache LRU 60 FPS
+  const getProcessedExtraLayerSource = useCallback(
+    (layer: StudioLayer, colorHex: string): HTMLCanvasElement | HTMLImageElement | null => {
+      if (!layer.visible) return null;
+      const darkGarment = isHexDark(colorHex);
+
+      if (layer.kind === 'text') {
+        ensureStudioGoogleFont(layer.fontFamily, () => {
+          extraLayerCacheRef.current.clear();
+          setExtraLayersTick((t) => t + 1);
+        });
+        const cacheKey = `txt_${layer.id}_${layer.text}_${layer.fontFamily}_${layer.fontWeight}_${layer.uppercase}_${layer.letterSpacing}_${layer.arcCurvature}_${layer.textColor}_${layer.autoContrast}_${layer.colorTint}_${darkGarment}`;
+        const cached = extraLayerCacheRef.current.get(cacheKey);
+        if (cached) return cached;
+
+        const rendered = rasterizeTextLayer(layer, darkGarment);
+        if (rendered) {
+          if (extraLayerCacheRef.current.size > 64) extraLayerCacheRef.current.clear();
+          extraLayerCacheRef.current.set(cacheKey, rendered);
+        }
+        return rendered;
+      }
+
+      // Camada de Imagem
+      let img = extraLayerImgsRef.current.get(layer.src);
+      if (!img) {
+        img = new Image();
+        img.crossOrigin = 'anonymous';
+        img.onload = () => {
+          extraLayerCacheRef.current.clear();
+          setExtraLayersTick((t) => t + 1);
+        };
+        img.src = layer.src;
+        extraLayerImgsRef.current.set(layer.src, img);
+        return null;
+      }
+      if (!img.complete || img.naturalWidth === 0) return null;
+
+      const cacheKey = `img_${layer.id}_${layer.src.slice(0, 64)}_${layer.autoContrast}_${layer.colorTint}_${darkGarment}`;
+      const cached = extraLayerCacheRef.current.get(cacheKey);
+      if (cached) return cached;
+
+      const rendered = rasterizeImageLayer(img, layer, darkGarment);
+      if (extraLayerCacheRef.current.size > 64) extraLayerCacheRef.current.clear();
+      extraLayerCacheRef.current.set(cacheKey, rendered);
+      return rendered;
+    },
+    []
+  );
+
+  // Adiciona 1 ou vários arquivos de imagem como camadas independentes no lado ativo
+  const handleAddExtraImageFiles = useCallback(
+    (files: FileList) => {
+      const validFiles = Array.from(files).filter((f) => f.type.startsWith('image/'));
+      if (validFiles.length === 0) {
+        setStatusMsg('Selecione arquivos de imagem válidos (.png, .svg, .webp ou .jpg).');
+        return;
+      }
+
+      validFiles.forEach((file, idx) => {
+        const reader = new FileReader();
+        reader.onload = () => {
+          const dataUrl = String(reader.result || '');
+          if (!dataUrl) return;
+          const cleanName = file.name.replace(/\.[^.]+$/, '').slice(0, 28) || 'Imagem';
+          const newLayer = createImageLayer({
+            src: dataUrl,
+            name: cleanName,
+            xPercent: 50,
+            yPercent: Math.min(82, 22 + idx * 10),
+            scalePercent: 44,
+            autoContrast: false,
+          });
+          const img = new Image();
+          img.crossOrigin = 'anonymous';
+          img.onload = () => {
+            extraLayerImgsRef.current.set(dataUrl, img);
+            setExtraLayersTick((t) => t + 1);
+          };
+          img.src = dataUrl;
+
+          setExtraLayersBySide((prev) => ({
+            ...prev,
+            [activeSide]: [...prev[activeSide], newLayer],
+          }));
+          setSelectedExtraLayerId(newLayer.id);
+        };
+        reader.readAsDataURL(file);
+      });
+
+      setStatusMsg(
+        validFiles.length === 1
+          ? `Camada de imagem adicionada (${activeSide === 'front' ? 'Frente' : 'Costas'}).`
+          : `${validFiles.length} camadas de imagem adicionadas (${activeSide === 'front' ? 'Frente' : 'Costas'}).`
+      );
+      canvasRef.current?.focus();
+    },
+    [activeSide]
+  );
+
+  // Adiciona uma nova camada de Texto Editável (reto ou arqueado) direto no Palco
+  const handleAddExtraTextLayer = useCallback(() => {
+    const existingCount = extraLayersBySide[activeSide].length;
+    const newLayer = createTextLayer({
+      text: 'VIX CITY',
+      fontFamily: 'Roboto Slab',
+      fontWeight: 900,
+      uppercase: true,
+      letterSpacing: 8,
+      arcCurvature: 0,
+      autoContrast: true,
+      xPercent: 50,
+      yPercent: Math.min(82, 24 + (existingCount % 5) * 12),
+      scalePercent: 60,
+    });
+    ensureStudioGoogleFont(newLayer.fontFamily, () => {
+      extraLayerCacheRef.current.clear();
+      setExtraLayersTick((t) => t + 1);
+    });
+    setExtraLayersBySide((prev) => ({
+      ...prev,
+      [activeSide]: [...prev[activeSide], newLayer],
+    }));
+    setSelectedExtraLayerId(newLayer.id);
+    setStatusMsg('Camada de Texto adicionada! Edite o texto, fonte, espaçamento ou arco no painel de Camadas.');
+    canvasRef.current?.focus();
+  }, [activeSide, extraLayersBySide]);
+
+  const handleUpdateExtraLayer = useCallback(
+    (id: string, patch: Partial<StudioLayer>) => {
+      extraLayerCacheRef.current.clear();
+      setExtraLayersBySide((prev) => ({
+        ...prev,
+        [activeSide]: prev[activeSide].map((l) =>
+          l.id === id ? ({ ...l, ...patch } as StudioLayer) : l
+        ),
+      }));
+    },
+    [activeSide]
+  );
+
+  const handleMoveExtraLayerOrder = useCallback(
+    (id: string, direction: 'up' | 'down') => {
+      setExtraLayersBySide((prev) => {
+        const list = [...prev[activeSide]];
+        const idx = list.findIndex((l) => l.id === id);
+        if (idx === -1) return prev;
+        // No array: índice maior = desenhado por último (mais à frente / topo visual)
+        const targetIdx = direction === 'up' ? idx + 1 : idx - 1;
+        if (targetIdx < 0 || targetIdx >= list.length) return prev;
+        const [item] = list.splice(idx, 1);
+        list.splice(targetIdx, 0, item);
+        return { ...prev, [activeSide]: list };
+      });
+    },
+    [activeSide]
+  );
+
+  const handleDuplicateExtraLayer = useCallback(
+    (id: string) => {
+      setExtraLayersBySide((prev) => {
+        const list = prev[activeSide];
+        const target = list.find((l) => l.id === id);
+        if (!target) return prev;
+        const copy = duplicateStudioLayer(target);
+        setSelectedExtraLayerId(copy.id);
+        return { ...prev, [activeSide]: [...list, copy] };
+      });
+      setStatusMsg('Camada duplicada!');
+    },
+    [activeSide]
+  );
+
+  const handleDeleteExtraLayer = useCallback(
+    (id: string) => {
+      setExtraLayersBySide((prev) => ({
+        ...prev,
+        [activeSide]: prev[activeSide].filter((l) => l.id !== id),
+      }));
+      if (selectedExtraLayerId === id) setSelectedExtraLayerId(null);
+      setStatusMsg('Camada removida do Palco.');
+    },
+    [activeSide, selectedExtraLayerId]
+  );
+
+  const handleCenterExtraLayer = useCallback(
+    (id: string) => {
+      handleUpdateExtraLayer(id, { xPercent: 50 });
+      setStatusMsg('Camada centralizada horizontalmente.');
+    },
+    [handleUpdateExtraLayer]
   );
 
   const handleLogoFile = useCallback(
@@ -1329,6 +1558,7 @@ export default function AvaMockupStudio({
   const interactionRef = useRef<{
     mode: 'none' | 'move' | 'resize';
     layer: ActiveStudioLayer;
+    extraLayerId?: string;
     corner?: 'nw' | 'ne' | 'sw' | 'se';
     startCanvasX: number;
     startCanvasY: number;
@@ -1864,6 +2094,27 @@ export default function AvaMockupStudio({
         drawLayerWithPhysics(logoSource, r, logoBlendMode);
       }
 
+      // Camadas Extras Multicamadas (Imagens + Textos Editáveis em ordem Z-index)
+      const drawnExtraRects: Array<{ id: string; rect: { x: number; y: number; w: number; h: number } }> = [];
+      const sideExtras = extraLayersBySide[side] || [];
+      for (const extraLayer of sideExtras) {
+        if (!extraLayer.visible) continue;
+        const extraSource = getProcessedExtraLayerSource(extraLayer, colorHex);
+        if (!extraSource) continue;
+        const natW =
+          extraSource instanceof HTMLImageElement ? extraSource.naturalWidth : extraSource.width;
+        const natH =
+          extraSource instanceof HTMLImageElement ? extraSource.naturalHeight : extraSource.height;
+        const r = computeRectFromAspect(box, natW, natH, extraLayer);
+        drawnExtraRects.push({ id: extraLayer.id, rect: r });
+        targetCtx.save();
+        if (extraLayer.opacity < 100) {
+          targetCtx.globalAlpha = Math.max(0.05, Math.min(1, extraLayer.opacity / 100));
+        }
+        drawLayerWithPhysics(extraSource, r, extraLayer.blendMode);
+        targetCtx.restore();
+      }
+
       targetCtx.restore();
 
       // Retângulo Vermelho Tracejado (Área Útil do Template do Fornecedor) + Guia Central + Alças
@@ -1900,7 +2151,13 @@ export default function AvaMockupStudio({
           box.y - 6
         );
 
-        if (drawnArtRect && drawnLogoRect && activeLayer === 'both') {
+        if (selectedExtraLayerId) {
+          for (const item of drawnExtraRects) {
+            if (item.id === selectedExtraLayerId) {
+              drawSelectionHandles(targetCtx, item.rect, '#DC2626', true);
+            }
+          }
+        } else if (drawnArtRect && drawnLogoRect && activeLayer === 'both') {
           drawSelectionHandles(targetCtx, drawnArtRect, '#DC2626', false);
           drawSelectionHandles(targetCtx, drawnLogoRect, '#2563EB', false);
           const union = computeUnionRect(
@@ -1940,6 +2197,10 @@ export default function AvaMockupStudio({
       computeLayerRect,
       supplierTemplate,
       activeLayer,
+      extraLayersBySide,
+      selectedExtraLayerId,
+      extraLayersTick,
+      getProcessedExtraLayerSource,
       isDraggingFileOver,
       drawSelectionHandles,
     ]
@@ -2091,8 +2352,9 @@ export default function AvaMockupStudio({
       const artSource = sideCfg.enabled ? getProcessedArtSource(profile) : null;
       const logoCfg = logoLayers[activeSide];
       const logoSource = logoCfg ? getProcessedLogoSource(activeSide, previewColor.hex) : null;
+      const sideExtras = (extraLayersBySide[activeSide] || []).filter((l) => l.visible);
 
-      if (!artSource && !logoSource) return null;
+      if (!artSource && !logoSource && sideExtras.length === 0) return null;
 
       const sheet = document.createElement('canvas');
       sheet.width = targetW;
@@ -2128,6 +2390,28 @@ export default function AvaMockupStudio({
         );
       }
 
+      for (const extraLayer of sideExtras) {
+        const extraSource = getProcessedExtraLayerSource(extraLayer, previewColor.hex);
+        if (!extraSource) continue;
+        const natW =
+          extraSource instanceof HTMLImageElement ? extraSource.naturalWidth : extraSource.width;
+        const natH =
+          extraSource instanceof HTMLImageElement ? extraSource.naturalHeight : extraSource.height;
+        const r = computeRectFromAspect(box, natW, natH, extraLayer);
+        sCtx.save();
+        if (extraLayer.opacity < 100) {
+          sCtx.globalAlpha = Math.max(0.05, Math.min(1, extraLayer.opacity / 100));
+        }
+        sCtx.drawImage(
+          extraSource,
+          (r.x - box.x) * scaleX,
+          (r.y - box.y) * scaleY,
+          r.w * scaleX,
+          r.h * scaleY
+        );
+        sCtx.restore();
+      }
+
       return sheet;
     },
     [
@@ -2139,6 +2423,9 @@ export default function AvaMockupStudio({
       getProcessedArtSource,
       logoLayers,
       getProcessedLogoSource,
+      extraLayersBySide,
+      extraLayersTick,
+      getProcessedExtraLayerSource,
       computeLayerRect,
     ]
   );
@@ -2146,7 +2433,9 @@ export default function AvaMockupStudio({
   // Download direto da arte da fábrica: PNG 100% transparente no gabarito A3 300 DPI (sem camiseta)
   const handleDownloadFactoryA3Png = useCallback(async () => {
     const hasSomething = Boolean(
-      (placement[activeSide].enabled && effectiveArtworkImageUrl) || logoLayers[activeSide]
+      (placement[activeSide].enabled && effectiveArtworkImageUrl) ||
+        logoLayers[activeSide] ||
+        (extraLayersBySide[activeSide] || []).some((l) => l.visible)
     );
     if (!hasSomething) {
       setStatusMsg(
@@ -2254,7 +2543,7 @@ export default function AvaMockupStudio({
   // Redesenha sempre que qualquer estado visual ou enquadramento (9:16 | 1:1) mudar
   useEffect(() => {
     renderToStageCanvas();
-  }, [placement, logoLayers, activeLayer, stageAspect, renderToStageCanvas]);
+  }, [placement, logoLayers, activeLayer, extraLayersBySide, selectedExtraLayerId, extraLayersTick, stageAspect, renderToStageCanvas]);
 
   // Ao aumentar o zoom, centraliza o scroll na área do tracejado vermelho (peito)
   useEffect(() => {
@@ -2339,11 +2628,44 @@ export default function AvaMockupStudio({
     canvasY: number
   ): {
     layer: ActiveStudioLayer;
+    extraLayerId?: string;
     target: 'none' | 'move' | 'resize';
     corner?: 'nw' | 'ne' | 'sw' | 'se';
     rect: { x: number; y: number; w: number; h: number; cx: number; cy: number } | null;
   } => {
-    const { artRect, logoRect } = getLayerRectsOnActiveSide();
+    const { box, artRect, logoRect } = getLayerRectsOnActiveSide();
+    const sideExtras = extraLayersBySide[activeSide] || [];
+
+    // -1. Prioridade absoluta: alças da camada extra selecionada (se visível e desbloqueada)
+    if (selectedExtraLayerId) {
+      const selLayer = sideExtras.find((l) => l.id === selectedExtraLayerId);
+      if (selLayer && selLayer.visible && !selLayer.locked) {
+        const src = getProcessedExtraLayerSource(selLayer, previewColor.hex);
+        if (src) {
+          const natW = src instanceof HTMLImageElement ? src.naturalWidth : src.width;
+          const natH = src instanceof HTMLImageElement ? src.naturalHeight : src.height;
+          const r = computeRectFromAspect(box, natW, natH, selLayer);
+          const corner = hitTestCornerHandle(canvasX, canvasY, r, zoomLevel);
+          if (corner) {
+            return { layer: 'art', extraLayerId: selLayer.id, target: 'resize', corner, rect: r };
+          }
+        }
+      }
+    }
+
+    // -0.5. Corpo das camadas extras (testa do topo da pilha para baixo — estilo Photoshop)
+    for (let i = sideExtras.length - 1; i >= 0; i--) {
+      const extra = sideExtras[i];
+      if (!extra.visible || extra.locked) continue;
+      const src = getProcessedExtraLayerSource(extra, previewColor.hex);
+      if (!src) continue;
+      const natW = src instanceof HTMLImageElement ? src.naturalWidth : src.width;
+      const natH = src instanceof HTMLImageElement ? src.naturalHeight : src.height;
+      const r = computeRectFromAspect(box, natW, natH, extra);
+      if (isPointInsideBox(canvasX, canvasY, r)) {
+        return { layer: 'art', extraLayerId: extra.id, target: 'move', rect: r };
+      }
+    }
 
     // 0. Se ambos estiverem agrupados ('both'), testa primeiro os 4 cantos e o corpo do grupo unificado
     if (activeLayer === 'both' && artRect && logoRect) {
@@ -2398,10 +2720,15 @@ export default function AvaMockupStudio({
     }
 
     if (hit.target !== 'none' && hit.rect) {
-      setActiveLayer(hit.layer);
+      if (hit.extraLayerId) {
+        setSelectedExtraLayerId(hit.extraLayerId);
+      } else {
+        setSelectedExtraLayerId(null);
+        setActiveLayer(hit.layer);
+      }
 
       const groupInit =
-        hit.layer === 'both' && artRect && logoRect
+        !hit.extraLayerId && hit.layer === 'both' && artRect && logoRect
           ? {
               artCx: artRect.cx,
               artCy: artRect.cy,
@@ -2420,15 +2747,13 @@ export default function AvaMockupStudio({
 
       if (hit.target === 'resize' && hit.corner) {
         // Âncora no canto OPOSTO (padrão Dimona / Canva / Photoshop)
-        const anchorX =
-          hit.corner === 'nw' || hit.corner === 'sw' ? hit.rect.x + hit.rect.w : hit.rect.x;
-        const anchorY =
-          hit.corner === 'nw' || hit.corner === 'ne' ? hit.rect.y + hit.rect.h : hit.rect.y;
+        const { anchorX, anchorY } = computeAnchorForCorner(hit.rect, hit.corner);
         const aspect = hit.rect.w > 0 ? hit.rect.h / hit.rect.w : 1;
 
         interactionRef.current = {
           mode: 'resize',
           layer: hit.layer,
+          extraLayerId: hit.extraLayerId,
           corner: hit.corner,
           startCanvasX: pt.x,
           startCanvasY: pt.y,
@@ -2449,6 +2774,7 @@ export default function AvaMockupStudio({
       interactionRef.current = {
         mode: 'move',
         layer: hit.layer,
+        extraLayerId: hit.extraLayerId,
         startCanvasX: pt.x,
         startCanvasY: pt.y,
         startXPercent: realXPercent,
@@ -2462,6 +2788,8 @@ export default function AvaMockupStudio({
       };
       setCanvasCursor('grabbing');
       e.currentTarget.setPointerCapture(e.pointerId);
+    } else if (selectedExtraLayerId) {
+      setSelectedExtraLayerId(null);
     }
   };
 
@@ -2473,6 +2801,35 @@ export default function AvaMockupStudio({
     const box = getPrintBoxForSide(activeSide);
 
     if (inter.mode === 'resize' && inter.corner) {
+      if (inter.extraLayerId) {
+        const resized = computeResizedPlacement({
+          px: pt.x,
+          py: pt.y,
+          box,
+          corner: inter.corner,
+          anchorX: inter.anchorX,
+          anchorY: inter.anchorY,
+          aspect: inter.aspect,
+          minWidthRatio: 0.06,
+        });
+        snapGuideXRef.current = false;
+        const targetId = inter.extraLayerId;
+        setExtraLayersBySide((prev) => ({
+          ...prev,
+          [activeSide]: prev[activeSide].map((l) =>
+            l.id === targetId
+              ? {
+                  ...l,
+                  scalePercent: resized.scalePercent,
+                  xPercent: resized.xPercent,
+                  yPercent: resized.yPercent,
+                }
+              : l
+          ),
+        }));
+        return;
+      }
+
       const signX = inter.corner === 'ne' || inter.corner === 'se' ? 1 : -1;
       const signY = inter.corner === 'sw' || inter.corner === 'se' ? 1 : -1;
 
@@ -2618,6 +2975,17 @@ export default function AvaMockupStudio({
       const roundedX = Number(nextX.toFixed(1));
       const roundedY = Number(nextY.toFixed(1));
 
+      if (inter.extraLayerId) {
+        const targetId = inter.extraLayerId;
+        setExtraLayersBySide((prev) => ({
+          ...prev,
+          [activeSide]: prev[activeSide].map((l) =>
+            l.id === targetId ? { ...l, xPercent: roundedX, yPercent: roundedY } : l
+          ),
+        }));
+        return;
+      }
+
       if (inter.layer === 'logo') {
         setLogoLayers((prev) => {
           const cur = prev[activeSide];
@@ -2725,8 +3093,8 @@ export default function AvaMockupStudio({
   };
 
   const handleSaveAppliedMockup = async () => {
-    if (!effectiveArtworkImageUrl && !logoLayers.front && !logoLayers.back) {
-      setStatusMsg('Aplique uma arte ou a Logo da marca antes de salvar a Arte Aplicada.');
+    if (!effectiveArtworkImageUrl && !logoLayers.front && !logoLayers.back && !hasAnyExtraLayers) {
+      setStatusMsg('Aplique uma arte, texto ou camada no Palco antes de salvar a Arte Final.');
       return;
     }
     setSavingAppliedMockup(true);
@@ -2757,6 +3125,7 @@ export default function AvaMockupStudio({
             activeSide,
             placement,
             logoLayers,
+            extraLayers: extraLayersBySide,
             artVariantMode,
             artColorTint,
             removeLightBg,
@@ -2852,6 +3221,34 @@ export default function AvaMockupStudio({
       img.src = cfg.src;
     });
 
+    // Restaura Camadas Extras (Imagens + Textos Editáveis)
+    const restoredExtras: StudioLayersBySide =
+      target.extraLayers && typeof target.extraLayers === 'object'
+        ? {
+            front: Array.isArray(target.extraLayers.front) ? target.extraLayers.front : [],
+            back: Array.isArray(target.extraLayers.back) ? target.extraLayers.back : [],
+          }
+        : createEmptyLayersBySide();
+    extraLayerCacheRef.current.clear();
+    setExtraLayersBySide(restoredExtras);
+    setSelectedExtraLayerId(null);
+    ([...restoredExtras.front, ...restoredExtras.back]).forEach((layer) => {
+      if (layer.kind === 'image' && layer.src && !extraLayerImgsRef.current.has(layer.src)) {
+        const img = new Image();
+        img.crossOrigin = 'anonymous';
+        img.onload = () => {
+          extraLayerImgsRef.current.set(layer.src, img);
+          setExtraLayersTick((t) => t + 1);
+        };
+        img.src = layer.src;
+      } else if (layer.kind === 'text') {
+        ensureStudioGoogleFont(layer.fontFamily, () => {
+          extraLayerCacheRef.current.clear();
+          setExtraLayersTick((t) => t + 1);
+        });
+      }
+    });
+
     setSavedMockupName(target.name);
     setActiveLayer(restoredLogos[target.activeSide || 'front'] ? 'logo' : 'art');
     setStatusMsg(`Camisa "${target.name}" restaurada no palco (Arte + Logo + Cores).`);
@@ -2893,6 +3290,10 @@ export default function AvaMockupStudio({
     logoImgRefs.current = { front: null, back: null };
     setLogoLayers({ front: null, back: null });
     setLogoTick((t) => t + 1);
+    extraLayerCacheRef.current.clear();
+    setExtraLayersBySide(createEmptyLayersBySide());
+    setSelectedExtraLayerId(null);
+    setExtraLayersTick((t) => t + 1);
     setSavedMockupName('');
     setSelectedSavedMockupId('');
     setPlacement({
@@ -2930,8 +3331,9 @@ export default function AvaMockupStudio({
     const logoCfg = logoLayers[side];
     const logoSource = getProcessedLogoSource(side, colorHex);
     const hasLogo = Boolean(logoCfg && logoSource);
+    const sideExtras = (extraLayersBySide[side] || []).filter((l) => l.visible);
 
-    if (!hasArt && !hasLogo) return null;
+    if (!hasArt && !hasLogo && sideExtras.length === 0) return null;
 
     const outCanvas = document.createElement('canvas');
     const outW = supplierTemplate.exportWidthPx || modelSpec.printWidthPx || 3508;
@@ -2952,6 +3354,22 @@ export default function AvaMockupStudio({
     if (hasLogo && logoSource && logoCfg) {
       const r = computeLayerRect(fullBox, logoSource, logoCfg);
       outCtx.drawImage(logoSource, r.x, r.y, r.w, r.h);
+    }
+
+    for (const extraLayer of sideExtras) {
+      const extraSource = getProcessedExtraLayerSource(extraLayer, colorHex);
+      if (!extraSource) continue;
+      const natW =
+        extraSource instanceof HTMLImageElement ? extraSource.naturalWidth : extraSource.width;
+      const natH =
+        extraSource instanceof HTMLImageElement ? extraSource.naturalHeight : extraSource.height;
+      const r = computeRectFromAspect(fullBox, natW, natH, extraLayer);
+      outCtx.save();
+      if (extraLayer.opacity < 100) {
+        outCtx.globalAlpha = Math.max(0.05, Math.min(1, extraLayer.opacity / 100));
+      }
+      outCtx.drawImage(extraSource, r.x, r.y, r.w, r.h);
+      outCtx.restore();
     }
 
     return outCanvas.toDataURL('image/png');
@@ -2981,10 +3399,18 @@ export default function AvaMockupStudio({
   };
 
   const handleApplyToMixAndSaveGrid = async () => {
-    const hasFrontAnything = Boolean((artworkImageUrl && placement.front.enabled) || logoLayers.front);
-    const hasBackAnything = Boolean((artworkImageUrl && placement.back.enabled) || logoLayers.back);
+    const hasFrontAnything = Boolean(
+      (artworkImageUrl && placement.front.enabled) ||
+        logoLayers.front ||
+        extraLayersBySide.front.some((l) => l.visible)
+    );
+    const hasBackAnything = Boolean(
+      (artworkImageUrl && placement.back.enabled) ||
+        logoLayers.back ||
+        extraLayersBySide.back.some((l) => l.visible)
+    );
     if (!hasFrontAnything && !hasBackAnything) {
-      setStatusMsg('Carregue uma arte no Passo 6 ou adicione a Logo da marca antes de gerar a Grade.');
+      setStatusMsg('Carregue uma arte ou adicione camadas no Palco antes de gerar a Grade.');
       return;
     }
 
@@ -3231,6 +3657,11 @@ export default function AvaMockupStudio({
               onDrop={handleCanvasDrop}
               onKeyDown={(e) => {
                 if (e.key === 'Delete' || e.key === 'Backspace') {
+                  if (selectedExtraLayerId) {
+                    e.preventDefault();
+                    handleDeleteExtraLayer(selectedExtraLayerId);
+                    return;
+                  }
                   if (activeLayer === 'both') {
                     e.preventDefault();
                     handleRemoveArtFromActiveSide();
@@ -3258,6 +3689,21 @@ export default function AvaMockupStudio({
                 }
                 e.preventDefault();
                 const step = e.shiftKey ? 2 : 0.5;
+                if (selectedExtraLayerId) {
+                  const target = (extraLayersBySide[activeSide] || []).find(
+                    (l) => l.id === selectedExtraLayerId
+                  );
+                  if (target && !target.locked) {
+                    let nextX = target.xPercent;
+                    let nextY = target.yPercent;
+                    if (e.key === 'ArrowLeft') nextX = Math.max(0, Number((target.xPercent - step).toFixed(2)));
+                    if (e.key === 'ArrowRight') nextX = Math.min(100, Number((target.xPercent + step).toFixed(2)));
+                    if (e.key === 'ArrowUp') nextY = Math.max(0, Number((target.yPercent - step).toFixed(2)));
+                    if (e.key === 'ArrowDown') nextY = Math.min(100, Number((target.yPercent + step).toFixed(2)));
+                    handleUpdateExtraLayer(target.id, { xPercent: nextX, yPercent: nextY });
+                  }
+                  return;
+                }
                 const moveArt = activeLayer === 'art' || activeLayer === 'both';
                 const moveLogo = (activeLayer === 'logo' || activeLayer === 'both') && Boolean(currentLogoCfg);
 
@@ -3409,7 +3855,7 @@ export default function AvaMockupStudio({
                   activeSide === 'front' ? studioStyles.artTypeBtnActive : ''
                 }`}
               >
-                Frente {placement.front.enabled || logoLayers.front ? '✓' : ''}
+                Frente {placement.front.enabled || logoLayers.front || extraLayersBySide.front.length > 0 ? '✓' : ''}
               </button>
               <button
                 type="button"
@@ -3418,16 +3864,22 @@ export default function AvaMockupStudio({
                   activeSide === 'back' ? studioStyles.artTypeBtnActive : ''
                 }`}
               >
-                Costas {placement.back.enabled || logoLayers.back ? '✓' : ''}
+                Costas {placement.back.enabled || logoLayers.back || extraLayersBySide.back.length > 0 ? '✓' : ''}
               </button>
             </div>
           </div>
 
           {/* Modo Artístico: Física do Tecido (Displacement Map + Luz & Sombra + Modo de Mesclagem por Camada) */}
           {studioMode === 'artistic' && (() => {
-            const activeBlend: BlendModeOption = isEditingLogo ? logoBlendMode : artBlendMode;
+            const activeBlend: BlendModeOption = selectedExtraLayer
+              ? selectedExtraLayer.blendMode
+              : isEditingLogo
+                ? logoBlendMode
+                : artBlendMode;
             const setActiveBlend = (next: BlendModeOption) => {
-              if (isEditingLogo) {
+              if (selectedExtraLayer) {
+                handleUpdateExtraLayer(selectedExtraLayer.id, { blendMode: next });
+              } else if (isEditingLogo) {
                 setLogoBlendMode(next);
               } else {
                 setArtBlendMode(next);
@@ -3435,6 +3887,11 @@ export default function AvaMockupStudio({
             };
             const activeBlendMeta =
               BLEND_MODE_OPTIONS.find((b) => b.value === activeBlend) || BLEND_MODE_OPTIONS[0];
+            const blendTargetLabel = selectedExtraLayer
+              ? `Camada · ${selectedExtraLayer.name}`
+              : isEditingLogo
+                ? '2ª Camada · Logo'
+                : '1ª Camada · Arte';
 
             return (
               <div
@@ -3450,7 +3907,7 @@ export default function AvaMockupStudio({
               >
                 <div className={styles.flexRowBetween} style={{ gap: '6px', flexWrap: 'wrap' }}>
                   <span style={{ fontSize: '11.5px', fontWeight: 700, color: '#1D1D1F' }}>
-                    Dobra, Luz &amp; Mesclagem ({isEditingLogo ? '2ª Camada · Logo' : '1ª Camada · Arte'})
+                    Dobra, Luz &amp; Mesclagem ({blendTargetLabel})
                   </span>
                   {currentLogoCfg && (
                     <div style={{ display: 'inline-flex', gap: '4px', flexWrap: 'wrap' }}>
@@ -3501,7 +3958,7 @@ export default function AvaMockupStudio({
                 {/* Modo de Mesclagem Selecionável por Camada */}
                 <div>
                   <label className={styles.formLabel} style={{ marginBottom: '4px', fontSize: '11px' }}>
-                    Modo de Mesclagem ({isEditingLogo ? 'Logo' : 'Arte'}): <strong>{activeBlendMeta.label}</strong>
+                    Modo de Mesclagem ({selectedExtraLayer ? selectedExtraLayer.name : isEditingLogo ? 'Logo' : 'Arte'}): <strong>{activeBlendMeta.label}</strong>
                   </label>
                   <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px' }}>
                     {BLEND_MODE_OPTIONS.map((opt) => (
@@ -3589,6 +4046,31 @@ export default function AvaMockupStudio({
               </div>
             );
           })()}
+
+          {/* Painel de Camadas Multicamadas (Imagens + Textos Editáveis estilo Photoshop) */}
+          <LayerPanel
+            side={activeSide}
+            layers={extraLayersBySide[activeSide] || []}
+            selectedLayerId={selectedExtraLayerId}
+            hasBaseArt={Boolean(effectiveArtworkImageUrl && placement[activeSide].enabled)}
+            isBaseArtSelected={!selectedExtraLayerId && activeLayer === 'art'}
+            onSelectBaseArt={() => {
+              setSelectedExtraLayerId(null);
+              setActiveLayer('art');
+              canvasRef.current?.focus();
+            }}
+            onSelectLayer={(id) => {
+              setSelectedExtraLayerId(id);
+              canvasRef.current?.focus();
+            }}
+            onAddImageFiles={handleAddExtraImageFiles}
+            onAddTextLayer={handleAddExtraTextLayer}
+            onUpdateLayer={handleUpdateExtraLayer}
+            onMoveLayerOrder={handleMoveExtraLayerOrder}
+            onDuplicateLayer={handleDuplicateExtraLayer}
+            onDeleteLayer={handleDeleteExtraLayer}
+            onCenterLayer={handleCenterExtraLayer}
+          />
 
           {/* 2ª Camada: Importar Arquivo (Logo, Frase PNG ou Imagem — disponível no Técnico e no Artístico) */}
           <div>
@@ -3683,12 +4165,21 @@ export default function AvaMockupStudio({
 
           {/* Espectro Total de Cores (0° Vermelho -> 360° Violeta + Original / Branco / Preto) */}
           {(() => {
-            const activeTint: LayerColorTint = isEditingLogo
-              ? currentLogoCfg?.colorTint ?? null
-              : artColorTint;
+            const activeTint: LayerColorTint = selectedExtraLayer
+              ? selectedExtraLayer.colorTint
+              : isEditingLogo
+                ? currentLogoCfg?.colorTint ?? null
+                : artColorTint;
             const sliderHue = typeof activeTint === 'number' ? activeTint : 210;
 
             const setActiveLayerTint = (next: LayerColorTint) => {
+              if (selectedExtraLayer) {
+                handleUpdateExtraLayer(selectedExtraLayer.id, {
+                  colorTint: next,
+                  autoContrast: next === null ? selectedExtraLayer.autoContrast : false,
+                });
+                return;
+              }
               if (isEditingLogo) {
                 setLogoLayers((prev) => {
                   const cur = prev[activeSide];
@@ -3749,7 +4240,7 @@ export default function AvaMockupStudio({
                         display: 'inline-block',
                       }}
                     />
-                    Cor ({isEditingLogo ? '2ª Camada · Logo' : '1ª Camada · Arte'}): {tintLabel}
+                    Cor ({selectedExtraLayer ? `Camada · ${selectedExtraLayer.name}` : isEditingLogo ? '2ª Camada · Logo' : '1ª Camada · Arte'}): {tintLabel}
                   </span>
                   <div style={{ display: 'flex', gap: '4px' }}>
                     <button
@@ -3895,11 +4386,11 @@ export default function AvaMockupStudio({
               disabled={
                 savingAppliedMockup ||
                 savingGrid ||
-                (!effectiveArtworkImageUrl && !logoLayers.front && !logoLayers.back)
+                (!effectiveArtworkImageUrl && !logoLayers.front && !logoLayers.back && !hasAnyExtraLayers)
               }
               onClick={handleSaveAppliedMockup}
               className={styles.btnPrimary}
-              title="Ato decisório: aprova e salva a Arte Final (1 ou 2 camadas + posição + cores), gera SHA-256 e protocola no Jurídico"
+              title="Ato decisório: aprova e salva a Arte Final (1 ou N camadas + posição + cores), gera SHA-256 e protocola no Jurídico"
             >
               {savingAppliedMockup ? 'Salvando Arte Final...' : 'Salvar Arte Final'}
             </button>
@@ -3908,7 +4399,7 @@ export default function AvaMockupStudio({
               <>
                 <button
                   type="button"
-                  disabled={savingGrid || (!effectiveArtworkImageUrl && !logoLayers.front && !logoLayers.back)}
+                  disabled={savingGrid || (!effectiveArtworkImageUrl && !logoLayers.front && !logoLayers.back && !hasAnyExtraLayers)}
                   onClick={handleApplyToMixAndSaveGrid}
                   className={styles.btnSecondary}
                   title="Gera a Grade da coleção sempre no padrão 9:16 da Vitrine"
@@ -3920,7 +4411,7 @@ export default function AvaMockupStudio({
 
                 <button
                   type="button"
-                  disabled={!effectiveArtworkImageUrl && !logoLayers.front && !logoLayers.back}
+                  disabled={!effectiveArtworkImageUrl && !logoLayers.front && !logoLayers.back && !hasAnyExtraLayers}
                   onClick={() => handleDownloadFramedMockupPng('technical')}
                   className={styles.btnSecondary}
                   title={`Exporta o mockup atual no formato ${stageAspect} (${stageAspect === '1:1' ? '1800×1800' : '1800×3200'} PNG) sem o tracejado`}
@@ -3931,7 +4422,7 @@ export default function AvaMockupStudio({
             ) : (
               <button
                 type="button"
-                disabled={!effectiveArtworkImageUrl && !logoLayers.front && !logoLayers.back}
+                disabled={!effectiveArtworkImageUrl && !logoLayers.front && !logoLayers.back && !hasAnyExtraLayers}
                 onClick={() => handleDownloadFramedMockupPng('artistic')}
                 className={styles.btnSecondary}
                 title={`Exporta o mockup artístico no formato ${stageAspect} (${stageAspect === '1:1' ? '1800×1800' : '1800×3200'} PNG) sem o tracejado`}

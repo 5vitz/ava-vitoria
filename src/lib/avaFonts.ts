@@ -22,7 +22,9 @@ export const AVA_CURATED_FONTS: string[] = [
   'Raleway Dots',
   'Sedgwick Ave Display',
 
-  // Serif (Expressivas / Editoriais / Luxo)
+  // Serif (Expressivas / Editoriais / Luxo / Collegiate)
+  'Bevan',
+  'Roboto Slab',
   'Playfair Display',
   'Cormorant Garamond',
   'Cinzel Decorative',

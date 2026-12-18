@@ -1,0 +1,471 @@
+'use client';
+
+import React from 'react';
+import styles from '../../admin-cockpit.module.css';
+import studioStyles from '../marketing-studio.module.css';
+import { AVA_CURATED_FONTS } from '@/lib/avaFonts';
+import type { StudioLayer, StudioSide, StudioTextLayer } from '@/lib/studio/layerTypes';
+
+interface LayerPanelProps {
+  side: StudioSide;
+  layers: StudioLayer[];
+  selectedLayerId: string | null;
+  hasBaseArt: boolean;
+  isBaseArtSelected: boolean;
+  onSelectBaseArt: () => void;
+  onSelectLayer: (id: string) => void;
+  onAddImageFiles: (files: FileList) => void;
+  onAddTextLayer: () => void;
+  onUpdateLayer: (id: string, patch: Partial<StudioLayer>) => void;
+  onMoveLayerOrder: (id: string, direction: 'up' | 'down') => void;
+  onDuplicateLayer: (id: string) => void;
+  onDeleteLayer: (id: string) => void;
+  onCenterLayer: (id: string) => void;
+}
+
+export default function LayerPanel({
+  side,
+  layers,
+  selectedLayerId,
+  hasBaseArt,
+  isBaseArtSelected,
+  onSelectBaseArt,
+  onSelectLayer,
+  onAddImageFiles,
+  onAddTextLayer,
+  onUpdateLayer,
+  onMoveLayerOrder,
+  onDuplicateLayer,
+  onDeleteLayer,
+  onCenterLayer,
+}: LayerPanelProps) {
+  const selectedLayer = layers.find((l) => l.id === selectedLayerId) || null;
+  // Exibe no estilo Photoshop: camada de cima (última desenhada / mais à frente) no topo da lista
+  const reversedLayers = [...layers].reverse();
+
+  return (
+    <div
+      style={{
+        border: '1px solid rgba(0,0,0,0.12)',
+        borderRadius: '4px',
+        padding: '9px 10px',
+        background: '#FAFAFC',
+        display: 'flex',
+        flexDirection: 'column',
+        gap: '8px',
+      }}
+    >
+      {/* Cabeçalho do Painel de Camadas */}
+      <div className={styles.flexRowBetween} style={{ gap: '6px', flexWrap: 'wrap' }}>
+        <span style={{ fontSize: '11.5px', fontWeight: 700, color: '#1D1D1F' }}>
+          Camadas ({side === 'front' ? 'Frente' : 'Costas'}) · {layers.length + (hasBaseArt ? 1 : 0)}
+        </span>
+        <div style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', flexWrap: 'wrap' }}>
+          <label
+            className={studioStyles.artTypeBtn}
+            style={{ cursor: 'pointer', padding: '3px 9px', fontSize: '11px' }}
+            title="Adicionar 1 ou várias imagens PNG/SVG/JPG como camadas independentes no Palco"
+          >
+            + Imagem
+            <input
+              type="file"
+              multiple
+              accept="image/svg+xml,image/png,image/webp,image/jpeg"
+              style={{ display: 'none' }}
+              onChange={(e) => {
+                if (e.target.files && e.target.files.length > 0) {
+                  onAddImageFiles(e.target.files);
+                }
+                e.currentTarget.value = '';
+              }}
+            />
+          </label>
+          <button
+            type="button"
+            onClick={onAddTextLayer}
+            className={studioStyles.artTypeBtn}
+            style={{ padding: '3px 9px', fontSize: '11px' }}
+            title="Adicionar uma camada de texto editável (reto ou arqueado) direto no Palco"
+          >
+            + Texto
+          </button>
+        </div>
+      </div>
+
+      {/* Pilha de Camadas (estilo Photoshop: topo = frente) */}
+      {(reversedLayers.length > 0 || hasBaseArt) ? (
+        <div
+          style={{
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '4px',
+            maxHeight: '168px',
+            overflowY: 'auto',
+          }}
+        >
+          {reversedLayers.map((layer, visualIdx) => {
+            const isSelected = selectedLayerId === layer.id;
+            const isTop = visualIdx === 0;
+            const isBottom = visualIdx === reversedLayers.length - 1;
+            const label =
+              layer.kind === 'text'
+                ? layer.text.trim() || layer.name
+                : layer.name;
+
+            return (
+              <div
+                key={layer.id}
+                onClick={() => onSelectLayer(layer.id)}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: '6px',
+                  padding: '4px 7px',
+                  borderRadius: '3px',
+                  cursor: 'pointer',
+                  background: isSelected ? 'rgba(220, 38, 38, 0.11)' : '#FFFFFF',
+                  border: isSelected
+                    ? '1px solid rgba(220, 38, 38, 0.48)'
+                    : '1px solid rgba(0,0,0,0.09)',
+                  opacity: layer.visible ? 1 : 0.52,
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: '6px', minWidth: 0, flex: 1 }}>
+                  <span
+                    style={{
+                      fontSize: '10px',
+                      fontWeight: 700,
+                      padding: '1px 5px',
+                      borderRadius: '2px',
+                      background: layer.kind === 'text' ? '#18181B' : '#E4E4E7',
+                      color: layer.kind === 'text' ? '#FFFFFF' : '#27272A',
+                      flexShrink: 0,
+                    }}
+                  >
+                    {layer.kind === 'text' ? 'T' : 'IMG'}
+                  </span>
+                  <span
+                    style={{
+                      fontSize: '11px',
+                      fontWeight: isSelected ? 700 : 500,
+                      color: isSelected ? '#991B1B' : '#1D1D1F',
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
+                      whiteSpace: 'nowrap',
+                    }}
+                    title={label}
+                  >
+                    {label}
+                  </span>
+                </div>
+
+                <div
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: '3px', flexShrink: 0 }}
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <button
+                    type="button"
+                    disabled={isTop}
+                    onClick={() => onMoveLayerOrder(layer.id, 'up')}
+                    className={styles.btnSecondary}
+                    style={{ padding: '1px 5px', fontSize: '10px', opacity: isTop ? 0.35 : 1 }}
+                    title="Trazer para frente (subir camada)"
+                  >
+                    ↑
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isBottom}
+                    onClick={() => onMoveLayerOrder(layer.id, 'down')}
+                    className={styles.btnSecondary}
+                    style={{ padding: '1px 5px', fontSize: '10px', opacity: isBottom ? 0.35 : 1 }}
+                    title="Enviar para trás (descer camada)"
+                  >
+                    ↓
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onUpdateLayer(layer.id, { visible: !layer.visible })}
+                    className={styles.btnSecondary}
+                    style={{ padding: '1px 5px', fontSize: '10px' }}
+                    title={layer.visible ? 'Ocultar camada' : 'Mostrar camada'}
+                  >
+                    {layer.visible ? '●' : '○'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onUpdateLayer(layer.id, { locked: !layer.locked })}
+                    className={styles.btnSecondary}
+                    style={{
+                      padding: '1px 5px',
+                      fontSize: '10px',
+                      color: layer.locked ? '#991B1B' : undefined,
+                    }}
+                    title={layer.locked ? 'Desbloquear camada' : 'Bloquear posição da camada'}
+                  >
+                    {layer.locked ? 'Fix' : 'Liv'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onDuplicateLayer(layer.id)}
+                    className={styles.btnSecondary}
+                    style={{ padding: '1px 5px', fontSize: '10px' }}
+                    title="Duplicar camada"
+                  >
+                    +1
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onDeleteLayer(layer.id)}
+                    className={styles.btnSecondary}
+                    style={{
+                      padding: '1px 5px',
+                      fontSize: '10px',
+                      color: '#991B1B',
+                      borderColor: 'rgba(220, 38, 38, 0.30)',
+                    }}
+                    title="Excluir camada"
+                  >
+                    ×
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+
+          {/* Camada Base (Arte Principal vinda do fluxo) */}
+          {hasBaseArt && (
+            <div
+              onClick={onSelectBaseArt}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: '6px',
+                padding: '4px 7px',
+                borderRadius: '3px',
+                cursor: 'pointer',
+                background: isBaseArtSelected ? 'rgba(220, 38, 38, 0.11)' : '#F4F4F5',
+                border: isBaseArtSelected
+                  ? '1px solid rgba(220, 38, 38, 0.48)'
+                  : '1px solid rgba(0,0,0,0.08)',
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                <span
+                  style={{
+                    fontSize: '10px',
+                    fontWeight: 700,
+                    padding: '1px 5px',
+                    borderRadius: '2px',
+                    background: '#D4D4D8',
+                    color: '#27272A',
+                  }}
+                >
+                  BASE
+                </span>
+                <span
+                  style={{
+                    fontSize: '11px',
+                    fontWeight: isBaseArtSelected ? 700 : 500,
+                    color: isBaseArtSelected ? '#991B1B' : '#3F3F46',
+                  }}
+                >
+                  Arte Principal
+                </span>
+              </div>
+              <span style={{ fontSize: '10px', color: '#71717A' }}>1ª camada</span>
+            </div>
+          )}
+        </div>
+      ) : (
+        <span style={{ fontSize: '11px', color: '#71717A' }}>
+          Clique em <strong>+ Imagem</strong> (aceita vários PNGs de uma vez) ou <strong>+ Texto</strong> para empilhar camadas no Palco.
+        </span>
+      )}
+
+      {/* Inspetor Contextual da Camada Selecionada (Texto ou Imagem) */}
+      {selectedLayer && (
+        <div
+          style={{
+            borderTop: '1px solid rgba(0,0,0,0.09)',
+            paddingTop: '8px',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '7px',
+          }}
+        >
+          <div className={styles.flexRowBetween} style={{ gap: '6px', flexWrap: 'wrap' }}>
+            <span style={{ fontSize: '11px', fontWeight: 700, color: '#991B1B' }}>
+              Editando {selectedLayer.kind === 'text' ? 'Texto' : 'Imagem'}: {selectedLayer.name}
+            </span>
+            <div style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
+              <button
+                type="button"
+                onClick={() => onCenterLayer(selectedLayer.id)}
+                className={styles.btnSecondary}
+                style={{ padding: '2px 7px', fontSize: '10px' }}
+                title="Centralizar camada horizontalmente (50%)"
+              >
+                Centralizar X
+              </button>
+              <label
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '4px',
+                  fontSize: '10.5px',
+                  color: '#3F3F46',
+                  cursor: 'pointer',
+                }}
+              >
+                <input
+                  type="checkbox"
+                  checked={selectedLayer.autoContrast}
+                  onChange={(e) =>
+                    onUpdateLayer(selectedLayer.id, {
+                      autoContrast: e.target.checked,
+                      colorTint: e.target.checked ? null : selectedLayer.colorTint,
+                    })
+                  }
+                />
+                Preto/Branco auto
+              </label>
+            </div>
+          </div>
+
+          {selectedLayer.kind === 'text' && (
+            <TextLayerInspector
+              layer={selectedLayer}
+              onChange={(patch) => onUpdateLayer(selectedLayer.id, patch)}
+            />
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function TextLayerInspector({
+  layer,
+  onChange,
+}: {
+  layer: StudioTextLayer;
+  onChange: (patch: Partial<StudioTextLayer>) => void;
+}) {
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+      <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
+        <input
+          type="text"
+          value={layer.text}
+          onChange={(e) =>
+            onChange({
+              text: e.target.value,
+              name: e.target.value.trim().slice(0, 24) || 'Texto',
+            })
+          }
+          placeholder="Digite o texto da estampa..."
+          className={styles.inputField}
+          style={{ flex: 1, fontSize: '12px', padding: '5px 8px' }}
+        />
+        <button
+          type="button"
+          onClick={() => onChange({ uppercase: !layer.uppercase })}
+          className={`${studioStyles.artTypeBtn} ${layer.uppercase ? studioStyles.artTypeBtnActive : ''}`}
+          style={{ padding: '4px 8px', fontSize: '11px' }}
+          title="Alternar CAIXA ALTA"
+        >
+          AA
+        </button>
+      </div>
+
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr auto', gap: '6px', alignItems: 'center' }}>
+        <select
+          value={layer.fontFamily}
+          onChange={(e) => onChange({ fontFamily: e.target.value })}
+          className={styles.inputField}
+          style={{ fontSize: '11.5px', padding: '4px 6px' }}
+        >
+          {AVA_CURATED_FONTS.map((font) => (
+            <option key={font} value={font}>
+              {font}
+            </option>
+          ))}
+        </select>
+
+        <div style={{ display: 'inline-flex', gap: '3px' }}>
+          {([400, 700, 800, 900] as const).map((w) => (
+            <button
+              key={w}
+              type="button"
+              onClick={() => onChange({ fontWeight: w })}
+              className={`${studioStyles.artTypeBtn} ${layer.fontWeight === w ? studioStyles.artTypeBtnActive : ''}`}
+              style={{ padding: '3px 6px', fontSize: '10px' }}
+              title={`Peso da fonte: ${w}`}
+            >
+              {w === 400 ? 'Reg' : w === 700 ? 'Bold' : w === 800 ? 'Ext' : 'Blk'}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
+        <div>
+          <div className={styles.flexRowBetween} style={{ marginBottom: '2px' }}>
+            <span style={{ fontSize: '10.5px', color: '#3F3F46' }}>Espaçamento</span>
+            <span style={{ fontSize: '10.5px', fontWeight: 600, color: '#52525B' }}>
+              {layer.letterSpacing}
+            </span>
+          </div>
+          <input
+            type="range"
+            min={0}
+            max={40}
+            step={1}
+            value={layer.letterSpacing}
+            onChange={(e) => onChange({ letterSpacing: Number(e.target.value) })}
+            className={styles.rangeSlider}
+          />
+        </div>
+
+        <div>
+          <div className={styles.flexRowBetween} style={{ marginBottom: '2px' }}>
+            <span style={{ fontSize: '10.5px', color: '#3F3F46' }}>Curvatura / Arco</span>
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+              <span style={{ fontSize: '10.5px', fontWeight: 600, color: '#52525B' }}>
+                {layer.arcCurvature === 0 ? 'Reto' : `${layer.arcCurvature}%`}
+              </span>
+              {layer.arcCurvature !== 0 && (
+                <button
+                  type="button"
+                  onClick={() => onChange({ arcCurvature: 0 })}
+                  style={{
+                    fontSize: '9.5px',
+                    padding: '0 4px',
+                    border: '1px solid rgba(0,0,0,0.2)',
+                    borderRadius: '2px',
+                    background: '#FFF',
+                    cursor: 'pointer',
+                  }}
+                >
+                  0
+                </button>
+              )}
+            </span>
+          </div>
+          <input
+            type="range"
+            min={-100}
+            max={100}
+            step={2}
+            value={layer.arcCurvature}
+            onChange={(e) => onChange({ arcCurvature: Number(e.target.value) })}
+            className={styles.rangeSlider}
+          />
+        </div>
+      </div>
+    </div>
+  );
+}
