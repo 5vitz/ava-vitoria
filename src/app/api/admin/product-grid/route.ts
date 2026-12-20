@@ -367,10 +367,11 @@ export async function POST(req: NextRequest) {
     const body = await req.json();
     const action = String(body?.action || '');
 
-    // 0. Reservar / renomear Identidade Única da Arte (só incrementa +1 ao salvar de verdade; rename mantém o mesmo código!)
+    // 0. Reservar / validar / renomear Identidade Única da Arte (só incrementa +1 quando existe arte real!)
     if (action === 'RESERVE_ARTWORK_IDENTITY') {
       const rawName = String(body?.name || '').trim();
       const overwrite = Boolean(body?.overwrite);
+      const checkOnly = Boolean(body?.checkOnly);
       const currentCode = typeof body?.currentCode === 'string' ? body.currentCode.trim().toUpperCase() : '';
       if (!rawName || rawName.length < 2) {
         return NextResponse.json(
@@ -393,6 +394,17 @@ export async function POST(req: NextRequest) {
           existingName: existingByName.name,
           nextArtworkCode: formatArtworkCode(state.nextSeq),
           message: `Já existe uma arte chamada "${existingByName.name}" (${existingByName.code}).`,
+        });
+      }
+
+      // Modo checkOnly (quando ainda não há imagem gerada/importada): apenas valida unicidade sem queimar o contador!
+      if (checkOnly) {
+        return NextResponse.json({
+          success: true,
+          checkedOnly: true,
+          code: existingByName?.code || currentCode || formatArtworkCode(state.nextSeq),
+          name: rawName,
+          nextArtworkCode: formatArtworkCode(state.nextSeq),
         });
       }
 

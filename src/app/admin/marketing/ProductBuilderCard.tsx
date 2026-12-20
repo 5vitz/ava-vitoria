@@ -344,8 +344,8 @@ export default function ProductBuilderCard({
   }, [autoCompiledPrompt, promptDirty]);
 
   // Ao trocar Tipo de Arte, liga/desliga automaticamente o bloco opcional de Tipografia
-  // Reserva/valida Identidade Única no PostgreSQL (Nome obrigatório + Código sequencial automático A001, A002...)
-  const ensureArtworkIdentity = async (silentEmpty = false): Promise<boolean> => {
+  // Reserva/valida Identidade Única no PostgreSQL (só consome o contador +1 quando existe arte real!)
+  const ensureArtworkIdentity = async (silentEmpty = false, checkOnly = false): Promise<boolean> => {
     const trimmed = artworkTitle.trim();
     if (trimmed.length < 2) {
       if (!silentEmpty) {
@@ -354,7 +354,7 @@ export default function ProductBuilderCard({
       return false;
     }
     const norm = trimmed.toLowerCase();
-    if (identityReservedFor === norm && artworkCode) {
+    if (!checkOnly && identityReservedFor === norm && artworkCode) {
       return true;
     }
     setReservingIdentity(true);
@@ -365,6 +365,7 @@ export default function ProductBuilderCard({
         body: JSON.stringify({
           action: 'RESERVE_ARTWORK_IDENTITY',
           name: trimmed,
+          checkOnly,
           currentCode: identityReservedFor ? artworkCode : undefined,
         }),
       });
@@ -380,12 +381,17 @@ export default function ProductBuilderCard({
         const owRes = await fetch('/api/admin/product-grid', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ action: 'RESERVE_ARTWORK_IDENTITY', name: trimmed, overwrite: true }),
+          body: JSON.stringify({
+            action: 'RESERVE_ARTWORK_IDENTITY',
+            name: trimmed,
+            overwrite: true,
+            checkOnly,
+          }),
         });
         const owData = await owRes.json();
         if (owData.success && owData.code) {
           setArtworkCode(owData.code);
-          setIdentityReservedFor(norm);
+          if (!checkOnly) setIdentityReservedFor(norm);
           if (owData.nextArtworkCode) setNextArtworkCode(owData.nextArtworkCode);
           onNotify?.(`Continuando arte "${trimmed}" com o código original ${owData.code}.`);
           return true;
@@ -394,9 +400,13 @@ export default function ProductBuilderCard({
       }
       if (data.success && data.code) {
         setArtworkCode(data.code);
-        setIdentityReservedFor(norm);
+        if (!checkOnly) setIdentityReservedFor(norm);
         if (data.nextArtworkCode) setNextArtworkCode(data.nextArtworkCode);
-        onNotify?.(`Identidade registrada: "${trimmed}" ➔ Código ${data.code}.`);
+        onNotify?.(
+          checkOnly
+            ? `Nome "${trimmed}" validado (receberá ${data.code} ao gerar ou importar a arte).`
+            : `Identidade registrada: "${trimmed}" ➔ Código ${data.code}.`
+        );
         return true;
       }
       onNotify?.(data.error || 'Erro ao reservar identidade da arte.');
@@ -1599,7 +1609,7 @@ export default function ProductBuilderCard({
                   type="button"
                   disabled={savingArtName || reservingIdentity || artworkTitle.trim().length < 2}
                   onClick={async () => {
-                    const ok = await ensureArtworkIdentity();
+                    const ok = await ensureArtworkIdentity(false, !generatedArtUrl);
                     if (ok && generatedArtUrl) {
                       await handleSaveArtName();
                     }
