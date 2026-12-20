@@ -367,10 +367,11 @@ export async function POST(req: NextRequest) {
     const body = await req.json();
     const action = String(body?.action || '');
 
-    // 0. Reservar / validar Identidade Única da Arte (Nome obrigatório + Código sequencial automático A001, A002...)
+    // 0. Reservar / renomear Identidade Única da Arte (só incrementa +1 ao salvar de verdade; rename mantém o mesmo código!)
     if (action === 'RESERVE_ARTWORK_IDENTITY') {
       const rawName = String(body?.name || '').trim();
       const overwrite = Boolean(body?.overwrite);
+      const currentCode = typeof body?.currentCode === 'string' ? body.currentCode.trim().toUpperCase() : '';
       if (!rawName || rawName.length < 2) {
         return NextResponse.json(
           { success: false, error: 'Informe um Nome válido para a Arte / Camisa (mínimo 2 caracteres).' },
@@ -380,23 +381,45 @@ export async function POST(req: NextRequest) {
 
       const key = normalizeArtworkNameKey(rawName);
       const state = await readArtworkSequenceState();
-      const existing = state.registry[key];
+      const existingByName = state.registry[key];
       const now = new Date().toISOString();
 
-      if (existing && !overwrite) {
+      // Se já existe OUTRA arte com esse mesmo nome (código diferente) e não confirmou overwrite
+      if (existingByName && existingByName.code !== currentCode && !overwrite) {
         return NextResponse.json({
           success: false,
           duplicate: true,
-          existingCode: existing.code,
-          existingName: existing.name,
+          existingCode: existingByName.code,
+          existingName: existingByName.name,
           nextArtworkCode: formatArtworkCode(state.nextSeq),
-          message: `Já existe uma arte chamada "${existing.name}" (${existing.code}).`,
+          message: `Já existe uma arte chamada "${existingByName.name}" (${existingByName.code}).`,
         });
       }
 
-      if (existing && overwrite) {
+      // Rename da arte atual (ex.: Águia -> Gaivota mantendo o mesmo código A001 sem queimar A002!)
+      if (currentCode) {
+        const oldEntryKey = Object.keys(state.registry).find(
+          (k) => state.registry[k]?.code === currentCode
+        );
+        if (oldEntryKey) {
+          const oldRec = state.registry[oldEntryKey];
+          if (oldEntryKey !== key) delete state.registry[oldEntryKey];
+          state.registry[key] = { ...oldRec, name: rawName, updatedAt: now };
+          await writeArtworkSequenceState(state);
+          return NextResponse.json({
+            success: true,
+            overwritten: true,
+            code: currentCode,
+            name: rawName,
+            nextArtworkCode: formatArtworkCode(state.nextSeq),
+            artworkRegistry: Object.values(state.registry),
+          });
+        }
+      }
+
+      if (existingByName && overwrite) {
         const updatedRecord: ArtworkIdentityRecord = {
-          ...existing,
+          ...existingByName,
           name: rawName,
           updatedAt: now,
         };
@@ -405,7 +428,7 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({
           success: true,
           overwritten: true,
-          code: existing.code,
+          code: existingByName.code,
           name: rawName,
           nextArtworkCode: formatArtworkCode(state.nextSeq),
           artworkRegistry: Object.values(state.registry),

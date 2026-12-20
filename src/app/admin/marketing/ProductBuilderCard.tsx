@@ -362,7 +362,11 @@ export default function ProductBuilderCard({
       const res = await fetch('/api/admin/product-grid', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'RESERVE_ARTWORK_IDENTITY', name: trimmed }),
+        body: JSON.stringify({
+          action: 'RESERVE_ARTWORK_IDENTITY',
+          name: trimmed,
+          currentCode: identityReservedFor ? artworkCode : undefined,
+        }),
       });
       const data = await res.json();
       if (data.duplicate) {
@@ -1609,6 +1613,17 @@ export default function ProductBuilderCard({
                 <span style={{ fontSize: '11px', color: '#52525B' }}>
                   {collectionName} ({collectionSeason} {collectionYear})
                 </span>
+                {(generatedArtUrl || creationOrigin !== null) && (
+                  <button
+                    type="button"
+                    onClick={handleStartNewArtwork}
+                    className={styles.btnSecondary}
+                    style={{ padding: '4px 9px', fontSize: '11px' }}
+                    title="Limpa os campos para iniciar uma nova arte do zero (preservando tudo que foi salvo)"
+                  >
+                    + Nova Arte
+                  </button>
+                )}
               </div>
 
               <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
@@ -1732,7 +1747,7 @@ export default function ProductBuilderCard({
             </div>
           </div>
 
-          {/* PASSO 1 · ORIGEM DA ARTE (IDENTIDADE ÚNICA + 3 CATEGORIAS) */}
+          {/* PASSO 1 · ORIGEM DA ARTE (3 CATEGORIAS — Identidade já vive única na Faixa Fixa Superior) */}
           <div
             style={{
               display: activeBuilderTab === 'briefing' ? 'flex' : 'none',
@@ -1740,75 +1755,6 @@ export default function ProductBuilderCard({
               gap: '14px',
             }}
           >
-            {/* IDENTIDADE ÚNICA DA ARTE (HERDADA EM TODOS OS PASSOS) */}
-            <div className={studioStyles.stepBlock}>
-              <div className={studioStyles.stepHeader}>
-                <h3 className={studioStyles.stepTitle}>Identidade da Arte</h3>
-                <div className={styles.flexRowStart}>
-                  <span className={studioStyles.stepMeta}>
-                    Herdada em todos os passos · Coleção: {collectionName}
-                  </span>
-                  {(generatedArtUrl || creationOrigin !== null) && (
-                    <button
-                      type="button"
-                      onClick={handleStartNewArtwork}
-                      className={styles.btnSecondary}
-                      style={{ padding: '4px 10px', fontSize: '11px' }}
-                      title="Limpa os campos para iniciar uma nova arte do zero (preservando tudo que foi salvo)"
-                    >
-                      + Nova Arte
-                    </button>
-                  )}
-                </div>
-              </div>
-              <div className={styles.autoGridSmall}>
-                <div>
-                  <label className={styles.formLabel}>Nome da Arte / Camisa * (único e obrigatório)</label>
-                  <input
-                    type="text"
-                    value={artworkTitle}
-                    onChange={(e) => {
-                      setArtworkTitle(e.target.value);
-                      if (identityReservedFor && e.target.value.trim().toLowerCase() !== identityReservedFor) {
-                        setIdentityReservedFor('');
-                        setArtworkCode(nextArtworkCode);
-                      }
-                    }}
-                    onBlur={() => {
-                      if (artworkTitle.trim().length >= 2) {
-                        void ensureArtworkIdentity(true);
-                      }
-                    }}
-                    placeholder="Ex: Good Goes On (vai até a Vitrine e NF-e)"
-                    className={styles.formInput}
-                    style={
-                      !artworkTitle.trim()
-                        ? { borderColor: 'rgba(220, 38, 38, 0.55)' }
-                        : undefined
-                    }
-                  />
-                </div>
-                <div>
-                  <label className={styles.formLabel}>
-                    Código da Arte {reservingIdentity ? '(gerando...)' : '(automático · sequencial)'}
-                  </label>
-                  <input
-                    type="text"
-                    value={artworkCode}
-                    readOnly
-                    className={styles.formInput}
-                    style={{
-                      background: '#ECECF0',
-                      color: '#1D1D1F',
-                      fontWeight: 700,
-                      cursor: 'default',
-                    }}
-                    title="Gerado automaticamente no PostgreSQL (A001, A002, A003...) e usado na Produção/Bling"
-                  />
-                </div>
-              </div>
-            </div>
-
             {/* SELETOR SOBERANO DE 3 CATEGORIAS */}
             <div className={studioStyles.stepBlock}>
               <div className={studioStyles.stepHeader}>
@@ -1844,10 +1790,7 @@ export default function ProductBuilderCard({
                   <div style={{ display: 'flex', gap: '8px', width: '100%' }}>
                     <button
                       type="button"
-                      onClick={async () => {
-                        if (!(await ensureArtworkIdentity())) return;
-                        setCreationOrigin('create_image');
-                      }}
+                      onClick={() => setCreationOrigin('create_image')}
                       className={`${studioStyles.artTypeBtn} ${
                         creationOrigin === 'create_image' ? studioStyles.artTypeBtnActive : ''
                       }`}
@@ -1858,8 +1801,7 @@ export default function ProductBuilderCard({
                     </button>
                     <button
                       type="button"
-                      onClick={async () => {
-                        if (!(await ensureArtworkIdentity())) return;
+                      onClick={() => {
                         setCreationOrigin('recreate_image');
                         setActiveBuilderTab('prompt');
                       }}
@@ -1876,8 +1818,7 @@ export default function ProductBuilderCard({
 
                 <button
                   type="button"
-                  onClick={async () => {
-                    if (!(await ensureArtworkIdentity())) return;
+                  onClick={() => {
                     setCreationOrigin('create_phrase');
                     setActiveBuilderTab('typo');
                   }}
