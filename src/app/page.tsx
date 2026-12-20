@@ -57,6 +57,7 @@ export default async function Home() {
             display_order: "asc",
           },
         },
+        variants: true,
       },
       orderBy: {
         display_order: "asc",
@@ -73,6 +74,13 @@ export default async function Home() {
     slug: product.slug,
     price: Number(product.price),
     card_type: product.card_type,
+    colors: Array.from(
+      new Set(
+        (product.variants || [])
+          .map((v: any) => String(v.color || "").trim())
+          .filter(Boolean)
+      )
+    ) as string[],
     images: product.images.map((img: any) => ({
       image_url:
         typeof img.image_url === "string" &&

@@ -13,7 +13,57 @@ const PRODUCT_GRID_KEY = 'ava_collection_product_grid_v1';
 const SAVED_ARTS_META_KEY = 'ava_saved_arts_meta_v1';
 const SAVED_MOCKUPS_KEY = 'ava_studio_saved_mockups_v1';
 const WRITING_PROMPTS_KEY = 'ava_writing_prompts_v1';
+const ARTWORK_CODE_SEQ_KEY = 'ava_artwork_code_seq_v1';
 const MEDIA_DIR = path.join(process.cwd(), 'data', 'media-uploads');
+
+export interface ArtworkIdentityRecord {
+  code: string;
+  name: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+interface ArtworkCodeSequenceState {
+  nextSeq: number;
+  registry: Record<string, ArtworkIdentityRecord>;
+}
+
+function normalizeArtworkNameKey(name: string): string {
+  return name
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim()
+    .replace(/\s+/g, ' ');
+}
+
+function formatArtworkCode(seq: number): string {
+  return `A${String(Math.max(1, seq)).padStart(3, '0')}`;
+}
+
+async function readArtworkSequenceState(): Promise<ArtworkCodeSequenceState> {
+  try {
+    const row = await prisma.siteSettings.findUnique({
+      where: { config_key: ARTWORK_CODE_SEQ_KEY },
+    });
+    if (row?.config_value && typeof row.config_value === 'object') {
+      const val = row.config_value as unknown as Partial<ArtworkCodeSequenceState>;
+      return {
+        nextSeq: typeof val.nextSeq === 'number' && val.nextSeq >= 1 ? val.nextSeq : 1,
+        registry: val.registry && typeof val.registry === 'object' ? val.registry : {},
+      };
+    }
+  } catch {}
+  return { nextSeq: 1, registry: {} };
+}
+
+async function writeArtworkSequenceState(state: ArtworkCodeSequenceState): Promise<void> {
+  await prisma.siteSettings.upsert({
+    where: { config_key: ARTWORK_CODE_SEQ_KEY },
+    update: { config_value: state as any },
+    create: { config_key: ARTWORK_CODE_SEQ_KEY, config_value: state as any },
+  });
+}
 
 export interface SavedWritingPrompt {
   artworkCode: string;
@@ -287,8 +337,21 @@ export async function GET() {
     const savedMockups = await readSavedMockups();
     const promptsMap = await readWritingPromptsMap();
     const savedPrompts = listSavedWritingPrompts(promptsMap);
+    const seqState = await readArtworkSequenceState();
+    const nextArtworkCode = formatArtworkCode(seqState.nextSeq);
+    const artworkRegistry = Object.values(seqState.registry).sort(
+      (a, b) => new Date(b.updatedAt || 0).getTime() - new Date(a.updatedAt || 0).getTime()
+    );
 
-    return NextResponse.json({ success: true, items, savedArts, savedMockups, savedPrompts });
+    return NextResponse.json({
+      success: true,
+      items,
+      savedArts,
+      savedMockups,
+      savedPrompts,
+      nextArtworkCode,
+      artworkRegistry,
+    });
   } catch (err: any) {
     return NextResponse.json(
       { success: false, error: err?.message || 'Erro ao carregar Grade de Produtos.' },
@@ -303,6 +366,72 @@ export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
     const action = String(body?.action || '');
+
+    // 0. Reservar / validar Identidade Única da Arte (Nome obrigatório + Código sequencial automático A001, A002...)
+    if (action === 'RESERVE_ARTWORK_IDENTITY') {
+      const rawName = String(body?.name || '').trim();
+      const overwrite = Boolean(body?.overwrite);
+      if (!rawName || rawName.length < 2) {
+        return NextResponse.json(
+          { success: false, error: 'Informe um Nome válido para a Arte / Camisa (mínimo 2 caracteres).' },
+          { status: 400 }
+        );
+      }
+
+      const key = normalizeArtworkNameKey(rawName);
+      const state = await readArtworkSequenceState();
+      const existing = state.registry[key];
+      const now = new Date().toISOString();
+
+      if (existing && !overwrite) {
+        return NextResponse.json({
+          success: false,
+          duplicate: true,
+          existingCode: existing.code,
+          existingName: existing.name,
+          nextArtworkCode: formatArtworkCode(state.nextSeq),
+          message: `Já existe uma arte chamada "${existing.name}" (${existing.code}).`,
+        });
+      }
+
+      if (existing && overwrite) {
+        const updatedRecord: ArtworkIdentityRecord = {
+          ...existing,
+          name: rawName,
+          updatedAt: now,
+        };
+        state.registry[key] = updatedRecord;
+        await writeArtworkSequenceState(state);
+        return NextResponse.json({
+          success: true,
+          overwritten: true,
+          code: existing.code,
+          name: rawName,
+          nextArtworkCode: formatArtworkCode(state.nextSeq),
+          artworkRegistry: Object.values(state.registry),
+        });
+      }
+
+      const assignedCode = formatArtworkCode(state.nextSeq);
+      const record: ArtworkIdentityRecord = {
+        code: assignedCode,
+        name: rawName,
+        createdAt: now,
+        updatedAt: now,
+      };
+      state.registry[key] = record;
+      state.nextSeq += 1;
+      await writeArtworkSequenceState(state);
+
+      return NextResponse.json({
+        success: true,
+        overwritten: false,
+        code: assignedCode,
+        name: rawName,
+        nextArtworkCode: formatArtworkCode(state.nextSeq),
+        artworkRegistry: Object.values(state.registry),
+      });
+    }
 
     // 1. Salvar PNG/JPG/WebP no disco persistente e devolver URL pública HTTPS + SHA-256
     if (action === 'UPLOAD_MEDIA') {
@@ -445,11 +574,11 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    // 3. Vincular Lookbook 9:16 gerado via Magnific
+    // 3. Vincular Lookbook (importado ou gerado via Studio IA) em todos os tamanhos da mesma cor
     if (action === 'UPDATE_ITEM_LOOKBOOK') {
-      const { avaCode, artworkCode, productModelId, colorCode, lookbookUrl } = body;
-      if (!lookbookUrl) {
-        return NextResponse.json({ success: false, error: 'lookbookUrl obrigatório.' }, { status: 400 });
+      const { avaCode, artworkCode, productModelId, colorCode, lookbookUrl, lookbook1x1Url } = body;
+      if (!lookbookUrl && !lookbook1x1Url) {
+        return NextResponse.json({ success: false, error: 'Informe a imagem do Lookbook.' }, { status: 400 });
       }
       const current = await readGridItems();
       const now = new Date().toISOString();
@@ -462,7 +591,12 @@ export async function POST(req: NextRequest) {
           it.productModelId === productModelId &&
           it.colorCode === colorCode;
         if (it.avaCode === avaCode || matchSameColor) {
-          return { ...it, lookbookUrl, updatedAt: now };
+          return {
+            ...it,
+            ...(lookbookUrl ? { lookbookUrl } : {}),
+            ...(lookbook1x1Url ? { lookbook1x1Url } : {}),
+            updatedAt: now,
+          };
         }
         return it;
       });

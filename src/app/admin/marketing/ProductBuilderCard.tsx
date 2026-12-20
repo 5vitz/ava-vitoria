@@ -91,10 +91,13 @@ export default function ProductBuilderCard({
 }: ProductBuilderCardProps) {
   const [openCard, setOpenCard] = useState(false);
 
-  // Passo 1 · Definição Primária (6 tipos)
+  // Passo 1 · Identidade Única (Nome obrigatório = Nome da Camisa + Código Sequencial Automático A001, A002...)
   const [artType, setArtType] = useState<PrimaryArtType>('GEOMETRIC');
-  const [artworkCode, setArtworkCode] = useState('OP01');
-  const [artworkTitle, setArtworkTitle] = useState('Arte 01');
+  const [nextArtworkCode, setNextArtworkCode] = useState('A001');
+  const [artworkCode, setArtworkCode] = useState('A001');
+  const [artworkTitle, setArtworkTitle] = useState('');
+  const [identityReservedFor, setIdentityReservedFor] = useState<string>('');
+  const [reservingIdentity, setReservingIdentity] = useState(false);
 
   // Passo 3 · Referência (Busca Pública Openverse/Wikimedia + Upload Local + Paginação/Fechar)
   const [searchTerm, setSearchTerm] = useState('op art geometric monochrome');
@@ -276,6 +279,10 @@ export default function ProductBuilderCard({
         if (Array.isArray(data.items)) setGridItems(data.items);
         if (Array.isArray(data.savedArts)) setSavedArts(data.savedArts);
         if (Array.isArray(data.savedPrompts)) setSavedPrompts(data.savedPrompts);
+        if (typeof data.nextArtworkCode === 'string' && data.nextArtworkCode) {
+          setNextArtworkCode(data.nextArtworkCode);
+          setArtworkCode((prev) => (prev === 'A001' || !prev ? data.nextArtworkCode : prev));
+        }
       }
       const skuData = await skuRes.json();
       if (skuData.success && skuData.table) {
@@ -337,6 +344,68 @@ export default function ProductBuilderCard({
   }, [autoCompiledPrompt, promptDirty]);
 
   // Ao trocar Tipo de Arte, liga/desliga automaticamente o bloco opcional de Tipografia
+  // Reserva/valida Identidade Única no PostgreSQL (Nome obrigatório + Código sequencial automático A001, A002...)
+  const ensureArtworkIdentity = async (silentEmpty = false): Promise<boolean> => {
+    const trimmed = artworkTitle.trim();
+    if (trimmed.length < 2) {
+      if (!silentEmpty) {
+        onNotify?.('Preencha o Nome da Arte / Camisa (obrigatório e único) antes de continuar.');
+      }
+      return false;
+    }
+    const norm = trimmed.toLowerCase();
+    if (identityReservedFor === norm && artworkCode) {
+      return true;
+    }
+    setReservingIdentity(true);
+    try {
+      const res = await fetch('/api/admin/product-grid', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'RESERVE_ARTWORK_IDENTITY', name: trimmed }),
+      });
+      const data = await res.json();
+      if (data.duplicate) {
+        const confirmOverwrite = window.confirm(
+          `Já existe uma arte cadastrada com o nome "${data.existingName}" (Código ${data.existingCode}).\n\nDeseja SOBRESCREVER / CONTINUAR esta arte mantendo o mesmo código ${data.existingCode}?`
+        );
+        if (!confirmOverwrite) {
+          onNotify?.('Escolha um nome único para gerar um novo código sequencial.');
+          return false;
+        }
+        const owRes = await fetch('/api/admin/product-grid', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'RESERVE_ARTWORK_IDENTITY', name: trimmed, overwrite: true }),
+        });
+        const owData = await owRes.json();
+        if (owData.success && owData.code) {
+          setArtworkCode(owData.code);
+          setIdentityReservedFor(norm);
+          if (owData.nextArtworkCode) setNextArtworkCode(owData.nextArtworkCode);
+          onNotify?.(`Continuando arte "${trimmed}" com o código original ${owData.code}.`);
+          return true;
+        }
+        return false;
+      }
+      if (data.success && data.code) {
+        setArtworkCode(data.code);
+        setIdentityReservedFor(norm);
+        if (data.nextArtworkCode) setNextArtworkCode(data.nextArtworkCode);
+        onNotify?.(`Identidade registrada: "${trimmed}" ➔ Código ${data.code}.`);
+        return true;
+      }
+      onNotify?.(data.error || 'Erro ao reservar identidade da arte.');
+      return false;
+    } catch {
+      onNotify?.('Erro de conexão ao validar nome único da arte.');
+      return false;
+    } finally {
+      setReservingIdentity(false);
+    }
+  };
+
+  // Passo 1 · Definição Primária (6 tipos) — mantida para retrocompatibilidade interna
   const handleSelectArtType = (nextType: PrimaryArtType) => {
     setArtType(nextType);
     setDisabledBlocks((prev) => {
@@ -1679,23 +1748,47 @@ export default function ProductBuilderCard({
               </div>
               <div className={styles.autoGridSmall}>
                 <div>
-                  <label className={styles.formLabel}>Nome da Arte</label>
+                  <label className={styles.formLabel}>Nome da Arte / Camisa * (único e obrigatório)</label>
                   <input
                     type="text"
                     value={artworkTitle}
-                    onChange={(e) => setArtworkTitle(e.target.value)}
-                    placeholder="Ex: Good Goes On"
+                    onChange={(e) => {
+                      setArtworkTitle(e.target.value);
+                      if (identityReservedFor && e.target.value.trim().toLowerCase() !== identityReservedFor) {
+                        setIdentityReservedFor('');
+                        setArtworkCode(nextArtworkCode);
+                      }
+                    }}
+                    onBlur={() => {
+                      if (artworkTitle.trim().length >= 2) {
+                        void ensureArtworkIdentity(true);
+                      }
+                    }}
+                    placeholder="Ex: Good Goes On (vai até a Vitrine e NF-e)"
                     className={styles.formInput}
+                    style={
+                      !artworkTitle.trim()
+                        ? { borderColor: 'rgba(220, 38, 38, 0.55)' }
+                        : undefined
+                    }
                   />
                 </div>
                 <div>
-                  <label className={styles.formLabel}>Código da Arte</label>
+                  <label className={styles.formLabel}>
+                    Código da Arte {reservingIdentity ? '(gerando...)' : '(automático · sequencial)'}
+                  </label>
                   <input
                     type="text"
                     value={artworkCode}
-                    onChange={(e) => setArtworkCode(e.target.value.toUpperCase())}
-                    placeholder="Ex: OP01"
+                    readOnly
                     className={styles.formInput}
+                    style={{
+                      background: '#ECECF0',
+                      color: '#1D1D1F',
+                      fontWeight: 700,
+                      cursor: 'default',
+                    }}
+                    title="Gerado automaticamente no PostgreSQL (A001, A002, A003...) e usado na Produção/Bling"
                   />
                 </div>
               </div>
@@ -1736,7 +1829,10 @@ export default function ProductBuilderCard({
                   <div style={{ display: 'flex', gap: '8px', width: '100%' }}>
                     <button
                       type="button"
-                      onClick={() => setCreationOrigin('create_image')}
+                      onClick={async () => {
+                        if (!(await ensureArtworkIdentity())) return;
+                        setCreationOrigin('create_image');
+                      }}
                       className={`${studioStyles.artTypeBtn} ${
                         creationOrigin === 'create_image' ? studioStyles.artTypeBtnActive : ''
                       }`}
@@ -1747,7 +1843,8 @@ export default function ProductBuilderCard({
                     </button>
                     <button
                       type="button"
-                      onClick={() => {
+                      onClick={async () => {
+                        if (!(await ensureArtworkIdentity())) return;
                         setCreationOrigin('recreate_image');
                         setActiveBuilderTab('prompt');
                       }}
@@ -1764,7 +1861,8 @@ export default function ProductBuilderCard({
 
                 <button
                   type="button"
-                  onClick={() => {
+                  onClick={async () => {
+                    if (!(await ensureArtworkIdentity())) return;
                     setCreationOrigin('create_phrase');
                     setActiveBuilderTab('typo');
                   }}

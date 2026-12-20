@@ -1,9 +1,8 @@
 import React from "react";
 import { prisma } from "@/lib/db";
 import { notFound } from "next/navigation";
-import Image from "next/image";
 import ProductDetailsClient, {
-  ProductPrimaryImage,
+  ProductGalleryColumn,
   ScrollToTopButton,
 } from "./ProductDetailsClient";
 import styles from "./product-details.module.css";
@@ -14,10 +13,15 @@ interface ProductPageProps {
   params: Promise<{
     slug: string;
   }>;
+  searchParams?: Promise<{
+    cor?: string;
+  }>;
 }
 
-export default async function ProductPage({ params }: ProductPageProps) {
+export default async function ProductPage({ params, searchParams }: ProductPageProps) {
   const { slug } = await params;
+  const resolvedSearch = searchParams ? await searchParams : {};
+  const initialColor = typeof resolvedSearch?.cor === "string" ? resolvedSearch.cor : undefined;
 
   // Buscar o produto com suas imagens e variantes de estoque no PostgreSQL
   const product = await prisma.product.findUnique({
@@ -65,34 +69,17 @@ export default async function ProductPage({ params }: ProductPageProps) {
     ? serializedProduct.images.map((img) => img.image_url)
     : ["/imagens/COLECAO/01.jpg"];
 
-  const firstImage = images[0];
-  const remainingImages = images.slice(1);
-
   return (
     <div className={styles.pageWrapper}>
       <div className={styles.container}>
-        {/* Grid Unificado de 2 Colunas: Fotos roláveis à esquerda | Compra fixa (sticky) à direita */}
+        {/* Grid Unificado de 2 Colunas: Fotos 1:1 roláveis à esquerda (trocam por cor) | Compra fixa (sticky) à direita */}
         <div className={styles.unifiedGrid}>
-          {/* Coluna 1 (Esquerda): Todas as artes/fotos empilhadas para rolagem editorial */}
-          <div className={styles.galleryColumn}>
-            <ProductPrimaryImage defaultImageUrl={firstImage} alt={product.name} />
-
-            {remainingImages.map((imageUrl, idx) => (
-              <div key={idx} className={styles.imageCard}>
-                <Image
-                  src={imageUrl}
-                  alt={`${product.name} - foto ${idx + 2}`}
-                  fill
-                  sizes="(max-width: 768px) 100vw, 50vw"
-                  className={styles.productImage}
-                />
-              </div>
-            ))}
-          </div>
+          {/* Coluna 1 (Esquerda): Galeria 1:1 reativa por cor selecionada */}
+          <ProductGalleryColumn defaultImages={images} alt={product.name} />
 
           {/* Coluna 2 (Direita): Detalhes e Compra sempre visíveis (sticky) */}
           <div className={styles.detailsSidebar}>
-            <ProductDetailsClient product={serializedProduct} />
+            <ProductDetailsClient product={serializedProduct} initialColor={initialColor} />
           </div>
         </div>
 

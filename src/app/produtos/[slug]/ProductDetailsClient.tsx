@@ -24,6 +24,7 @@ interface ShippingOption {
 }
 
 interface ProductDetailsClientProps {
+  initialColor?: string;
   product: {
     id: string;
     name: string;
@@ -45,12 +46,17 @@ const COLOR_HEX_MAP: Record<string, string> = {
   branco: "#FFFFFF",
   "off-white": "#F5F2EB",
   "off white": "#F5F2EB",
-  chumbo: "#3B3E42",
-  "chumbo estonado": "#3B3E42",
-  "verde musgo": "#3B4D3B",
-  musgo: "#3B4D3B",
-  "azul marinho": "#1B263B",
-  marinho: "#1B263B",
+  marfim: "#EFECE2",
+  chumbo: "#3D3F44",
+  "cinza chumbo": "#3D3F44",
+  "chumbo estonado": "#3D3F44",
+  "verde musgo": "#3F4A3C",
+  musgo: "#3F4A3C",
+  "azul marinho": "#1E2A3A",
+  marinho: "#1E2A3A",
+  marrom: "#5B3E31",
+  "vinho uva": "#522130",
+  vinho: "#5A232B",
   bordo: "#5C1F2A",
   bordô: "#5C1F2A",
   areia: "#D8C7B2",
@@ -78,6 +84,53 @@ function formatCepMask(value: string): string {
 
 const SIZE_ORDER = ["PP", "P", "M", "G", "GG", "XG", "XGG", "G1", "G2", "G3", "G4"];
 
+export function ProductGalleryColumn({
+  defaultImages,
+  alt,
+}: {
+  defaultImages: string[];
+  alt: string;
+}) {
+  const [galleryImages, setGalleryImages] = useState<string[]>(defaultImages);
+
+  useEffect(() => {
+    setGalleryImages(defaultImages);
+  }, [defaultImages]);
+
+  useEffect(() => {
+    const onColorGallery = (e: Event) => {
+      const custom = e as CustomEvent<{ images?: string[]; imageUrl?: string }>;
+      if (Array.isArray(custom.detail?.images) && custom.detail.images.length > 0) {
+        setGalleryImages(custom.detail.images);
+      } else if (custom.detail?.imageUrl) {
+        setGalleryImages((prev) => [
+          custom.detail.imageUrl!,
+          ...prev.filter((u) => u !== custom.detail.imageUrl),
+        ]);
+      }
+    };
+    window.addEventListener("ava:product-color-image", onColorGallery);
+    return () => window.removeEventListener("ava:product-color-image", onColorGallery);
+  }, []);
+
+  return (
+    <div className={styles.galleryColumn}>
+      {galleryImages.map((imageUrl, idx) => (
+        <div key={`${imageUrl}-${idx}`} className={styles.imageCard}>
+          <Image
+            src={imageUrl}
+            alt={idx === 0 ? alt : `${alt} - foto ${idx + 1}`}
+            fill
+            sizes="(max-width: 768px) 100vw, 50vw"
+            className={styles.productImage}
+            priority={idx === 0}
+          />
+        </div>
+      ))}
+    </div>
+  );
+}
+
 export function ProductPrimaryImage({
   defaultImageUrl,
   alt,
@@ -85,38 +138,10 @@ export function ProductPrimaryImage({
   defaultImageUrl: string;
   alt: string;
 }) {
-  const [activeSrc, setActiveSrc] = useState(defaultImageUrl);
-
-  useEffect(() => {
-    setActiveSrc(defaultImageUrl);
-  }, [defaultImageUrl]);
-
-  useEffect(() => {
-    const onColorImage = (e: Event) => {
-      const custom = e as CustomEvent<{ imageUrl?: string }>;
-      if (custom.detail?.imageUrl) {
-        setActiveSrc(custom.detail.imageUrl);
-      }
-    };
-    window.addEventListener("ava:product-color-image", onColorImage);
-    return () => window.removeEventListener("ava:product-color-image", onColorImage);
-  }, []);
-
-  return (
-    <div className={styles.imageCard}>
-      <Image
-        src={activeSrc}
-        alt={alt}
-        fill
-        sizes="(max-width: 768px) 100vw, 50vw"
-        className={styles.productImage}
-        priority
-      />
-    </div>
-  );
+  return <ProductGalleryColumn defaultImages={[defaultImageUrl]} alt={alt} />;
 }
 
-export default function ProductDetailsClient({ product }: ProductDetailsClientProps) {
+export default function ProductDetailsClient({ product, initialColor }: ProductDetailsClientProps) {
   const { addToCart } = useCart();
 
   // Extrair tamanhos ordenados e cores únicos das variantes
@@ -129,8 +154,13 @@ export default function ProductDetailsClient({ product }: ProductDetailsClientPr
     return a.localeCompare(b);
   });
   const availableColors = Array.from(new Set(product.variants.map((v) => v.color)));
+  const matchedInitialColor =
+    initialColor &&
+    availableColors.find((c) => c.toLowerCase() === initialColor.trim().toLowerCase());
 
-  const [selectedColor, setSelectedColor] = useState<string>(availableColors[0] || "");
+  const [selectedColor, setSelectedColor] = useState<string>(
+    matchedInitialColor || availableColors[0] || ""
+  );
   const [selectedSize, setSelectedSize] = useState<string>(availableSizes[0] || "");
   const [quantity, setQuantity] = useState<number>(1);
   const [mounted, setMounted] = useState(false);
@@ -178,9 +208,11 @@ export default function ProductDetailsClient({ product }: ProductDetailsClientPr
       musgo: ["musgo", "verde", "_mus", "-mus"],
       azul: ["marinho", "azul", "_mar", "-mar"],
       marinho: ["marinho", "azul", "_mar", "-mar"],
+      marrom: ["marrom", "_mrm", "-mrm"],
+      vinho: ["vinho", "uva", "_vuv", "-vuv", "_vin"],
       areia: ["areia", "bege", "_are", "-are"],
       bege: ["bege", "areia", "_are", "-are"],
-      cinza: ["cinza", "mescla", "_mes", "-mes"],
+      cinza: ["chumbo", "_chm", "-chm", "cinza", "mescla", "_mes", "-mes"],
       mescla: ["mescla", "cinza", "_mes", "-mes"],
       bordo: ["bordo", "_bor", "-bor"],
     };
@@ -194,26 +226,41 @@ export default function ProductDetailsClient({ product }: ProductDetailsClientPr
 
     const isBackPhoto = (u: string) =>
       /(costas|back|verso)/i.test(normalizeUrl(u));
+    const isQuadroPhoto = (u: string) =>
+      /(quadro)/i.test(normalizeUrl(u));
 
     const matchingImages = product.images.filter((img) => {
       const url = normalizeUrl(img.image_url);
       return tokens.some((tok) => tok.length >= 3 && url.includes(tok));
     });
+    const sharedQuadroImages = product.images.filter((img) => isQuadroPhoto(img.image_url));
 
-    // Prioriza sempre a foto de FRENTE da cor selecionada; se não existir foto específica para a cor, mantém a foto principal (nunca troca para costas)
-    const matched =
-      matchingImages.find((img) => !isBackPhoto(img.image_url)) ||
-      matchingImages[0] ||
-      product.images[0];
-
-    if (matched?.image_url) {
+    if (matchingImages.length > 0) {
+      // Ordena: Frente primeiro -> Costas -> Lookbook -> Quadro A3 (compartilhado entre cores)
+      const fronts = matchingImages.filter((i) => !isBackPhoto(i.image_url));
+      const backs = matchingImages.filter((i) => isBackPhoto(i.image_url));
+      const orderedUrls = Array.from(
+        new Set([
+          ...fronts.map((i) => i.image_url),
+          ...backs.map((i) => i.image_url),
+          ...sharedQuadroImages.map((i) => i.image_url),
+        ])
+      );
       window.dispatchEvent(
         new CustomEvent("ava:product-color-image", {
-          detail: { imageUrl: matched.image_url },
+          detail: { imageUrl: orderedUrls[0], images: orderedUrls },
         })
       );
     }
   };
+
+  // Se veio da Vitrine com ?cor= selecionada, sincroniza a galeria 1:1 imediatamente ao montar
+  useEffect(() => {
+    if (matchedInitialColor) {
+      handleSelectColor(matchedInitialColor);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [matchedInitialColor]);
 
   // Variante exata (Print-on-Demand: sempre disponível sob demanda)
   const selectedVariant = product.variants.find(

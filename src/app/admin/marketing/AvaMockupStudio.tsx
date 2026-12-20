@@ -2765,6 +2765,100 @@ export default function AvaMockupStudio({
     return outCanvas.toDataURL('image/png');
   };
 
+  // Exporta Mockup padronizado: 9:16 (Vitrine) ou 1:1 (Tela de Compra) para Técnico ou Artístico
+  const renderStandardMockupDataUrl = (
+    colorHex: string,
+    side: 'front' | 'back',
+    mode: 'technical' | 'artistic',
+    aspect: '9:16' | '1:1'
+  ): string => {
+    const baseCanvas = document.createElement('canvas');
+    baseCanvas.width = CANVAS_W * 2;
+    baseCanvas.height = CANVAS_H * 2;
+    const baseCtx = baseCanvas.getContext('2d');
+    if (!baseCtx) return '';
+    baseCtx.scale(2, 2);
+    drawScene(baseCtx, colorHex, side, false, mode);
+
+    const outCanvas = document.createElement('canvas');
+    if (aspect === '1:1') {
+      outCanvas.width = 1200;
+      outCanvas.height = 1200;
+      const outCtx = outCanvas.getContext('2d');
+      if (!outCtx) return '';
+      outCtx.fillStyle = '#FEFCF5';
+      outCtx.fillRect(0, 0, 1200, 1200);
+      // Enquadra os 1200×1200 superiores (cabeça/gola até barra, sem vão morto inferior)
+      outCtx.drawImage(baseCanvas, 0, 0, 1200, 1200, 0, 0, 1200, 1200);
+      return outCanvas.toDataURL('image/png');
+    }
+
+    // 9:16 Vitrine (900×1600) com respiro inferior Off-White AVA para dados do produto
+    outCanvas.width = 900;
+    outCanvas.height = 1600;
+    const outCtx = outCanvas.getContext('2d');
+    if (!outCtx) return '';
+    outCtx.fillStyle = '#FEFCF5';
+    outCtx.fillRect(0, 0, 900, 1600);
+    const drawW = 900;
+    const drawH = Math.round((baseCanvas.height / baseCanvas.width) * drawW);
+    outCtx.drawImage(baseCanvas, 0, 0, baseCanvas.width, baseCanvas.height, 0, 48, drawW, drawH);
+    return outCanvas.toDataURL('image/png');
+  };
+
+  // Visão Quadro A3 em destaque 1:1 (1200×1200 sobre Off-White Marfim AVA) para Tela de Compra
+  const renderQuadro1x1DataUrl = (side: 'front' | 'back'): string | null => {
+    const sheet = renderA3SheetCanvas(1400, 1980);
+    if (!sheet) return null;
+    // Detecta bounding box não-transparente para centralizar a arte com margem de galeria
+    const sCtx = sheet.getContext('2d');
+    if (!sCtx) return null;
+    const imgData = sCtx.getImageData(0, 0, sheet.width, sheet.height).data;
+    let minX = sheet.width;
+    let minY = sheet.height;
+    let maxX = -1;
+    let maxY = -1;
+    for (let y = 0; y < sheet.height; y += 2) {
+      for (let x = 0; x < sheet.width; x += 2) {
+        if (imgData[(y * sheet.width + x) * 4 + 3] > 16) {
+          if (x < minX) minX = x;
+          if (x > maxX) maxX = x;
+          if (y < minY) minY = y;
+          if (y > maxY) maxY = y;
+        }
+      }
+    }
+    if (maxX <= minX || maxY <= minY) return null;
+    const cropW = maxX - minX + 2;
+    const cropH = maxY - minY + 2;
+    const out = document.createElement('canvas');
+    out.width = 1200;
+    out.height = 1200;
+    const ctx = out.getContext('2d');
+    if (!ctx) return null;
+    ctx.fillStyle = '#FEFCF5';
+    ctx.fillRect(0, 0, 1200, 1200);
+    const maxBox = 920;
+    const scale = Math.min(maxBox / cropW, maxBox / cropH);
+    const dw = Math.round(cropW * scale);
+    const dh = Math.round(cropH * scale);
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(
+      sheet,
+      minX,
+      minY,
+      cropW,
+      cropH,
+      Math.round((1200 - dw) / 2),
+      Math.round((1200 - dh) / 2),
+      dw,
+      dh
+    );
+    void side;
+    return out.toDataURL('image/png');
+  };
+
   const uploadMediaPng = async (dataUrl: string, prefix: string): Promise<string> => {
     const res = await fetch('/api/admin/product-grid', {
       method: 'POST',
@@ -2796,7 +2890,7 @@ export default function AvaMockupStudio({
 
     setSavingGrid(true);
     setStatusMsg(
-      `Exportando gabarito ${supplierTemplate.shortName} ${supplierTemplate.dpi} DPI (${supplierTemplate.exportWidthPx}×${supplierTemplate.exportHeightPx} px) + Mockups...`
+      `Exportando gabarito ${supplierTemplate.shortName} ${supplierTemplate.dpi} DPI + Mockups 9:16 (Vitrine), 1:1 (Compra) e Visão Quadro...`
     );
 
     try {
@@ -2826,6 +2920,17 @@ export default function AvaMockupStudio({
         return pair;
       };
 
+      // Visão Quadro A3 em destaque 1:1 (gerada 1 vez para a arte)
+      let quadro1x1Url: string | undefined;
+      try {
+        const quadroData = renderQuadro1x1DataUrl(activeSide);
+        if (quadroData) {
+          quadro1x1Url = await uploadMediaPng(quadroData, `quadro_1x1_${artworkCode}`);
+        }
+      } catch {
+        // opcional
+      }
+
       const chosenColors = modelSpec.colors.filter((c) => selectedColorCodes.includes(c.code));
       const newGridItems: ProductGridItem[] = [];
       const now = new Date().toISOString();
@@ -2834,19 +2939,35 @@ export default function AvaMockupStudio({
         const profile = resolveProfileForColor(color.hex);
         const designs = await getUploadedDesignsForProfile(profile, color.hex);
 
-        const mockFrontData = renderMockupPngDataUrl(color.hex, 'front');
-        const mockupFrontUrl = await uploadMediaPng(
-          mockFrontData,
-          `mock_front_${artworkCode}_${color.code}`
-        );
+        const mockFront9x16 = renderStandardMockupDataUrl(color.hex, 'front', 'technical', '9:16');
+        const mockFront1x1 = renderStandardMockupDataUrl(color.hex, 'front', 'technical', '1:1');
+        const artFront9x16 = renderStandardMockupDataUrl(color.hex, 'front', 'artistic', '9:16');
+        const artFront1x1 = renderStandardMockupDataUrl(color.hex, 'front', 'artistic', '1:1');
+
+        const [mockupFrontUrl, mockupFront1x1Url, artisticFront9x16Url, artisticFront1x1Url] =
+          await Promise.all([
+            uploadMediaPng(mockFront9x16, `mock_front_9x16_${artworkCode}_${color.code}`),
+            uploadMediaPng(mockFront1x1, `mock_front_1x1_${artworkCode}_${color.code}`),
+            uploadMediaPng(artFront9x16, `artistic_front_9x16_${artworkCode}_${color.code}`),
+            uploadMediaPng(artFront1x1, `artistic_front_1x1_${artworkCode}_${color.code}`),
+          ]);
 
         let mockupBackUrl: string | undefined;
+        let mockupBack1x1Url: string | undefined;
+        let artisticBack9x16Url: string | undefined;
+        let artisticBack1x1Url: string | undefined;
         if (hasBackAnything) {
-          const mockBackData = renderMockupPngDataUrl(color.hex, 'back');
-          mockupBackUrl = await uploadMediaPng(
-            mockBackData,
-            `mock_back_${artworkCode}_${color.code}`
-          );
+          const mockBack9x16 = renderStandardMockupDataUrl(color.hex, 'back', 'technical', '9:16');
+          const mockBack1x1 = renderStandardMockupDataUrl(color.hex, 'back', 'technical', '1:1');
+          const artBack9x16 = renderStandardMockupDataUrl(color.hex, 'back', 'artistic', '9:16');
+          const artBack1x1 = renderStandardMockupDataUrl(color.hex, 'back', 'artistic', '1:1');
+          [mockupBackUrl, mockupBack1x1Url, artisticBack9x16Url, artisticBack1x1Url] =
+            await Promise.all([
+              uploadMediaPng(mockBack9x16, `mock_back_9x16_${artworkCode}_${color.code}`),
+              uploadMediaPng(mockBack1x1, `mock_back_1x1_${artworkCode}_${color.code}`),
+              uploadMediaPng(artBack9x16, `artistic_back_9x16_${artworkCode}_${color.code}`),
+              uploadMediaPng(artBack1x1, `artistic_back_1x1_${artworkCode}_${color.code}`),
+            ]);
         }
 
         for (const size of selectedSizes) {
@@ -2878,6 +2999,14 @@ export default function AvaMockupStudio({
             designBackUrl: designs.back,
             mockupFrontUrl,
             mockupBackUrl,
+            mockupFront1x1Url,
+            mockupBack1x1Url,
+            artisticFront9x16Url,
+            artisticFront1x1Url,
+            artisticBack9x16Url,
+            artisticBack1x1Url,
+            quadro1x1Url,
+            vitrineMockupUrl: artisticFront9x16Url,
             artVariantProfile: profile,
             sha256Hash,
             juridicoStatus,

@@ -213,10 +213,73 @@ export default function ProductGridGallery({
     }
   };
 
+  // Upload direto de foto real/externa de Lookbook (1:1 / 9:16) para todos os tamanhos da cor
+  const handleImportLookbookFile = async (
+    group: ColorCardGroup,
+    activeItem: ProductGridItem,
+    file: File
+  ) => {
+    const taskKey = `${group.groupKey}:import_lookbook`;
+    setGeneratingKey(taskKey);
+    onNotify?.(`Importando Lookbook para ${group.artworkTitle} · ${group.colorName}...`);
+    try {
+      const dataUrl = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result || ''));
+        reader.onerror = () => reject(new Error('Falha ao ler arquivo de Lookbook.'));
+        reader.readAsDataURL(file);
+      });
+      const upRes = await fetch('/api/admin/product-grid', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'UPLOAD_MEDIA',
+          dataUrl,
+          prefix: `lookbook_${group.artworkCode}_${group.colorCode}`,
+        }),
+      });
+      const upData = await upRes.json();
+      if (!upData.success || !upData.url) {
+        throw new Error(upData.error || 'Erro ao salvar Lookbook no servidor.');
+      }
+      const bindRes = await fetch('/api/admin/product-grid', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'UPDATE_ITEM_LOOKBOOK',
+          avaCode: activeItem.avaCode,
+          artworkCode: group.artworkCode,
+          productModelId: group.productModelId,
+          colorCode: group.colorCode,
+          lookbookUrl: upData.url,
+          lookbook1x1Url: upData.url,
+        }),
+      });
+      const bindData = await bindRes.json();
+      if (bindData.success) {
+        onItemsChange(bindData.items || []);
+        setViewModeByGroup((prev) => ({ ...prev, [group.groupKey]: 'lookbook' }));
+        onNotify?.(
+          `Lookbook importado e vinculado aos ${group.sizes.length} tamanhos de ${group.colorName}!`
+        );
+      }
+    } catch (err: unknown) {
+      onNotify?.(err instanceof Error ? err.message : 'Erro ao importar Lookbook.');
+    } finally {
+      setGeneratingKey(null);
+    }
+  };
+
+  const uniqueArtworksCount = new Set(items.map((i) => i.artworkCode)).size;
+  const avgUnitCostBrl =
+    items.length > 0
+      ? items.reduce((acc, it) => acc + (Number(it.unitCostBrl) || 55), 0) / items.length
+      : 0;
+
   const defaultTitle =
     mode === 'atelier'
       ? `Galeria Artística da Coleção (${colorGroups.length} ${colorGroups.length === 1 ? 'cor' : 'cores'} · ${filteredItems.length} SKUs)`
-      : `8 - Prévia Técnica da Grade (${colorGroups.length} ${colorGroups.length === 1 ? 'cor' : 'cores'} · ${filteredItems.length} SKUs)`;
+      : `Grade de Produtos (${colorGroups.length} ${colorGroups.length === 1 ? 'cor' : 'cores'} · ${filteredItems.length} SKUs)`;
 
   return (
     <div className={studioStyles.stepBlock}>
@@ -269,6 +332,35 @@ export default function ProductGridGallery({
           )}
         </div>
       </div>
+
+      {/* Dimensionamento Real Automático da Coleção (calculado direto da Grade) */}
+      {items.length > 0 && (
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: '14px',
+            flexWrap: 'wrap',
+            padding: '7px 10px',
+            borderRadius: '4px',
+            background: '#F5F5F8',
+            border: '1px solid rgba(0,0,0,0.1)',
+            fontSize: '11.5px',
+            color: '#27272A',
+          }}
+        >
+          <strong>Dimensionamento Real:</strong>
+          <span>{uniqueArtworksCount} {uniqueArtworksCount === 1 ? 'arte' : 'artes'}</span>
+          <span>·</span>
+          <span>{uniqueModels.length} {uniqueModels.length === 1 ? 'modelo' : 'modelos'}</span>
+          <span>·</span>
+          <span>{colorGroups.length} {colorGroups.length === 1 ? 'cor' : 'cores'}</span>
+          <span>·</span>
+          <span><strong>{items.length} SKUs</strong> oficiais</span>
+          <span>·</span>
+          <span>Custo PoD médio: <strong>R$ {avgUnitCostBrl.toFixed(2)}</strong></span>
+        </div>
+      )}
 
       {colorGroups.length === 0 ? (
         <div className={studioStyles.stepMeta}>
@@ -474,6 +566,28 @@ export default function ProductGridGallery({
                       </button>
                     </>
                   )}
+                  <label
+                    className={studioStyles.miniActionBtn}
+                    style={{ cursor: 'pointer', display: 'inline-flex', alignItems: 'center' }}
+                    title="Importar foto real/externa de Lookbook para esta cor (vincula em todos os tamanhos P–XGG)"
+                  >
+                    {generatingKey === `${group.groupKey}:import_lookbook`
+                      ? 'Enviando...'
+                      : activeItem.lookbookUrl
+                      ? 'Trocar Lookbook'
+                      : '+ Lookbook'}
+                    <input
+                      type="file"
+                      accept="image/png,image/jpeg,image/webp"
+                      style={{ display: 'none' }}
+                      disabled={generatingKey !== null}
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        if (file) void handleImportLookbookFile(group, activeItem, file);
+                        e.currentTarget.value = '';
+                      }}
+                    />
+                  </label>
                   <button
                     type="button"
                     onClick={() => setInspectingJsonItem(activeItem)}

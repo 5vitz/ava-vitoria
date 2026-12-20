@@ -461,7 +461,7 @@ export default function ProducaoPage() {
                   <table className={styles.dataTable}>
                     <thead>
                       <tr>
-                        <th>Obra / Modelo</th>
+                        <th>Arte / Modelo</th>
                         <th>Cor · Tam</th>
                         <th>SKU Dimona (Oficial)</th>
                         <th>Cód. AVA</th>

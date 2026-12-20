@@ -1,0 +1,125 @@
+{
+  "backedUpAt": "2026-12-20T21:39:20.642Z",
+  "settings": [],
+  "collections": [
+    {
+      "id": "55870ab2-5ab1-4038-8177-9653cc877429",
+      "name": "Sem Limites",
+      "slug": "sem-limites",
+      "year": 2026,
+      "season": "Outono",
+      "created_at": "2026-06-26T23:49:15.193Z",
+      "updated_at": "2026-06-26T23:49:15.193Z",
+      "products": [
+        {
+          "id": "a07c9b52-6c7b-4803-9942-a490696b106f",
+          "name": "AVA Streetwear Piece 01",
+          "slug": "ava-streetwear-piece-01",
+          "is_active": true
+        },
+        {
+          "id": "6075fc0a-24a3-4e9e-a94d-8e28ad9df73d",
+          "name": "AVA Streetwear Piece 02",
+          "slug": "ava-streetwear-piece-02",
+          "is_active": true
+        },
+        {
+          "id": "b3c180d3-a4c3-4710-8822-89e6c71b6241",
+          "name": "AVA Streetwear Piece 03",
+          "slug": "ava-streetwear-piece-03",
+          "is_active": true
+        },
+        {
+          "id": "572aae41-10b3-4455-94b3-114c0e3112a7",
+          "name": "AVA Streetwear Piece 04",
+          "slug": "ava-streetwear-piece-04",
+          "is_active": true
+        },
+        {
+          "id": "44a413e8-f90e-4800-89bc-c43944cf7ea8",
+          "name": "AVA Streetwear Piece 05",
+          "slug": "ava-streetwear-piece-05",
+          "is_active": true
+        },
+        {
+          "id": "3cc07504-ff33-47bd-8b52-cb08413ea0d5",
+          "name": "AVA Streetwear Piece 06",
+          "slug": "ava-streetwear-piece-06",
+          "is_active": true
+        },
+        {
+          "id": "6b401368-8ce1-4ab5-8b42-0a7f46c53bd6",
+          "name": "AVA Streetwear Piece 07",
+          "slug": "ava-streetwear-piece-07",
+          "is_active": true
+        },
+        {
+          "id": "b425cc56-5c86-48b8-9ce2-2418c1604d47",
+          "name": "AVA Streetwear Piece 08",
+          "slug": "ava-streetwear-piece-08",
+          "is_active": true
+        },
+        {
+          "id": "fb83d072-2467-467e-821d-6f3c251a3404",
+          "name": "AVA Streetwear Piece 09",
+          "slug": "ava-streetwear-piece-09",
+          "is_active": true
+        },
+        {
+          "id": "18ea700c-941a-40bd-a29a-58067b16174d",
+          "name": "AVA Streetwear Piece 10",
+          "slug": "ava-streetwear-piece-10",
+          "is_active": true
+        },
+        {
+          "id": "e7fa1fd2-282f-44c2-a35a-f15baf898082",
+          "name": "AVA Streetwear Piece 15",
+          "slug": "ava-streetwear-piece-15",
+          "is_active": true
+        },
+        {
+          "id": "34a10a73-dea8-4b31-95d1-a7378bd61b2b",
+          "name": "AVA Streetwear Piece 16",
+          "slug": "ava-streetwear-piece-16",
+          "is_active": true
+        },
+        {
+          "id": "3ff96aa3-b879-43a8-ab35-6638054490cd",
+          "name": "AVA Streetwear Piece 17",
+          "slug": "ava-streetwear-piece-17",
+          "is_active": true
+        },
+        {
+          "id": "9ab60bde-3139-4418-ae78-3aa575872a6e",
+          "name": "AVA Streetwear Piece 11",
+          "slug": "ava-streetwear-piece-11",
+          "is_active": true
+        },
+        {
+          "id": "707a4a23-aaf0-490d-a5f1-347c5d8bfbf1",
+          "name": "AVA Streetwear Piece 12",
+          "slug": "ava-streetwear-piece-12",
+          "is_active": true
+        },
+        {
+          "id": "2d67bf11-5776-40dc-b4ac-f2babb5ed75d",
+          "name": "AVA Streetwear Piece 13",
+          "slug": "ava-streetwear-piece-13",
+          "is_active": true
+        },
+        {
+          "id": "50a7ccef-fa79-4aac-9758-424e03808ded",
+          "name": "AVA Streetwear Piece 14",
+          "slug": "ava-streetwear-piece-14",
+          "is_active": true
+        },
+        {
+          "id": "83c4de74-0da6-4811-a4c5-df5bd6d5b2f8",
+          "name": "AVA Streetwear Piece 18",
+          "slug": "ava-streetwear-piece-18",
+          "is_active": true
+        }
+      ]
+    }
+  ]
+}
