@@ -1563,11 +1563,49 @@ export default function ProductBuilderCard({
                     }}
                   />
                 )}
-                <span style={{ fontSize: '12px', fontWeight: 700, color: '#1D1D1F' }}>
-                  {generatedArtUrl
-                    ? `Arte Ativa: ${artworkCode || 'SEM-COD'} · ${artworkTitle || 'Sem nome'}`
-                    : 'Palco Limpo — Nova Arte'}
+                <span
+                  style={{
+                    fontSize: '11px',
+                    fontWeight: 700,
+                    color: '#1D1D1F',
+                    background: '#E4E4E7',
+                    padding: '3px 7px',
+                    borderRadius: '3px',
+                  }}
+                  title="Código sequencial automático da arte"
+                >
+                  {artworkCode || nextArtworkCode}
                 </span>
+                <input
+                  type="text"
+                  value={artworkTitle}
+                  onChange={(e) => setArtworkTitle(e.target.value)}
+                  placeholder="Nome único da Arte / Camisa..."
+                  className={styles.inputField}
+                  style={{
+                    width: '210px',
+                    fontSize: '12px',
+                    fontWeight: 600,
+                    padding: '4px 8px',
+                    background: '#FFFFFF',
+                  }}
+                  title="Você pode renomear a arte livremente em qualquer etapa antes de aprovar a Arte Final"
+                />
+                <button
+                  type="button"
+                  disabled={savingArtName || reservingIdentity || artworkTitle.trim().length < 2}
+                  onClick={async () => {
+                    const ok = await ensureArtworkIdentity();
+                    if (ok && generatedArtUrl) {
+                      await handleSaveArtName();
+                    }
+                  }}
+                  className={styles.btnSecondary}
+                  style={{ padding: '4px 9px', fontSize: '11px' }}
+                  title="Salva o novo nome (ex.: Águia ➔ Gaivota) mantendo o código automático"
+                >
+                  {savingArtName || reservingIdentity ? 'Salvando...' : 'Salvar Nome'}
+                </button>
                 <span style={{ fontSize: '11px', color: '#52525B' }}>
                   {collectionName} ({collectionSeason} {collectionYear})
                 </span>
@@ -1653,29 +1691,6 @@ export default function ProductBuilderCard({
                   </>
                 )}
 
-                <span
-                  style={{
-                    fontSize: '10.5px',
-                    fontWeight: 600,
-                    padding: '2px 8px',
-                    borderRadius: '3px',
-                    background:
-                      juridicoStatus === 'REGISTERED_OTS'
-                        ? 'rgba(22, 163, 74, 0.12)'
-                        : 'rgba(0,0,0,0.06)',
-                    color: juridicoStatus === 'REGISTERED_OTS' ? '#166534' : '#52525B',
-                    border:
-                      juridicoStatus === 'REGISTERED_OTS'
-                        ? '1px solid rgba(22, 163, 74, 0.35)'
-                        : '1px solid rgba(0,0,0,0.10)',
-                  }}
-                >
-                  {juridicoStatus === 'REGISTERED_OTS'
-                    ? 'Arte Final ✓'
-                    : generatedArtUrl
-                    ? 'Arte Pronta'
-                    : 'Sem Arte'}
-                </span>
               </div>
             </div>
 
@@ -2543,19 +2558,8 @@ export default function ProductBuilderCard({
           <div className={studioStyles.stepBlock}>
             <div className={studioStyles.stepHeader}>
               <h3 className={studioStyles.stepTitle}>
-                Tratamento — {artworkTitle || 'Sem nome'} ({artworkCode || 'SEM-COD'})
+                Tratamento — {artworkTitle || 'Sem nome'} ({artworkCode || nextArtworkCode})
               </h3>
-              <div className={styles.flexRowStart}>
-                {generatedArtUrl && (
-                  <button
-                    type="button"
-                    onClick={() => setActiveBuilderTab('studio')}
-                    className={styles.btnPrimary}
-                  >
-                    Avançar para o Palco ➔
-                  </button>
-                )}
-              </div>
             </div>
 
             <div className={studioStyles.artStageRow}>

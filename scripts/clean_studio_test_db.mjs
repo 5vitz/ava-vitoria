@@ -72,8 +72,24 @@ async function main() {
       create: { config_key: 'ava_artwork_code_seq_v1', config_value: { nextSeq: 1, registry: {} } },
     });
 
+    // Move arquivos antigos de teste (art_* e applied_*) de data/media-uploads para subpasta de backup (sem deletar!)
+    const mediaDir = path.join(process.cwd(), 'data', 'media-uploads');
+    const mediaBackupDir = path.join(mediaDir, '_backup_testes_dez2026');
+    let movedCount = 0;
+    if (fs.existsSync(mediaDir)) {
+      const files = fs.readdirSync(mediaDir);
+      for (const f of files) {
+        if (/^(art|applied)[_-].*\.(png|jpg|jpeg|webp)$/i.test(f)) {
+          fs.mkdirSync(mediaBackupDir, { recursive: true });
+          fs.renameSync(path.join(mediaDir, f), path.join(mediaBackupDir, f));
+          movedCount++;
+        }
+      }
+    }
+
     console.log('✅ Listas de teste do Studio limpas no PostgreSQL (contador reiniciado em A001).');
-    console.log('ℹ️  Coleções oficiais (AVA Sem Limites / Balenciaga) e arquivos em disco foram 100% preservados.');
+    console.log(`✅ ${movedCount} arquivo(s) antigo(s) de teste movido(s) para ${mediaBackupDir} (nada foi apagado).`);
+    console.log('ℹ️  Coleções oficiais (AVA Sem Limites / Balenciaga) foram 100% preservadas.');
   } finally {
     await prisma.$disconnect();
     await pool.end();
