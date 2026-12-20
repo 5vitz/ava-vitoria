@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/db';
+import { requireAdminSession } from '@/lib/adminAuth';
 
 export const dynamic = 'force-dynamic';
 
@@ -267,6 +268,8 @@ async function saveMatrix(items: OperationalCostItem[]): Promise<void> {
 }
 
 export async function GET() {
+  const authErr = await requireAdminSession();
+  if (authErr) return authErr;
   try {
     const items = await loadMatrix();
     return NextResponse.json({ success: true, items });
@@ -279,6 +282,8 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
+  const authErr = await requireAdminSession();
+  if (authErr) return authErr;
   try {
     const body = await req.json();
     const { action } = body;

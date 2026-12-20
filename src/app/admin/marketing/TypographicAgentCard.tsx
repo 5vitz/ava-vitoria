@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import styles from '../admin-cockpit.module.css';
 import studioStyles from './marketing-studio.module.css';
+import StudioPhaseActionBar from './studio/StudioPhaseActionBar';
 import { AVA_CURATED_FONTS, type CustomFontItem } from '@/lib/avaFonts';
 import type { TypographicKnowledgeBase } from '@/lib/typographicKnowledge';
 import type { TypographicProposal } from '@/app/api/admin/typographic-agent/chat/route';
@@ -1412,53 +1413,47 @@ export default function TypographicAgentCard({
               </div>
             </div>
 
-            {/* Botões de Envio para o Palco do Mockup */}
-            <div className={styles.flexRowBetween} style={{ flexWrap: 'wrap', gap: '8px', paddingTop: '4px' }}>
-              <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-                <button
-                  type="button"
-                  disabled={materializing || (!frontCfg.text.trim() && !backCfg.text.trim())}
-                  onClick={() => void handleSendToMockup('replace')}
-                  className={styles.btnPrimary}
-                  style={{ fontSize: '12px', padding: '8px 14px' }}
-                >
-                  {materializing
-                    ? 'Materializando 300 DPI...'
-                    : 'Enviar para o Mockup (Nova Obra Tipográfica) ➔'}
-                </button>
-
-                <button
-                  type="button"
-                  disabled={
-                    materializing || !hasActiveStudioArt || (!frontCfg.text.trim() && !backCfg.text.trim())
-                  }
-                  onClick={() => void handleSendToMockup('overlay')}
-                  className={styles.btnSecondary}
-                  style={{ fontSize: '12px', padding: '8px 14px' }}
-                  title={
-                    hasActiveStudioArt
-                      ? 'Combina esta frase com a imagem que já está ativa no Palco do Mockup'
-                      : 'Gere ou carregue uma imagem no Card 3 primeiro para combinar Frase + Imagem'
-                  }
-                >
-                  Sobrepor na Obra Ativa (Frase + Imagem) ➔
-                </button>
-              </div>
-
-              {(frontCfg.text.trim() || backCfg.text.trim()) && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setFrontCfg((p) => ({ ...p, text: '' }));
-                    setBackCfg((p) => ({ ...p, text: '' }));
-                  }}
-                  className={styles.btnSecondary}
-                  style={{ fontSize: '11px', padding: '6px 10px' }}
-                >
-                  Limpar Frases
-                </button>
-              )}
-            </div>
+            {/* Barra Padronizada de Ações da Fase (Posição fixa igual nas 3 interfaces) */}
+            <StudioPhaseActionBar
+              phaseLabel="Fase 1 · Arte Inicial"
+              centerSlot={
+                <>
+                  <button
+                    type="button"
+                    disabled={
+                      materializing || !hasActiveStudioArt || (!frontCfg.text.trim() && !backCfg.text.trim())
+                    }
+                    onClick={() => void handleSendToMockup('overlay')}
+                    className={styles.btnSecondary}
+                    title={
+                      hasActiveStudioArt
+                        ? 'Combina esta frase com a imagem que já está ativa no Palco'
+                        : 'Carregue uma Arte Inicial primeiro para combinar Frase + Imagem'
+                    }
+                  >
+                    Sobrepor no Palco (Frase + Imagem)
+                  </button>
+                  {(frontCfg.text.trim() || backCfg.text.trim()) && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setFrontCfg((p) => ({ ...p, text: '' }));
+                        setBackCfg((p) => ({ ...p, text: '' }));
+                      }}
+                      className={styles.btnSecondary}
+                    >
+                      Limpar Frases
+                    </button>
+                  )}
+                </>
+              }
+              primaryAction={{
+                label: materializing ? 'Materializando 300 DPI...' : 'Enviar p/ Palco ➔',
+                onClick: () => void handleSendToMockup('replace'),
+                disabled: materializing || (!frontCfg.text.trim() && !backCfg.text.trim()),
+                title: 'Renderiza esta frase em PNG transparente 300 DPI como Arte Inicial e envia para o Palco',
+              }}
+            />
 
             {localStatus && <div className={studioStyles.stepMeta}>{localStatus}</div>}
           </div>

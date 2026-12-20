@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { getActiveStoreCollectionId, setActiveStoreCollection } from "@/app/admin/grid-manager/actions";
+import { requireAdminSession } from '@/lib/adminAuth';
 
 export const dynamic = "force-dynamic";
 
@@ -42,6 +43,8 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
+  const authErr = await requireAdminSession();
+  if (authErr) return authErr;
   try {
     const body = await req.json();
     const { name, year, season } = body;
@@ -77,6 +80,8 @@ export async function POST(req: Request) {
 }
 
 export async function PUT(req: Request) {
+  const authErr = await requireAdminSession();
+  if (authErr) return authErr;
   try {
     const body = await req.json();
     const { collectionId } = body;

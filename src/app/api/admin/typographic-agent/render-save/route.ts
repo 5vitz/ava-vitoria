@@ -2,10 +2,13 @@ import { NextResponse } from 'next/server';
 import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
+import { requireAdminSession } from '@/lib/adminAuth';
 
 export const dynamic = 'force-dynamic';
 
 export async function POST(req: Request) {
+  const authErr = await requireAdminSession();
+  if (authErr) return authErr;
   try {
     const body = await req.json();
     const dataUrl = String(body.dataUrl || '').trim();

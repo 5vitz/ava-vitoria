@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/db';
+import { requireAdminSession } from '@/lib/adminAuth';
 
 const DEFAULT_SAMPLES = [
   { item: '01', product: 'Camiseta Oversized Street 20.1 (220g)', color: 'Preto', size: 'G', front: 'Arte Cubista', back: 'Selo AVA Branco 16cm', status: 'Pedido Enviado', unitCost: 116.46, totalCost: 116.46, gradeMalha: 'Pendente Entrega', gradeEstampa: 'Pendente Entrega' },
@@ -11,6 +12,8 @@ const DEFAULT_SAMPLES = [
 ];
 
 export async function GET() {
+  const authErr = await requireAdminSession();
+  if (authErr) return authErr;
   try {
     let dimonaLiveOrder: any = null;
     const apiKey = process.env.DIMONA_API_KEY;
@@ -124,6 +127,8 @@ export async function GET() {
 }
 
 export async function PATCH(request: Request) {
+  const authErr = await requireAdminSession();
+  if (authErr) return authErr;
   try {
     const body = await request.json();
     const { samples, notes } = body;

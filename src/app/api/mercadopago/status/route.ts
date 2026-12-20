@@ -1,9 +1,12 @@
 import { NextResponse } from 'next/server';
 import { getMercadoPagoConfig } from '@/lib/mercadopagoClient';
+import { requireAdminSession } from '@/lib/adminAuth';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET(req: Request) {
+  const authErr = await requireAdminSession();
+  if (authErr) return authErr;
   try {
     const { searchParams } = new URL(req.url);
     const action = searchParams.get('action') || 'status';

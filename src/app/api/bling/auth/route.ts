@@ -7,10 +7,13 @@ import {
   getBlingEnvConfig,
   testBlingConnection,
 } from '@/lib/blingClient';
+import { requireAdminSession } from '@/lib/adminAuth';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET(req: Request) {
+  const authErr = await requireAdminSession();
+  if (authErr) return authErr;
   try {
     const { searchParams } = new URL(req.url);
     const action = searchParams.get('action') || 'status';

@@ -7,10 +7,13 @@ import {
   normalizeMonthKey,
   type ManualCashflowEntry,
 } from '@/lib/cashflowEngine';
+import { requireAdminSession } from '@/lib/adminAuth';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET(req: Request) {
+  const authErr = await requireAdminSession();
+  if (authErr) return authErr;
   try {
     const { searchParams } = new URL(req.url);
     const month = normalizeMonthKey(searchParams.get('month'));
@@ -26,6 +29,8 @@ export async function GET(req: Request) {
 }
 
 export async function POST(req: Request) {
+  const authErr = await requireAdminSession();
+  if (authErr) return authErr;
   try {
     const body = await req.json();
     const action = String(body.action || '');

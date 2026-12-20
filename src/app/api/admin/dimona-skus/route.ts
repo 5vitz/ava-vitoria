@@ -6,10 +6,13 @@ import {
   applyDimonaSkuTable,
   rollbackDimonaSkuTable,
 } from '@/lib/dimonaSkuStore';
+import { requireAdminSession } from '@/lib/adminAuth';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET() {
+  const authErr = await requireAdminSession();
+  if (authErr) return authErr;
   try {
     return NextResponse.json({
       success: true,
@@ -25,6 +28,8 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
+  const authErr = await requireAdminSession();
+  if (authErr) return authErr;
   try {
     const formData = await request.formData();
     const file = formData.get('file') as File | null;
@@ -76,6 +81,8 @@ export async function POST(request: Request) {
 }
 
 export async function PUT(request: Request) {
+  const authErr = await requireAdminSession();
+  if (authErr) return authErr;
   try {
     const body = await request.json();
     if (body?.action === 'ROLLBACK') {

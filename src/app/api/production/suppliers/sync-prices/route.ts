@@ -3,8 +3,11 @@ import { prisma } from "@/lib/db";
 import { SUPPLIERS_CATALOG } from "@/lib/suppliers";
 import { evaluateSupplierPriceChange, calculateTargetPrice } from "@/lib/pricingEngine";
 import { Prisma } from "@prisma/client";
+import { requireAdminSession } from '@/lib/adminAuth';
 
 export async function GET() {
+  const authErr = await requireAdminSession();
+  if (authErr) return authErr;
   try {
     const items = await prisma.supplierCatalogItem.findMany({
       orderBy: { last_checked_at: "desc" }
@@ -16,6 +19,8 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
+  const authErr = await requireAdminSession();
+  if (authErr) return authErr;
   try {
     const body = await request.json().catch(() => ({}));
     const { force_mock_update, sample_cost_delta } = body;

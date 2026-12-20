@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/db';
+import { requireAdminSession } from '@/lib/adminAuth';
 
 export const dynamic = 'force-dynamic';
 
@@ -67,6 +68,8 @@ export const DEFAULT_COMPANY_DOCS: CompanyDocumentsData = {
 };
 
 export async function GET() {
+  const authErr = await requireAdminSession();
+  if (authErr) return authErr;
   try {
     const row = await prisma.siteSettings.findUnique({
       where: { config_key: COMPANY_DOCS_KEY },
@@ -85,6 +88,8 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
+  const authErr = await requireAdminSession();
+  if (authErr) return authErr;
   try {
     const body = await req.json();
     const payload: CompanyDocumentsData = {

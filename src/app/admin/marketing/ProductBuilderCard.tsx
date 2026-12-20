@@ -19,8 +19,15 @@ import { setRuntimeDimonaSkuTable } from '@/lib/dimonaSkuCatalog';
 import AvaMockupStudio, { type LiveA3PreviewPayload } from './AvaMockupStudio';
 import ProductGridGallery from './ProductGridGallery';
 import TypographicAgentCard from './TypographicAgentCard';
+import StudioPhaseActionBar from './studio/StudioPhaseActionBar';
+import {
+  upscaleImageTo300DpiDataUrl,
+  extractTransparentPngOnCanvas,
+  smoothImageEdgesDataUrl,
+  convertImageToHighContrastBwDataUrl,
+} from '@/lib/studio/imageProcessing';
 
-interface MagnificRefItem {
+interface StudioRefItem {
   id: string;
   title: string;
   previewUrl: string;
@@ -89,14 +96,14 @@ export default function ProductBuilderCard({
   const [artworkCode, setArtworkCode] = useState('OP01');
   const [artworkTitle, setArtworkTitle] = useState('Arte 01');
 
-  // Passo 3 · Referência (Magnific Search + Upload Local + Paginação/Fechar)
+  // Passo 3 · Referência (Busca Pública Openverse/Wikimedia + Upload Local + Paginação/Fechar)
   const [searchTerm, setSearchTerm] = useState('op art geometric monochrome');
   const [searchLimit, setSearchLimit] = useState<number>(18);
   const [searchPage, setSearchPage] = useState<number>(1);
   const [searchingRefs, setSearchingRefs] = useState(false);
-  const [refResults, setRefResults] = useState<MagnificRefItem[]>([]);
+  const [refResults, setRefResults] = useState<StudioRefItem[]>([]);
   const [showRefResults, setShowRefResults] = useState<boolean>(false);
-  const [selectedRef, setSelectedRef] = useState<MagnificRefItem | null>(null);
+  const [selectedRef, setSelectedRef] = useState<StudioRefItem | null>(null);
   const [zoomedRefIndex, setZoomedRefIndex] = useState<number | null>(null);
 
   // Passo 4 & 5 · Motor Visual JSON v2 (8 Blocos Visuais Puros + Tipografia Opcional + Extras)
@@ -217,7 +224,7 @@ export default function ProductBuilderCard({
 
   const DRAFT_STORAGE_KEY = 'ava_product_builder_draft_v2';
 
-  // Toda nova instância do site nasce com o palco 100% limpo; para continuar uma obra, usa-se "Recuperar Arte Salva"
+  // Toda nova instância do site nasce com o palco 100% limpo; para continuar uma obra, usa-se "Recuperar Arte Inicial"
   useEffect(() => {
     setDraftHydrated(true);
   }, []);
@@ -344,12 +351,12 @@ export default function ProductBuilderCard({
     setPromptDirty(false);
   };
 
-  // Passo 3: Buscar imagens de referência via Magnific/Freepik (com limite até 100 e paginação)
+  // Passo 3: Buscar imagens de referência via Openverse / Wikimedia Commons (público e gratuito)
   const fetchReferencesPage = async (pageToLoad: number, limitToLoad: number) => {
     setSearchingRefs(true);
     try {
       const res = await fetch(
-        `/api/atelier/magnific?action=search&term=${encodeURIComponent(
+        `/api/studio/ai?action=search&term=${encodeURIComponent(
           searchTerm.trim() || collectionTheme
         )}&limit=${limitToLoad}&page=${pageToLoad}`,
         { cache: 'no-store' }
@@ -669,7 +676,7 @@ export default function ProductBuilderCard({
           : artType === 'NATURE'
           ? 'ORGANIC'
           : artType;
-      const res = await fetch('/api/atelier/magnific', {
+      const res = await fetch('/api/studio/ai', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -727,61 +734,8 @@ export default function ProductBuilderCard({
     setPromptDirty(false);
   };
 
-  // Helper de polling Magnific (Mystic ou Upscaler) + upload para /api/media + SHA-256
-  const pollAndPersistMagnificTask = async (
-    taskId: string,
-    endpointType: 'mystic' | 'image-upscaler',
-    prefix: string
-  ) => {
-    for (let attempt = 0; attempt < 26; attempt++) {
-      await new Promise((r) => setTimeout(r, 3500));
-      const pollRes = await fetch(
-        `/api/atelier/magnific?action=task_status&taskId=${encodeURIComponent(
-          taskId
-        )}&endpointType=${endpointType}`,
-        { cache: 'no-store' }
-      );
-      const pollData = await pollRes.json();
-      if (
-        pollData.status === 'COMPLETED' &&
-        (pollData.savedLocalUrl || pollData.generatedUrls?.[0])
-      ) {
-        const rawUrl = pollData.savedLocalUrl || pollData.generatedUrls[0];
-        const upRes = await fetch('/api/admin/product-grid', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            action: 'UPLOAD_MEDIA',
-            dataUrl: rawUrl,
-            prefix,
-            label: artworkTitle,
-            artworkCode,
-          }),
-        });
-        const upData = await upRes.json();
-        if (upData.success) {
-          setGeneratedArtUrl(upData.url);
-          setArtSha256(upData.sha256);
-          setJuridicoStatus('PENDING');
-          // Atualiza lista de artes recuperáveis imediatamente
-          fetch('/api/admin/product-grid', { cache: 'no-store' })
-            .then((r) => r.json())
-            .then((g) => {
-              if (g.success && Array.isArray(g.savedArts)) setSavedArts(g.savedArts);
-            })
-            .catch(() => {});
-          return upData;
-        }
-        throw new Error(upData.error || 'Falha ao persistir arte gerada.');
-      }
-      if (pollData.status === 'FAILED') {
-        throw new Error('A geração falhou na Magnific API.');
-      }
-    }
-    throw new Error('Tempo limite excedido aguardando a Magnific API.');
-  };
 
-  // Nomear / Renomear a arte atualmente no palco para aparecer legível em "Recuperar Arte Salva"
+  // Nomear / Renomear a arte atualmente no palco para aparecer legível em "Recuperar Arte Inicial"
   const handleSaveArtName = async () => {
     if (!generatedArtUrl) {
       onNotify?.('Gere, importe ou recupere uma arte primeiro para nomeá-la.');
@@ -867,7 +821,7 @@ export default function ProductBuilderCard({
     );
   };
 
-  // Helper: persiste dataUrl gerado (Gemini / local) no /api/media + SHA-256 + atualiza lista Recuperar Arte Salva
+  // Helper: persiste dataUrl gerado (Gemini / local) no /api/media + SHA-256 + atualiza lista Recuperar Arte Inicial
   const persistArtDataUrl = async (dataUrl: string, prefix: string, customLabel?: string) => {
     const upRes = await fetch('/api/admin/product-grid', {
       method: 'POST',
@@ -907,11 +861,11 @@ export default function ProductBuilderCard({
     // Salva automaticamente o Prompt de Escrita no banco para futura recuperação/edição
     persistWritingPrompt(true, { compiled: compiledPrompt }).catch(() => {});
     try {
-      const res = await fetch('/api/atelier/magnific', {
+      const res = await fetch('/api/studio/ai', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          action: 'GENERATE_MYSTIC_IMAGE',
+          action: 'GENERATE_IMAGE',
           prompt: compiledPrompt,
           aspectRatio: 'traditional_3_4',
         }),
@@ -937,60 +891,7 @@ export default function ProductBuilderCard({
     setUpscalingArt(true);
     setStep6Status('Aplicando Upscale 300 DPI local (padrão Dimona A3, preservando transparência)...');
     try {
-      const dataUrl = await new Promise<string>((resolve, reject) => {
-        const img = new Image();
-        img.crossOrigin = 'anonymous';
-        img.onload = () => {
-          const srcW = img.naturalWidth || 1024;
-          const srcH = img.naturalHeight || 1024;
-          const maxSide = Math.max(srcW, srcH);
-          // Escala até 3508px no lado maior (A3 300 DPI), mantendo no mínimo 2x para imagens menores
-          const targetMax = Math.min(3508, Math.max(maxSide * 2, 2400));
-          const scale = targetMax / maxSide;
-          const dstW = Math.round(srcW * scale);
-          const dstH = Math.round(srcH * scale);
-
-          const c = document.createElement('canvas');
-          c.width = dstW;
-          c.height = dstH;
-          const ctx = c.getContext('2d');
-          if (!ctx) {
-            reject(new Error('Falha ao inicializar Canvas para Upscale 300 DPI.'));
-            return;
-          }
-          ctx.imageSmoothingEnabled = true;
-          ctx.imageSmoothingQuality = 'high';
-          ctx.drawImage(img, 0, 0, dstW, dstH);
-
-          // Nitidez controlada (Unsharp Mask leve 3x3) apenas nos pixels RGB opacos — sem criar serrilhado no Alpha
-          const imgData = ctx.getImageData(0, 0, dstW, dstH);
-          const d = imgData.data;
-          const orig = new Uint8ClampedArray(d);
-          const amount = 0.35;
-          for (let y = 1; y < dstH - 1; y++) {
-            const row = y * dstW;
-            for (let x = 1; x < dstW - 1; x++) {
-              const idx = (row + x) * 4;
-              if (orig[idx + 3] < 245) continue;
-              const up = ((y - 1) * dstW + x) * 4;
-              const dn = ((y + 1) * dstW + x) * 4;
-              const lt = (row + x - 1) * 4;
-              const rt = (row + x + 1) * 4;
-              for (let ch = 0; ch < 3; ch++) {
-                const blur =
-                  (orig[up + ch] + orig[dn + ch] + orig[lt + ch] + orig[rt + ch] + orig[idx + ch] * 4) / 8;
-                const sharp = orig[idx + ch] + (orig[idx + ch] - blur) * amount;
-                d[idx + ch] = Math.max(0, Math.min(255, Math.round(sharp)));
-              }
-            }
-          }
-          ctx.putImageData(imgData, 0, 0);
-          resolve(c.toDataURL('image/png'));
-        };
-        img.onerror = () => reject(new Error('Não foi possível carregar a imagem atual para Upscale 300 DPI.'));
-        img.src = generatedArtUrl;
-      });
-
+      const dataUrl = await upscaleImageTo300DpiDataUrl(generatedArtUrl);
       await persistArtDataUrl(
         dataUrl,
         `art300dpi_${artworkCode}`,
@@ -998,187 +899,16 @@ export default function ProductBuilderCard({
       );
       setStep6Status('Upscale 300 DPI concluído localmente (R$ 0) preservando 100% da transparência!');
       onNotify?.('Upscale 300 DPI concluído com nitidez Dimona A3!');
-    } catch (err: any) {
-      setStep6Status(err?.message || 'Erro no Upscale 300 DPI.');
-      onNotify?.(err?.message || 'Erro no Upscale 300 DPI.');
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Erro no Upscale 300 DPI.';
+      setStep6Status(msg);
+      onNotify?.(msg);
     } finally {
       setUpscalingArt(false);
     }
   };
 
-  // Helper Canvas: Recorte BFS + Despill + Smooth Alpha (para chroma-key #FF00FF do Gemini ou fundo sólido local R$ 0)
-  const extractTransparentPngOnCanvas = (
-    srcImageUrl: string,
-    mode: 'chroma_magenta' | 'auto_corners'
-  ): Promise<string> => {
-    return new Promise((resolve, reject) => {
-      const img = new Image();
-      img.crossOrigin = 'anonymous';
-      img.onload = () => {
-        const w = img.naturalWidth || 1024;
-        const h = img.naturalHeight || 1024;
-        const c = document.createElement('canvas');
-        c.width = w;
-        c.height = h;
-        const ctx = c.getContext('2d');
-        if (!ctx) {
-          reject(new Error('Falha ao inicializar Canvas para recorte de fundo.'));
-          return;
-        }
-        ctx.drawImage(img, 0, 0, w, h);
-        const imgData = ctx.getImageData(0, 0, w, h);
-        const d = imgData.data;
-        const total = w * h;
-
-        let bgR = 255;
-        let bgG = 0;
-        let bgB = 255;
-
-        if (mode === 'auto_corners') {
-          const pts = [
-            [2, 2],
-            [w - 3, 2],
-            [2, h - 3],
-            [w - 3, h - 3],
-          ];
-          let sr = 0;
-          let sg = 0;
-          let sb = 0;
-          for (const [px, py] of pts) {
-            const pIdx = (Math.max(0, py) * w + Math.max(0, px)) * 4;
-            sr += d[pIdx];
-            sg += d[pIdx + 1];
-            sb += d[pIdx + 2];
-          }
-          bgR = sr / 4;
-          bgG = sg / 4;
-          bgB = sb / 4;
-        }
-
-        const isBgPixel = (idx4: number) => {
-          const r = d[idx4];
-          const g = d[idx4 + 1];
-          const b = d[idx4 + 2];
-          if (mode === 'chroma_magenta') {
-            // Detecta magenta chroma-key (#FF00FF) com margem segura para compressão JPEG/PNG
-            return r > 155 && b > 155 && g < 130 && r - g > 65 && b - g > 65;
-          }
-          const dist = Math.hypot(r - bgR, g - bgG, b - bgB);
-          return dist < 44;
-        };
-
-        const visited = new Uint8Array(total);
-        const queue = new Int32Array(total);
-        let head = 0;
-        let tail = 0;
-
-        const enqueueIfBg = (x: number, y: number) => {
-          const idx = y * w + x;
-          if (visited[idx]) return;
-          if (isBgPixel(idx * 4)) {
-            visited[idx] = 1;
-            queue[tail++] = idx;
-          }
-        };
-
-        for (let x = 0; x < w; x++) {
-          enqueueIfBg(x, 0);
-          enqueueIfBg(x, h - 1);
-        }
-        for (let y = 0; y < h; y++) {
-          enqueueIfBg(0, y);
-          enqueueIfBg(w - 1, y);
-        }
-
-        while (head < tail) {
-          const cur = queue[head++];
-          const cx = cur % w;
-          const cy = (cur - cx) / w;
-          d[cur * 4 + 3] = 0;
-          if (cx > 0) enqueueIfBg(cx - 1, cy);
-          if (cx < w - 1) enqueueIfBg(cx + 1, cy);
-          if (cy > 0) enqueueIfBg(cx, cy - 1);
-          if (cy < h - 1) enqueueIfBg(cx, cy + 1);
-        }
-
-        // Em modo chroma-key, também limpa pequenas ilhas internas fechadas de magenta puro + descontaminação de halo nas bordas
-        if (mode === 'chroma_magenta') {
-          for (let i = 0; i < total; i++) {
-            const i4 = i * 4;
-            if (d[i4 + 3] === 0) continue;
-            const r = d[i4];
-            const g = d[i4 + 1];
-            const b = d[i4 + 2];
-            if (r > 190 && b > 190 && g < 95 && r - g > 105 && b - g > 105) {
-              d[i4 + 3] = 0;
-            }
-          }
-          // Despill suave nas bordas adjacentes à transparência (remove qualquer resquício roxo/magenta)
-          for (let y = 1; y < h - 1; y++) {
-            const row = y * w;
-            for (let x = 1; x < w - 1; x++) {
-              const idx = row + x;
-              const i4 = idx * 4;
-              if (d[i4 + 3] === 0) continue;
-              const nearTrans =
-                d[(idx - 1) * 4 + 3] === 0 ||
-                d[(idx + 1) * 4 + 3] === 0 ||
-                d[(idx - w) * 4 + 3] === 0 ||
-                d[(idx + w) * 4 + 3] === 0;
-              if (nearTrans) {
-                const r = d[i4];
-                const g = d[i4 + 1];
-                const b = d[i4 + 2];
-                const magentaExcess = Math.min(r, b) - g;
-                if (magentaExcess > 25) {
-                  d[i4] = Math.max(0, r - Math.round(magentaExcess * 0.85));
-                  d[i4 + 2] = Math.max(0, b - Math.round(magentaExcess * 0.85));
-                  d[i4 + 3] = Math.round(d[i4 + 3] * 0.55);
-                }
-              }
-            }
-          }
-        }
-
-        // 1 passada Gaussiana 3x3 nas bordas do Alpha para acabamento sedoso
-        const alphaOrig = new Uint8Array(total);
-        for (let i = 0; i < total; i++) alphaOrig[i] = d[i * 4 + 3];
-        for (let y = 1; y < h - 1; y++) {
-          const row = y * w;
-          for (let x = 1; x < w - 1; x++) {
-            const idx = row + x;
-            const a = alphaOrig[idx];
-            if (a === 0) continue;
-            const hasEdge =
-              alphaOrig[idx - 1] < 250 ||
-              alphaOrig[idx + 1] < 250 ||
-              alphaOrig[idx - w] < 250 ||
-              alphaOrig[idx + w] < 250;
-            if (!hasEdge) continue;
-            const smooth =
-              (alphaOrig[idx - w - 1] +
-                alphaOrig[idx - w] * 2 +
-                alphaOrig[idx - w + 1] +
-                alphaOrig[idx - 1] * 2 +
-                a * 4 +
-                alphaOrig[idx + 1] * 2 +
-                alphaOrig[idx + w - 1] +
-                alphaOrig[idx + w] * 2 +
-                alphaOrig[idx + w + 1]) /
-              16;
-            d[idx * 4 + 3] = Math.round(smooth);
-          }
-        }
-
-        ctx.putImageData(imgData, 0, 0);
-        resolve(c.toDataURL('image/png'));
-      };
-      img.onerror = () => reject(new Error('Falha ao carregar imagem para remoção de fundo.'));
-      img.src = srcImageUrl;
-    });
-  };
-
-  // Passo 6b-2: Remover Fundo por IA (Gemini Chroma-Key + Recorte Alpha Local — zero Freepik/Magnific)
+  // Remover Fundo por IA (Gemini Chroma-Key + Recorte Alpha Local)
   const handleRemoveBackgroundAi = async () => {
     if (!generatedArtUrl) return;
     setRemovingBg(true);
@@ -1186,7 +916,7 @@ export default function ProductBuilderCard({
     try {
       let transparentDataUrl: string;
       try {
-        const res = await fetch('/api/atelier/magnific', {
+        const res = await fetch('/api/studio/ai', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -1209,181 +939,58 @@ export default function ProductBuilderCard({
         `art_nobg_${artworkCode}`,
         `${artworkTitle || artworkCode} (Sem Fundo)`
       );
-      setStep6Status('Fundo removido com transparência real! (Versão anterior preservada em Recuperar Arte Salva.)');
+      setStep6Status('Fundo removido com transparência real! (Versão anterior preservada em Recuperar Arte Inicial.)');
       onNotify?.('Fundo removido com transparência real!');
-    } catch (err: any) {
-      setStep6Status(err?.message || 'Erro ao remover fundo.');
-      onNotify?.(err?.message || 'Erro ao remover fundo.');
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Erro ao remover fundo.';
+      setStep6Status(msg);
+      onNotify?.(msg);
     } finally {
       setRemovingBg(false);
     }
   };
 
-  // Tratamento: Suavizar Bordas do Contorno (Gaussian 3x3 exclusivo no Alpha — elimina serrilhado em malhas escuras)
+  // Suavizar Bordas do Contorno (Gaussian 3x3 exclusivo no Alpha)
   const handleSmoothEdges = async () => {
     if (!generatedArtUrl) return;
     setSmoothingEdges(true);
     setStep6Status('Suavizando bordas da arte (preservando transparência)...');
     try {
-      const dataUrl = await new Promise<string>((resolve, reject) => {
-        const img = new Image();
-        img.crossOrigin = 'anonymous';
-        img.onload = () => {
-          const w = img.naturalWidth || 1024;
-          const h = img.naturalHeight || 1024;
-          const c = document.createElement('canvas');
-          c.width = w;
-          c.height = h;
-          const ctx = c.getContext('2d');
-          if (!ctx) {
-            reject(new Error('Falha ao inicializar Canvas para suavização de bordas.'));
-            return;
-          }
-          ctx.drawImage(img, 0, 0, w, h);
-          const imgData = ctx.getImageData(0, 0, w, h);
-          const d = imgData.data;
-          const total = w * h;
-          const alphaOrig = new Uint8Array(total);
-          for (let i = 0; i < total; i++) alphaOrig[i] = d[i * 4 + 3];
-
-          // Aplica 1 passada Gaussiana 3x3 apenas nos pixels de borda (onde há vizinho transparente ou semitransparente)
-          for (let y = 1; y < h - 1; y++) {
-            const row = y * w;
-            for (let x = 1; x < w - 1; x++) {
-              const idx = row + x;
-              const a = alphaOrig[idx];
-              if (a === 0) continue;
-              const hasEdgeNeighbor =
-                alphaOrig[idx - 1] < 250 ||
-                alphaOrig[idx + 1] < 250 ||
-                alphaOrig[idx - w] < 250 ||
-                alphaOrig[idx + w] < 250;
-              if (!hasEdgeNeighbor) continue;
-
-              const smooth =
-                (alphaOrig[idx - w - 1] +
-                  alphaOrig[idx - w] * 2 +
-                  alphaOrig[idx - w + 1] +
-                  alphaOrig[idx - 1] * 2 +
-                  a * 4 +
-                  alphaOrig[idx + 1] * 2 +
-                  alphaOrig[idx + w - 1] +
-                  alphaOrig[idx + w] * 2 +
-                  alphaOrig[idx + w + 1]) /
-                16;
-              d[idx * 4 + 3] = Math.round(smooth);
-            }
-          }
-          ctx.putImageData(imgData, 0, 0);
-          resolve(c.toDataURL('image/png'));
-        };
-        img.onerror = () => reject(new Error('Não foi possível carregar a imagem atual para suavizar bordas.'));
-        img.src = generatedArtUrl;
-      });
-
-      const upRes = await fetch('/api/admin/product-grid', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          action: 'UPLOAD_MEDIA',
-          dataUrl,
-          prefix: `art_smooth_${artworkCode}`,
-          label: `${artworkTitle || artworkCode} (Bordas Suaves)`,
-          artworkCode,
-        }),
-      });
-      const upData = await upRes.json();
-      if (!upData.success) {
-        throw new Error(upData.error || 'Erro ao salvar imagem com bordas suavizadas.');
-      }
-      setGeneratedArtUrl(upData.url);
-      setArtSha256(upData.sha256);
-      setJuridicoStatus('PENDING');
-      fetch('/api/admin/product-grid', { cache: 'no-store' })
-        .then((r) => r.json())
-        .then((g) => {
-          if (g.success && Array.isArray(g.savedArts)) setSavedArts(g.savedArts);
-        })
-        .catch(() => {});
-      setStep6Status('Bordas suavizadas! (Versão anterior preservada em Recuperar Arte Salva.)');
+      const dataUrl = await smoothImageEdgesDataUrl(generatedArtUrl);
+      await persistArtDataUrl(
+        dataUrl,
+        `art_smooth_${artworkCode}`,
+        `${artworkTitle || artworkCode} (Bordas Suaves)`
+      );
+      setStep6Status('Bordas suavizadas! (Versão anterior preservada em Recuperar Arte Inicial.)');
       onNotify?.('Bordas da arte suavizadas com sucesso!');
-    } catch (err: any) {
-      setStep6Status(err?.message || 'Erro ao suavizar bordas.');
-      onNotify?.(err?.message || 'Erro ao suavizar bordas.');
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Erro ao suavizar bordas.';
+      setStep6Status(msg);
+      onNotify?.(msg);
     } finally {
       setSmoothingEdges(false);
     }
   };
 
-  // Passo 6b-2b: Converter para Preto & Branco Alto Contraste (100% fiel aos pixels e transparência + novo SHA-256)
+  // Converter para Preto & Branco Alto Contraste (preservando transparência + novo SHA-256)
   const handleConvertBlackAndWhite = async () => {
     if (!generatedArtUrl) return;
     setConvertingBw(true);
     setStep6Status('Convertendo para Preto & Branco Alto Contraste (preservando transparência)...');
     try {
-      const dataUrl = await new Promise<string>((resolve, reject) => {
-        const img = new Image();
-        img.crossOrigin = 'anonymous';
-        img.onload = () => {
-          const w = img.naturalWidth || 1024;
-          const h = img.naturalHeight || 1024;
-          const c = document.createElement('canvas');
-          c.width = w;
-          c.height = h;
-          const ctx = c.getContext('2d');
-          if (!ctx) {
-            reject(new Error('Falha ao inicializar Canvas para conversão P&B.'));
-            return;
-          }
-          ctx.drawImage(img, 0, 0, w, h);
-          const imgData = ctx.getImageData(0, 0, w, h);
-          const d = imgData.data;
-          // Luminância fotográfica + curva S de alto contraste preservando o canal Alpha original
-          const contrast = 1.32;
-          for (let i = 0; i < d.length; i += 4) {
-            if (d[i + 3] === 0) continue;
-            const lum = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
-            const adj = Math.max(0, Math.min(255, Math.round((lum - 128) * contrast + 128)));
-            d[i] = adj;
-            d[i + 1] = adj;
-            d[i + 2] = adj;
-          }
-          ctx.putImageData(imgData, 0, 0);
-          resolve(c.toDataURL('image/png'));
-        };
-        img.onerror = () => reject(new Error('Não foi possível carregar a imagem atual para conversão P&B.'));
-        img.src = generatedArtUrl;
-      });
-
-      const upRes = await fetch('/api/admin/product-grid', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          action: 'UPLOAD_MEDIA',
-          dataUrl,
-          prefix: `art_pb_${artworkCode}`,
-          label: `${artworkTitle || artworkCode} (P&B)`,
-          artworkCode,
-        }),
-      });
-      const upData = await upRes.json();
-      if (!upData.success) {
-        throw new Error(upData.error || 'Erro ao salvar imagem P&B no servidor.');
-      }
-      setGeneratedArtUrl(upData.url);
-      setArtSha256(upData.sha256);
-      setJuridicoStatus('PENDING');
-      fetch('/api/admin/product-grid', { cache: 'no-store' })
-        .then((r) => r.json())
-        .then((g) => {
-          if (g.success && Array.isArray(g.savedArts)) setSavedArts(g.savedArts);
-        })
-        .catch(() => {});
-      setStep6Status('Convertida para P&B Alto Contraste com novo SHA-256! (Versão anterior preservada em Recuperar Arte Salva.)');
+      const dataUrl = await convertImageToHighContrastBwDataUrl(generatedArtUrl);
+      await persistArtDataUrl(
+        dataUrl,
+        `art_pb_${artworkCode}`,
+        `${artworkTitle || artworkCode} (P&B)`
+      );
+      setStep6Status('Convertida para P&B Alto Contraste com novo SHA-256! (Versão anterior preservada em Recuperar Arte Inicial.)');
       onNotify?.('Arte convertida para Preto & Branco Alto Contraste preservando 100% dos pixels e transparência!');
-    } catch (err: any) {
-      setStep6Status(err?.message || 'Erro ao converter para P&B.');
-      onNotify?.(err?.message || 'Erro ao converter para P&B.');
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Erro ao converter para P&B.';
+      setStep6Status(msg);
+      onNotify?.(msg);
     } finally {
       setConvertingBw(false);
     }
@@ -1400,7 +1007,7 @@ export default function ProductBuilderCard({
     setStep6Status('IA analisando a arte atual e ajustando o Prompt de Escrita...');
 
     try {
-      const res = await fetch('/api/atelier/magnific', {
+      const res = await fetch('/api/studio/ai', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -1448,11 +1055,11 @@ export default function ProductBuilderCard({
         setGeneratingArt(true);
         setStep6Status('Prompt de Escrita atualizado! Editando e regerando arte no Gemini IA...');
         try {
-          const genRes = await fetch('/api/atelier/magnific', {
+          const genRes = await fetch('/api/studio/ai', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
-              action: 'GENERATE_MYSTIC_IMAGE',
+              action: 'GENERATE_IMAGE',
               prompt: nextCompiled,
               aspectRatio: 'traditional_3_4',
               structureReferenceUrl: generatedArtUrl || undefined,
@@ -1464,7 +1071,7 @@ export default function ProductBuilderCard({
             throw new Error(genData.error || 'Erro ao regerar arte no Gemini IA.');
           }
           await persistArtDataUrl(genData.dataUrl, `art_${artworkCode}`);
-          setStep6Status('Nova versão gerada via Gemini IA! (Versão anterior preservada em Recuperar Arte Salva.)');
+          setStep6Status('Nova versão gerada via Gemini IA! (Versão anterior preservada em Recuperar Arte Inicial.)');
         } finally {
           setGeneratingArt(false);
         }
@@ -1479,11 +1086,11 @@ export default function ProductBuilderCard({
     }
   };
 
-  // Excluir arte da lista Recuperar Arte Salva
+  // Excluir arte da lista Recuperar Arte Inicial
   const handleDeleteSavedArt = async () => {
     const currentInList = savedArts.find((a) => a.url === generatedArtUrl);
     if (!currentInList) {
-      onNotify?.('Selecione primeiro uma arte na lista "Recuperar Arte Salva" para excluir.');
+      onNotify?.('Selecione primeiro uma arte na lista "Recuperar Arte Inicial" para excluir.');
       return;
     }
     const friendly = currentInList.label
@@ -1938,7 +1545,7 @@ export default function ProductBuilderCard({
                       style={{ maxWidth: '250px', fontSize: '11px', padding: '4px 8px' }}
                       title="Recuperar uma arte salva para continuar trabalhando sem sair da tela atual"
                     >
-                      <option value="">Recuperar Arte Salva ({savedArts.length}/10)</option>
+                      <option value="">Recuperar Arte Inicial ({savedArts.length}/10)</option>
                       {savedArts.map((a) => {
                         const dt = new Date(a.createdAt).toLocaleString('pt-BR', {
                           day: '2-digit',
@@ -2894,7 +2501,7 @@ export default function ProductBuilderCard({
                     disabled={removingBg || !generatedArtUrl || generatingArt || convertingBw || smoothingEdges}
                     onClick={handleRemoveBackgroundAi}
                     className={styles.btnSecondary}
-                    title="Recorte profissional de fundo por IA mantendo a versão anterior em Recuperar Arte Salva"
+                    title="Recorte profissional de fundo por IA mantendo a versão anterior em Recuperar Arte Inicial"
                   >
                     {removingBg ? 'Removendo Fundo...' : 'Remover Fundo (IA)'}
                   </button>
@@ -3022,6 +2629,33 @@ export default function ProductBuilderCard({
                 )}
 
                 {step6Status && <div className={studioStyles.stepMeta}>{step6Status}</div>}
+
+                {/* Barra Padronizada de Ações da Fase (Posição fixa igual nas 3 interfaces) */}
+                <StudioPhaseActionBar
+                  phaseLabel="Fase 1 · Arte Inicial"
+                  centerSlot={
+                    <button
+                      type="button"
+                      onClick={handleStartNewArtwork}
+                      className={styles.btnSecondary}
+                      title="Limpa a Arte Inicial atual para começar outra"
+                    >
+                      Limpar / Nova Arte
+                    </button>
+                  }
+                  secondarySaveAction={{
+                    label: savingArtName ? 'Salvando...' : 'Salvar Arte Inicial',
+                    onClick: () => void handleSaveArtName(),
+                    disabled: !generatedArtUrl || savingArtName,
+                    title: 'Salva o nome e mantém esta Arte Inicial pronta para recuperar depois',
+                  }}
+                  primaryAction={{
+                    label: 'Enviar p/ Palco ➔',
+                    onClick: () => setActiveBuilderTab('studio'),
+                    disabled: !generatedArtUrl,
+                    title: 'Leva esta Arte Inicial para o Palco (composição da Arte Intermediária e Arte Final)',
+                  }}
+                />
               </div>
             </div>
           </div>

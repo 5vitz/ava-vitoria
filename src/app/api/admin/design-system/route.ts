@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/db';
+import { requireAdminSession } from '@/lib/adminAuth';
 
 export const dynamic = 'force-dynamic';
 
@@ -26,6 +27,8 @@ const DEFAULT_DESIGN_SYSTEM = {
 };
 
 export async function GET() {
+  const authErr = await requireAdminSession();
+  if (authErr) return authErr;
   try {
     const [settings, activeColSetting] = await Promise.all([
       prisma.siteSettings.findUnique({ where: { config_key: 'design_system' } }),

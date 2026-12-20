@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { DEFAULT_CATEGORY_MARGINS, ensureDefaultMarginRules, calculateTargetPrice } from "@/lib/pricingEngine";
 import { Prisma } from "@prisma/client";
+import { requireAdminSession } from '@/lib/adminAuth';
 
 export async function GET() {
   try {
@@ -24,6 +25,8 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
+  const authErr = await requireAdminSession();
+  if (authErr) return authErr;
   try {
     const body = await request.json();
     const { category_code, target_margin_percent, drop_indexing_mode, reindex_products } = body;

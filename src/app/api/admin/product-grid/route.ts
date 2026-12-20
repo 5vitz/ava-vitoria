@@ -5,6 +5,7 @@ import path from 'path';
 import { prisma } from '@/lib/db';
 import { ProductGridItem } from '@/lib/productGrid';
 import type { StudioLayersBySide } from '@/lib/studio/layerTypes';
+import { requireAdminSession } from '@/lib/adminAuth';
 
 export const dynamic = 'force-dynamic';
 
@@ -66,6 +67,7 @@ export interface SavedAppliedMockup {
   removeLightBg: boolean;
   invertDarkBgArt: boolean;
   previewThumbUrl?: string;
+  stage?: 'intermediate' | 'final';
   savedAt: string;
 }
 
@@ -275,6 +277,8 @@ function listSavedWritingPrompts(map: Record<string, SavedWritingPrompt>): Saved
 }
 
 export async function GET() {
+  const authErr = await requireAdminSession();
+  if (authErr) return authErr;
   try {
     const items = await readGridItems();
     const rawMetaMap = await readSavedArtsMeta();
@@ -294,6 +298,8 @@ export async function GET() {
 }
 
 export async function POST(req: NextRequest) {
+  const authErr = await requireAdminSession();
+  if (authErr) return authErr;
   try {
     const body = await req.json();
     const action = String(body?.action || '');
@@ -646,9 +652,12 @@ export async function POST(req: NextRequest) {
         }
       }
 
+      const stage: 'intermediate' | 'final' =
+        preset.stage === 'intermediate' ? 'intermediate' : 'final';
+
       const now = new Date().toISOString();
       const newEntry: SavedAppliedMockup = {
-        id: String(preset.id || `mockup-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`),
+        id: String(preset.id || `mockup-${stage}-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`),
         name: String(preset.name || `${preset.artworkTitle || 'Camisa'} · ${preset.previewColorName || ''}`).trim().slice(0, 100),
         artworkId: String(preset.artworkId || ''),
         artworkCode: String(preset.artworkCode || 'OP01'),
@@ -677,19 +686,28 @@ export async function POST(req: NextRequest) {
         removeLightBg: Boolean(preset.removeLightBg),
         invertDarkBgArt: Boolean(preset.invertDarkBgArt),
         previewThumbUrl,
+        stage,
         savedAt: now,
       };
 
       const current = await readSavedMockups();
-      // Se já existir com mesmo nome exato, atualiza no topo; caso contrário adiciona no topo
-      const withoutDup = current.filter(
-        (m) => m.id !== newEntry.id && m.name.toLowerCase() !== newEntry.name.toLowerCase()
-      );
-      const merged = [newEntry, ...withoutDup];
+      const normStage = (m: SavedAppliedMockup): 'intermediate' | 'final' =>
+        m.stage === 'intermediate' ? 'intermediate' : 'final';
 
+      // Separa por fase (até 10 Intermediárias + até 10 Finais) sem uma empurrar a outra
+      const sameStage = current.filter(
+        (m) =>
+          normStage(m) === stage &&
+          m.id !== newEntry.id &&
+          m.name.toLowerCase() !== newEntry.name.toLowerCase()
+      );
+      const otherStage = current.filter((m) => normStage(m) !== stage);
+
+      const mergedSameStage = [newEntry, ...sameStage];
       let archivedCount = 0;
-      const activeList = merged.slice(0, MAX_ACTIVE_SAVED_MOCKUPS);
-      const overflow = merged.slice(MAX_ACTIVE_SAVED_MOCKUPS);
+      const activeSameStage = mergedSameStage.slice(0, MAX_ACTIVE_SAVED_MOCKUPS);
+      const overflow = mergedSameStage.slice(MAX_ACTIVE_SAVED_MOCKUPS);
+      const activeList = [...activeSameStage, ...otherStage];
 
       for (const oldMock of overflow) {
         archivedCount++;
@@ -716,6 +734,7 @@ export async function POST(req: NextRequest) {
 
       await writeSavedMockups(activeList);
 
+      const stageLabel = stage === 'intermediate' ? 'Arte Intermediária' : 'Arte Final';
       return NextResponse.json({
         success: true,
         savedMockup: newEntry,
@@ -723,8 +742,8 @@ export async function POST(req: NextRequest) {
         archivedCount,
         message:
           archivedCount > 0
-            ? `Arte Aplicada "${newEntry.name}" salva (${activeList.length}/${MAX_ACTIVE_SAVED_MOCKUPS}). ${archivedCount} mais antiga enviada para Central de Arquivos > Artes.`
-            : `Arte Aplicada "${newEntry.name}" salva (${activeList.length}/${MAX_ACTIVE_SAVED_MOCKUPS}).`,
+            ? `${stageLabel} "${newEntry.name}" salva (${activeSameStage.length}/${MAX_ACTIVE_SAVED_MOCKUPS}). ${archivedCount} mais antiga enviada para Central de Arquivos > Artes.`
+            : `${stageLabel} "${newEntry.name}" salva (${activeSameStage.length}/${MAX_ACTIVE_SAVED_MOCKUPS}).`,
       });
     }
 

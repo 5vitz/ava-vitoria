@@ -1,6 +1,9 @@
 import { NextResponse } from 'next/server';
+import { requireAdminSession } from '@/lib/adminAuth';
 
 export async function GET() {
+  const authErr = await requireAdminSession();
+  if (authErr) return authErr;
   try {
     const apiKey = process.env.PRINTFUL_API_KEY;
     if (!apiKey) {

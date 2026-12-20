@@ -6,6 +6,7 @@ import {
   saveTypographicKnowledgeBase,
   type ApprovedPhraseEntry,
 } from '@/lib/typographicKnowledge';
+import { requireAdminSession } from '@/lib/adminAuth';
 
 export const dynamic = 'force-dynamic';
 
@@ -107,11 +108,15 @@ ${batchNotes.map((n, i) => `### Lote ${i + 1}\n${n}`).join('\n\n')}`;
 }
 
 export async function GET() {
+  const authErr = await requireAdminSession();
+  if (authErr) return authErr;
   const kb = await loadTypographicKnowledgeBase();
   return NextResponse.json({ success: true, knowledge: kb });
 }
 
 export async function PUT(req: Request) {
+  const authErr = await requireAdminSession();
+  if (authErr) return authErr;
   try {
     const body = await req.json();
     const updated = await saveTypographicKnowledgeBase({
@@ -134,6 +139,8 @@ export async function PUT(req: Request) {
 }
 
 export async function POST(req: Request) {
+  const authErr = await requireAdminSession();
+  if (authErr) return authErr;
   try {
     const body = await req.json();
     if (body?.action === 'APPROVE_PHRASE') {

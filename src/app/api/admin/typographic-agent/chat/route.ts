@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { loadTypographicKnowledgeBase } from '@/lib/typographicKnowledge';
+import { requireAdminSession } from '@/lib/adminAuth';
 
 export const dynamic = 'force-dynamic';
 
@@ -52,6 +53,8 @@ function extractProposalsFromReply(rawText: string): {
 }
 
 export async function GET() {
+  const authErr = await requireAdminSession();
+  if (authErr) return authErr;
   const apiKey = (process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || '').trim();
   return NextResponse.json({
     success: true,
@@ -62,6 +65,8 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
+  const authErr = await requireAdminSession();
+  if (authErr) return authErr;
   try {
     const body = await req.json();
     const message = String(body.message || '').trim();

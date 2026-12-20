@@ -131,7 +131,7 @@ export default function ProductGridGallery({
     }
   };
 
-  // Geração sob demanda via Magnific IA: 'vitrine' (Modelo vestindo com dobras reais) ou 'lookbook' (Pose elegante + cenário 9:16)
+  // Geração sob demanda via Gemini IA (/api/studio/ai): 'vitrine' (Modelo vestindo com dobras reais) ou 'lookbook' (Pose elegante + cenário 9:16)
   const handleGenerateEditorial = async (
     group: ColorCardGroup,
     activeItem: ProductGridItem,
@@ -148,42 +148,19 @@ export default function ProductGridGallery({
           ? `High-fashion e-commerce studio photograph (Balenciaga / luxury streetwear lookbook), real fashion model wearing a ${group.colorName} ${group.productName} featuring the artwork "${group.artworkTitle}" naturally printed on the chest, realistic soft cotton fabric folds and drape following the artwork, clean neutral off-white ivory studio background (#FEFCF5), crisp natural gallery lighting, editorial realism, 3:4 portrait.`
           : `High-fashion luxury editorial lookbook photograph, stylish urban model in an elegant full-body pose wearing a ${group.colorName} ${group.productName} with the artwork "${group.artworkTitle}" cleanly printed on the chest, set inside a minimalist contemporary architectural concrete gallery scenario with dramatic soft natural light, ultra-sharp editorial fashion photography, 9:16 vertical portrait.`;
 
-      const res = await fetch('/api/atelier/magnific', {
+      const res = await fetch('/api/studio/ai', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          action: 'GENERATE_MYSTIC_IMAGE',
+          action: 'GENERATE_IMAGE',
           prompt,
           aspectRatio: kind === 'lookbook' ? 'social_story_9_16' : 'classic_4_3',
-          resolution: '2k',
         }),
       });
       const data = await res.json();
-      if (!data.success || !data.taskId) {
-        throw new Error(data.error || `Falha ao iniciar geração de ${label}.`);
-      }
-
-      let finalImageUrl: string | null = null;
-      for (let attempt = 0; attempt < 24; attempt++) {
-        await new Promise((r) => setTimeout(r, 3500));
-        const pollRes = await fetch(
-          `/api/atelier/magnific?action=task_status&taskId=${encodeURIComponent(
-            data.taskId
-          )}&endpointType=mystic`,
-          { cache: 'no-store' }
-        );
-        const pollData = await pollRes.json();
-        if (pollData.status === 'COMPLETED' && (pollData.savedLocalUrl || pollData.generatedUrls?.[0])) {
-          finalImageUrl = pollData.savedLocalUrl || pollData.generatedUrls[0];
-          break;
-        }
-        if (pollData.status === 'FAILED') {
-          throw new Error(`Geração de ${label} falhou na Magnific.`);
-        }
-      }
-
-      if (!finalImageUrl) {
-        throw new Error(`Tempo limite atingido na geração de ${label}. Tente novamente.`);
+      const finalImageUrl: string | null = data?.dataUrl || null;
+      if (!data.success || !finalImageUrl) {
+        throw new Error(data.error || `Falha ao gerar ${label} via Gemini IA.`);
       }
 
       const upRes = await fetch('/api/admin/product-grid', {

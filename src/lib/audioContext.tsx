@@ -95,7 +95,9 @@ export function AudioProvider({ children }: { children: React.ReactNode }) {
           globalIsPlaying = true;
           notifyListeners();
         })
-        .catch((err) => console.log("Global audio play failed:", err));
+        .catch(() => {
+          // Autoplay bloqueado pelo navegador antes de interação do usuário
+        });
     }
   };
 

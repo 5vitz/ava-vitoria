@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
+import { requireAdminSession } from '@/lib/adminAuth';
 
 const PARTNERS_CONFIG = [
   { username: "flavio", name: "Flávio", role: "01 · Jurídico & 02 · Financeiro" },
@@ -28,6 +29,8 @@ function formatDuration(start: Date, end: Date): string {
 }
 
 export async function GET() {
+  const authErr = await requireAdminSession();
+  if (authErr) return authErr;
   try {
     const now = new Date();
     const thresholdDate = new Date(now.getTime() - ONLINE_THRESHOLD_MS);

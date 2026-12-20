@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { buildCashflowSnapshot, getCurrentMonthKey } from '@/lib/cashflowEngine';
 import { getBlingConnectionStatus, listBlingNfes } from '@/lib/blingClient';
+import { requireAdminSession } from '@/lib/adminAuth';
 
 export const dynamic = 'force-dynamic';
 
@@ -92,6 +93,8 @@ async function buildLiveFinancialContext(monthKey: string): Promise<string> {
 }
 
 export async function GET() {
+  const authErr = await requireAdminSession();
+  if (authErr) return authErr;
   const apiKey = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || '';
   return NextResponse.json({
     success: true,
@@ -102,6 +105,8 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
+  const authErr = await requireAdminSession();
+  if (authErr) return authErr;
   try {
     const body = await req.json();
     const message = String(body.message || '').trim();

@@ -3,6 +3,7 @@ import fs from 'fs';
 import path from 'path';
 import { prisma } from '@/lib/db';
 import { computeSha256Hex, stampSha256OnBitcoin } from '@/lib/opentimestamps';
+import { requireAdminSession } from '@/lib/adminAuth';
 
 export const dynamic = 'force-dynamic';
 
@@ -55,6 +56,8 @@ function stripHeavyInlineForList(records: BlockchainArchiveEntry[]) {
 }
 
 export async function GET(req: Request) {
+  const authErr = await requireAdminSession();
+  if (authErr) return authErr;
   try {
     const { searchParams } = new URL(req.url);
     const downloadId = searchParams.get('downloadId');
@@ -110,6 +113,8 @@ export async function GET(req: Request) {
 }
 
 export async function POST(req: Request) {
+  const authErr = await requireAdminSession();
+  if (authErr) return authErr;
   try {
     const contentType = req.headers.get('content-type') || '';
     let label = '';

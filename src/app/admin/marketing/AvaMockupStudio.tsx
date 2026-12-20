@@ -42,13 +42,36 @@ import {
   rasterizeTextLayer,
 } from '@/lib/studio/layerRenderer';
 
-export interface LiveA3PreviewPayload {
-  dataUrl: string;
-  label: string;
-  widthPx: number;
-  heightPx: number;
-  side: 'front' | 'back';
-}
+import SavedMockupsTray from './studio/SavedMockupsTray';
+import StudioPhaseActionBar from './studio/StudioPhaseActionBar';
+import { saveCanvasPngWithPicker } from '@/lib/studio/studioImageExport';
+import {
+  LiveA3PreviewPayload,
+  LayerColorTint,
+  LogoLayerState,
+  ActiveStudioLayer,
+  StudioMode,
+  BlendModeOption,
+  ArtisticBgOption,
+  ArtisticGarmentAsset,
+  BLEND_MODE_OPTIONS,
+  CANVAS_W,
+  CANVAS_H,
+  CANVAS_DPR,
+  ZOOM_STEPS,
+  OFFICIAL_AVA_LOGO_URL,
+  ARTISTIC_GARMENT_SCALE,
+  EDITORIAL_ESTONADA_MODEL_PHOTOS,
+  computeUnionRect,
+  hslToRgb,
+  getSpectrumBandName,
+  prepareEditorialPhotoAssets,
+  prepareArtisticGarmentAssets,
+  buildDisplacedLayerCanvas,
+  drawGarmentBase,
+} from '@/lib/studio/studioCanvasPhysics';
+
+export type { LiveA3PreviewPayload };
 
 interface AvaMockupStudioProps {
   collectionName: string;
@@ -72,701 +95,6 @@ interface AvaMockupStudioProps {
   registeringBlockchain?: boolean;
 }
 
-type LayerColorTint = null | 'WHITE' | 'BLACK' | number;
-
-interface LogoLayerState {
-  src: string;
-  xPercent: number;
-  yPercent: number;
-  scalePercent: number;
-  autoContrast: boolean;
-  colorTint?: LayerColorTint;
-}
-
-type ActiveStudioLayer = 'art' | 'logo' | 'both';
-
-function computeUnionRect(
-  a: { x: number; y: number; w: number; h: number; cx: number; cy: number },
-  b: { x: number; y: number; w: number; h: number; cx: number; cy: number }
-) {
-  const minX = Math.min(a.x, b.x);
-  const minY = Math.min(a.y, b.y);
-  const maxX = Math.max(a.x + a.w, b.x + b.w);
-  const maxY = Math.max(a.y + a.h, b.y + b.h);
-  const w = maxX - minX;
-  const h = maxY - minY;
-  return { x: minX, y: minY, w, h, cx: minX + w / 2, cy: minY + h / 2 };
-}
-
-// Converte HSL (h: 0-360, s: 0-1, l: 0-1) para RGB (0-255) — zero dependências
-function hslToRgb(h: number, s: number, l: number): [number, number, number] {
-  const hue = ((h % 360) + 360) % 360;
-  const c = (1 - Math.abs(2 * l - 1)) * s;
-  const x = c * (1 - Math.abs(((hue / 60) % 2) - 1));
-  const m = l - c / 2;
-  let r1 = 0;
-  let g1 = 0;
-  let b1 = 0;
-  if (hue < 60) [r1, g1, b1] = [c, x, 0];
-  else if (hue < 120) [r1, g1, b1] = [x, c, 0];
-  else if (hue < 180) [r1, g1, b1] = [0, c, x];
-  else if (hue < 240) [r1, g1, b1] = [0, x, c];
-  else if (hue < 300) [r1, g1, b1] = [x, 0, c];
-  else [r1, g1, b1] = [c, 0, x];
-  return [
-    Math.round((r1 + m) * 255),
-    Math.round((g1 + m) * 255),
-    Math.round((b1 + m) * 255),
-  ];
-}
-
-function getSpectrumBandName(hue: number): string {
-  const h = ((hue % 360) + 360) % 360;
-  if (h < 18 || h >= 345) return 'Vermelho';
-  if (h < 45) return 'Laranja';
-  if (h < 72) return 'Amarelo / Ouro';
-  if (h < 155) return 'Verde';
-  if (h < 198) return 'Ciano / Turquesa';
-  if (h < 252) return 'Azul';
-  if (h < 292) return 'Índigo / Violeta';
-  return 'Magenta / Rosa';
-}
-
-type StudioMode = 'technical' | 'artistic';
-type BlendModeOption =
-  | 'source-over'
-  | 'multiply'
-  | 'overlay'
-  | 'soft-light'
-  | 'hard-light'
-  | 'screen';
-type ArtisticBgOption = 'offwhite' | 'white' | 'transparent';
-
-const BLEND_MODE_OPTIONS: Array<{ value: BlendModeOption; label: string; hint: string }> = [
-  { value: 'source-over', label: 'Normal', hint: 'Ideal para malhas escuras + Sombra do Tecido' },
-  { value: 'multiply', label: 'Multiplicação', hint: 'Rei para malhas claras (branco some)' },
-  { value: 'overlay', label: 'Sobreposição', hint: 'Realça contraste e textura das dobras' },
-  { value: 'soft-light', label: 'Luz Indireta', hint: 'Integração suave e vintage na fibra' },
-  { value: 'hard-light', label: 'Luz Direta', hint: 'Cores vibrantes com relevo pronunciado' },
-  { value: 'screen', label: 'Divisão (Screen)', hint: 'Ilumina a estampa sobre malhas escuras' },
-];
-
-// Dimensões lógicas do canvas do Studio (proporção 3:4) + DPR 3x (1800×2220) para nitidez até 400%
-const CANVAS_W = 600;
-const CANVAS_H = 740;
-const CANVAS_DPR = 3;
-const ZOOM_STEPS = [1, 1.6, 2.2, 2.8, 3.4, 4] as const;
-const OFFICIAL_AVA_LOGO_URL = '/imagens/LOGO-SEM-LIMITES-PRETO.svg';
-
-const ARTISTIC_GARMENT_SCALE = 2; // 1200×1480 para máxima nitidez de gola canelada e trama
-
-interface ArtisticGarmentAsset {
-  cutoutCanvas: HTMLCanvasElement; // 1200×1480 (2× Retina)
-  displacementMap: Float32Array; // 600×740 normalizado -1..+1 (relevo das dobras)
-  shadingCanvas: HTMLCanvasElement; // 1200×1480 mapa de luz/sombra centrado em 128
-  isEditorialPhoto?: boolean; // true = foto real de modelo (não tinge e não sobrepõe etiqueta no pescoço)
-}
-
-const EDITORIAL_ESTONADA_MODEL_PHOTOS: Record<string, { front: string; back: string }> = {
-  CHM: {
-    front: '/imagens/mockups/ava_model_estonada_chumbo_front.jpg',
-    back: '/imagens/mockups/ava_model_estonada_chumbo_back.jpg',
-  },
-  MAR: {
-    front: '/imagens/mockups/ava_model_estonada_marinho_front.jpg',
-    back: '/imagens/mockups/ava_model_estonada_marinho_back.jpg',
-  },
-  MUS: {
-    front: '/imagens/mockups/ava_model_estonada_verde_musgo_front.jpg',
-    back: '/imagens/mockups/ava_model_estonada_verde_musgo_back.jpg',
-  },
-  MRM: {
-    front: '/imagens/mockups/ava_model_estonada_marrom_front.jpg',
-    back: '/imagens/mockups/ava_model_estonada_marrom_back.jpg',
-  },
-  VUV: {
-    front: '/imagens/mockups/ava_model_estonada_uva_front.jpg',
-    back: '/imagens/mockups/ava_model_estonada_uva_back.jpg',
-  },
-};
-
-// Prepara foto editorial de modelo vestindo a camiseta (sem recorte de fundo, sem tingimento)
-// gerando Displacement Map + Shading Canvas calibrados exclusivamente pela luminância do torso da camiseta
-function prepareEditorialPhotoAssets(img: HTMLImageElement): ArtisticGarmentAsset | null {
-  const natW = img.naturalWidth || 900;
-  const natH = img.naturalHeight || 1200;
-  const hiW = CANVAS_W * ARTISTIC_GARMENT_SCALE;
-  const hiH = CANVAS_H * ARTISTIC_GARMENT_SCALE;
-
-  const cutoutCanvas = document.createElement('canvas');
-  cutoutCanvas.width = hiW;
-  cutoutCanvas.height = hiH;
-  const cCtx = cutoutCanvas.getContext('2d');
-  if (!cCtx) return null;
-
-  cCtx.imageSmoothingEnabled = true;
-  cCtx.imageSmoothingQuality = 'high';
-  // Amostra a cor exata do fundo da foto (pixel superior esquerdo) para transição 100% invisível nas laterais
-  let sampledBg = '#F3F1E8';
-  try {
-    const sampleC = document.createElement('canvas');
-    sampleC.width = 4;
-    sampleC.height = 4;
-    const sampleCtx = sampleC.getContext('2d');
-    if (sampleCtx) {
-      sampleCtx.drawImage(img, 0, 0, 4, 4, 0, 0, 4, 4);
-      const px = sampleCtx.getImageData(2, 2, 1, 1).data;
-      sampledBg = `rgb(${px[0]}, ${px[1]}, ${px[2]})`;
-    }
-  } catch {
-    // fallback #F3F1E8
-  }
-  cCtx.fillStyle = sampledBg;
-  cCtx.fillRect(0, 0, hiW, hiH);
-
-  // Conta geométrica exata para foto 864×1152 (3:4) em palco 600×740 (1:1 = 600×600):
-  // Topo dos dreads (6.9%) -> y=13px | Gola (34.7%) -> y=212px | Barra (86.4%) -> y=582px (cabe inteira no 1:1!)
-  const targetH = 715 * ARTISTIC_GARMENT_SCALE;
-  const scale = targetH / natH;
-  const drawW = Math.round(natW * scale);
-  const drawH = Math.round(natH * scale);
-  const drawX = Math.round((hiW - drawW) / 2);
-  const drawY = -Math.round(36 * ARTISTIC_GARMENT_SCALE);
-  cCtx.drawImage(img, drawX, drawY, drawW, drawH);
-
-  // Calcula luminância média exclusivamente na área do torso da camiseta (x: 30%..70%, y: 34%..78%)
-  const hiData = cCtx.getImageData(0, 0, hiW, hiH).data;
-  const x0 = Math.floor(hiW * 0.30);
-  const x1 = Math.floor(hiW * 0.70);
-  const y0 = Math.floor(hiH * 0.34);
-  const y1 = Math.floor(hiH * 0.78);
-  let lumSum = 0;
-  let lumCount = 0;
-  for (let y = y0; y < y1; y += 2) {
-    const row = y * hiW;
-    for (let x = x0; x < x1; x += 2) {
-      const p = (row + x) * 4;
-      lumSum += 0.299 * hiData[p] + 0.587 * hiData[p + 1] + 0.114 * hiData[p + 2];
-      lumCount++;
-    }
-  }
-  const meanLum = lumCount > 0 ? lumSum / lumCount : 110;
-
-  // Shading Canvas 2× Retina centrado em 128 (hard-light projeta luz e sombra das dobras reais sobre a tinta)
-  const shadingCanvas = document.createElement('canvas');
-  shadingCanvas.width = hiW;
-  shadingCanvas.height = hiH;
-  const sCtx = shadingCanvas.getContext('2d');
-  if (sCtx) {
-    const sImg = sCtx.createImageData(hiW, hiH);
-    const sData = sImg.data;
-    const hiTotal = hiW * hiH;
-    for (let i = 0; i < hiTotal; i++) {
-      const p = i * 4;
-      const l = 0.299 * hiData[p] + 0.587 * hiData[p + 1] + 0.114 * hiData[p + 2];
-      const normVal = Math.max(-1, Math.min(1, (l - meanLum) / 36));
-      const v = Math.max(0, Math.min(255, Math.round(128 + normVal * 82)));
-      sData[p] = v;
-      sData[p + 1] = v;
-      sData[p + 2] = v;
-      sData[p + 3] = 255;
-    }
-    sCtx.putImageData(sImg, 0, 0);
-  }
-
-  // Displacement Map 600×740 suavizado (2 passadas box-blur 3×3) para dobras fluidas sem ruído
-  const mapCanvas = document.createElement('canvas');
-  mapCanvas.width = CANVAS_W;
-  mapCanvas.height = CANVAS_H;
-  const mCtx = mapCanvas.getContext('2d');
-  const total = CANVAS_W * CANVAS_H;
-  const norm = new Float32Array(total);
-  if (mCtx) {
-    mCtx.drawImage(cutoutCanvas, 0, 0, CANVAS_W, CANVAS_H);
-    const mData = mCtx.getImageData(0, 0, CANVAS_W, CANVAS_H).data;
-    for (let i = 0; i < total; i++) {
-      const p = i * 4;
-      const l = 0.299 * mData[p] + 0.587 * mData[p + 1] + 0.114 * mData[p + 2];
-      norm[i] = Math.max(-1, Math.min(1, (l - meanLum) / 36));
-    }
-  }
-
-  const blurPass = (src: Float32Array): Float32Array => {
-    const out = new Float32Array(total);
-    for (let y = 1; y < CANVAS_H - 1; y++) {
-      const row = y * CANVAS_W;
-      for (let x = 1; x < CANVAS_W - 1; x++) {
-        const i = row + x;
-        out[i] =
-          (src[i - CANVAS_W - 1] +
-            src[i - CANVAS_W] +
-            src[i - CANVAS_W + 1] +
-            src[i - 1] +
-            src[i] +
-            src[i + 1] +
-            src[i + CANVAS_W - 1] +
-            src[i + CANVAS_W] +
-            src[i + CANVAS_W + 1]) /
-          9;
-      }
-    }
-    return out;
-  };
-  const displacementMap = blurPass(blurPass(norm));
-
-  return { cutoutCanvas, displacementMap, shadingCanvas, isEditorialPhoto: true };
-}
-
-// Recorta fundo branco puro da foto artística (BFS das bordas), faz auto-trim alinhado ao molde técnico
-// e gera cutoutCanvas 2× Retina + Displacement Map + Shading Canvas
-function prepareArtisticGarmentAssets(img: HTMLImageElement): ArtisticGarmentAsset | null {
-  const natW = img.naturalWidth || 900;
-  const natH = img.naturalHeight || 1200;
-
-  // Passo A: Recorte BFS na resolução nativa (ou limitada a 1600px) para preservar 100% dos pixels originais
-  const workScale = Math.min(1, 1600 / Math.max(natW, natH));
-  const wW = Math.max(1, Math.round(natW * workScale));
-  const wH = Math.max(1, Math.round(natH * workScale));
-
-  const workCanvas = document.createElement('canvas');
-  workCanvas.width = wW;
-  workCanvas.height = wH;
-  const wCtx = workCanvas.getContext('2d');
-  if (!wCtx) return null;
-  wCtx.drawImage(img, 0, 0, wW, wH);
-
-  const wImgData = wCtx.getImageData(0, 0, wW, wH);
-  const wData = wImgData.data;
-  const wTotal = wW * wH;
-
-  const visited = new Uint8Array(wTotal);
-  const queue = new Int32Array(wTotal);
-  let head = 0;
-  let tail = 0;
-
-  const isBgPixel = (idx: number) => {
-    const p = idx * 4;
-    const r = wData[p];
-    const g = wData[p + 1];
-    const b = wData[p + 2];
-    const maxC = Math.max(r, g, b);
-    const minC = Math.min(r, g, b);
-    return minC > 240 && maxC - minC < 14;
-  };
-
-  for (let x = 0; x < wW; x++) {
-    const topIdx = x;
-    const botIdx = (wH - 1) * wW + x;
-    if (isBgPixel(topIdx)) {
-      visited[topIdx] = 1;
-      queue[tail++] = topIdx;
-    }
-    if (isBgPixel(botIdx)) {
-      visited[botIdx] = 1;
-      queue[tail++] = botIdx;
-    }
-  }
-  for (let y = 1; y < wH - 1; y++) {
-    const leftIdx = y * wW;
-    const rightIdx = y * wW + (wW - 1);
-    if (isBgPixel(leftIdx)) {
-      visited[leftIdx] = 1;
-      queue[tail++] = leftIdx;
-    }
-    if (isBgPixel(rightIdx)) {
-      visited[rightIdx] = 1;
-      queue[tail++] = rightIdx;
-    }
-  }
-
-  while (head < tail) {
-    const curr = queue[head++];
-    const cx = curr % wW;
-    const cy = (curr - cx) / wW;
-    wData[curr * 4 + 3] = 0;
-
-    const neighbors = [
-      cx > 0 ? curr - 1 : -1,
-      cx < wW - 1 ? curr + 1 : -1,
-      cy > 0 ? curr - wW : -1,
-      cy < wH - 1 ? curr + wW : -1,
-    ];
-    for (let k = 0; k < 4; k++) {
-      const nb = neighbors[k];
-      if (nb >= 0 && !visited[nb] && isBgPixel(nb)) {
-        visited[nb] = 1;
-        queue[tail++] = nb;
-      }
-    }
-  }
-
-  // Recolhe 1px da borda (elimina artefatos JPEG quase-brancos) + 2 passadas Gaussian Smooth no Alpha
-  const alpha0 = new Uint8Array(wTotal);
-  for (let i = 0; i < wTotal; i++) alpha0[i] = wData[i * 4 + 3];
-
-  const eroded = new Uint8Array(alpha0);
-  for (let y = 1; y < wH - 1; y++) {
-    const row = y * wW;
-    for (let x = 1; x < wW - 1; x++) {
-      const idx = row + x;
-      if (alpha0[idx] > 0) {
-        if (
-          alpha0[idx - 1] === 0 ||
-          alpha0[idx + 1] === 0 ||
-          alpha0[idx - wW] === 0 ||
-          alpha0[idx + wW] === 0
-        ) {
-          eroded[idx] = 0;
-        }
-      }
-    }
-  }
-
-  const smoothAlphaPass = (src: Uint8Array): Uint8Array => {
-    const out = new Uint8Array(src);
-    for (let y = 1; y < wH - 1; y++) {
-      const row = y * wW;
-      for (let x = 1; x < wW - 1; x++) {
-        const i = row + x;
-        const c = src[i];
-        // Só suaviza na zona de contorno (vizinhos mistos)
-        const n1 = src[i - wW - 1];
-        const n2 = src[i - wW];
-        const n3 = src[i - wW + 1];
-        const n4 = src[i - 1];
-        const n6 = src[i + 1];
-        const n7 = src[i + wW - 1];
-        const n8 = src[i + wW];
-        const n9 = src[i + wW + 1];
-        if (
-          c === n1 &&
-          c === n2 &&
-          c === n3 &&
-          c === n4 &&
-          c === n6 &&
-          c === n7 &&
-          c === n8 &&
-          c === n9
-        ) {
-          continue;
-        }
-        // Kernel Gaussiano 3×3 (1,2,1 / 2,4,2 / 1,2,1) / 16
-        out[i] = Math.round(
-          (n1 + 2 * n2 + n3 + 2 * n4 + 4 * c + 2 * n6 + n7 + 2 * n8 + n9) / 16
-        );
-      }
-    }
-    return out;
-  };
-
-  const finalAlpha = smoothAlphaPass(smoothAlphaPass(eroded));
-
-  let minX = wW;
-  let minY = wH;
-  let maxX = 0;
-  let maxY = 0;
-  for (let y = 1; y < wH - 1; y++) {
-    const row = y * wW;
-    for (let x = 1; x < wW - 1; x++) {
-      const idx = row + x;
-      const a = finalAlpha[idx];
-      wData[idx * 4 + 3] = a;
-      if (a > 160) {
-        if (x < minX) minX = x;
-        if (x > maxX) maxX = x;
-        if (y < minY) minY = y;
-        if (y > maxY) maxY = y;
-      }
-    }
-  }
-  wCtx.putImageData(wImgData, 0, 0);
-
-  if (maxX <= minX || maxY <= minY) {
-    minX = 0;
-    minY = 0;
-    maxX = wW - 1;
-    maxY = wH - 1;
-  }
-
-  // Passo B: Re-enquadra a camiseta recortada em 2× Retina (1200×1480) alinhada à silhueta do molde técnico
-  const trimW = maxX - minX + 1;
-  const trimH = maxY - minY + 1;
-  const hiW = CANVAS_W * ARTISTIC_GARMENT_SCALE;
-  const hiH = CANVAS_H * ARTISTIC_GARMENT_SCALE;
-
-  const cutoutCanvas = document.createElement('canvas');
-  cutoutCanvas.width = hiW;
-  cutoutCanvas.height = hiH;
-  const hiCtx = cutoutCanvas.getContext('2d');
-  if (!hiCtx) return null;
-  hiCtx.imageSmoothingEnabled = true;
-  hiCtx.imageSmoothingQuality = 'high';
-
-  // Alinhamento preciso: gola no topo ~y=72, largura máxima ~544 (em coordenadas lógicas 600×740)
-  const targetMaxW = 548 * ARTISTIC_GARMENT_SCALE;
-  const targetMaxH = 610 * ARTISTIC_GARMENT_SCALE;
-  const fitScale = Math.min(targetMaxW / trimW, targetMaxH / trimH);
-  const dstW = trimW * fitScale;
-  const dstH = trimH * fitScale;
-  const dstX = (hiW - dstW) / 2;
-  const dstY = 66 * ARTISTIC_GARMENT_SCALE;
-  hiCtx.drawImage(workCanvas, minX, minY, trimW, trimH, dstX, dstY, dstW, dstH);
-
-  // Passo C: Shading Canvas 2× Retina (preserva micro-textura de malha e dobras sobre a tinta)
-  const hiData = hiCtx.getImageData(0, 0, hiW, hiH).data;
-  const hiTotal = hiW * hiH;
-  let lumSum = 0;
-  let lumCount = 0;
-  for (let i = 0; i < hiTotal; i += 4) {
-    const p = i * 4;
-    if (hiData[p + 3] > 180) {
-      lumSum += 0.299 * hiData[p] + 0.587 * hiData[p + 1] + 0.114 * hiData[p + 2];
-      lumCount++;
-    }
-  }
-  const meanLum = lumCount > 0 ? lumSum / lumCount : 225;
-
-  const shadingCanvas = document.createElement('canvas');
-  shadingCanvas.width = hiW;
-  shadingCanvas.height = hiH;
-  const sCtx = shadingCanvas.getContext('2d');
-  if (sCtx) {
-    const sImg = sCtx.createImageData(hiW, hiH);
-    const sData = sImg.data;
-    for (let i = 0; i < hiTotal; i++) {
-      const p = i * 4;
-      const a = hiData[p + 3];
-      if (a > 0) {
-        const l = 0.299 * hiData[p] + 0.587 * hiData[p + 1] + 0.114 * hiData[p + 2];
-        const normVal = Math.max(-1, Math.min(1, (l - meanLum) / 34));
-        const v = Math.max(0, Math.min(255, Math.round(128 + normVal * 78)));
-        sData[p] = v;
-        sData[p + 1] = v;
-        sData[p + 2] = v;
-        sData[p + 3] = a;
-      }
-    }
-    sCtx.putImageData(sImg, 0, 0);
-  }
-
-  // Passo D: Displacement Map em 600×740 suavizado (box-blur 3×3 × 2 passadas) para dobras fluidas sem ruído
-  const mapCanvas = document.createElement('canvas');
-  mapCanvas.width = CANVAS_W;
-  mapCanvas.height = CANVAS_H;
-  const mCtx = mapCanvas.getContext('2d');
-  const total = CANVAS_W * CANVAS_H;
-  const norm = new Float32Array(total);
-  if (mCtx) {
-    mCtx.drawImage(cutoutCanvas, 0, 0, CANVAS_W, CANVAS_H);
-    const mData = mCtx.getImageData(0, 0, CANVAS_W, CANVAS_H).data;
-    for (let i = 0; i < total; i++) {
-      const p = i * 4;
-      if (mData[p + 3] > 180) {
-        const l = 0.299 * mData[p] + 0.587 * mData[p + 1] + 0.114 * mData[p + 2];
-        norm[i] = Math.max(-1, Math.min(1, (l - meanLum) / 34));
-      }
-    }
-  }
-
-  const blurPass = (src: Float32Array): Float32Array => {
-    const out = new Float32Array(total);
-    for (let y = 1; y < CANVAS_H - 1; y++) {
-      const row = y * CANVAS_W;
-      for (let x = 1; x < CANVAS_W - 1; x++) {
-        const i = row + x;
-        out[i] =
-          (src[i - CANVAS_W - 1] +
-            src[i - CANVAS_W] +
-            src[i - CANVAS_W + 1] +
-            src[i - 1] +
-            src[i] +
-            src[i + 1] +
-            src[i + CANVAS_W - 1] +
-            src[i + CANVAS_W] +
-            src[i + CANVAS_W + 1]) /
-          9;
-      }
-    }
-    return out;
-  };
-  const displacementMap = blurPass(blurPass(norm));
-
-  return { cutoutCanvas, displacementMap, shadingCanvas };
-}
-
-// Aplica Displacement Map (filtro Deslocamento estilo Photoshop) em 3× Retina (CANVAS_DPR) para nitidez navalha!
-function buildDisplacedLayerCanvas(
-  source: HTMLImageElement | HTMLCanvasElement,
-  rect: { x: number; y: number; w: number; h: number },
-  displacementMap: Float32Array,
-  strengthPercent: number
-): { canvas: HTMLCanvasElement; drawX: number; drawY: number; drawW: number; drawH: number } {
-  const pad = 14;
-  const drawX = Math.floor(rect.x) - pad;
-  const drawY = Math.floor(rect.y) - pad;
-  const drawW = Math.max(4, Math.ceil(rect.w) + pad * 2);
-  const drawH = Math.max(4, Math.ceil(rect.h) + pad * 2);
-
-  // Renderiza em 3× Retina (CANVAS_DPR) para manter 100% da nitidez da Arte e da Logo até em zoom 400%
-  const dpr = CANVAS_DPR;
-  const outW = Math.round(drawW * dpr);
-  const outH = Math.round(drawH * dpr);
-
-  const srcCanvas = document.createElement('canvas');
-  srcCanvas.width = outW;
-  srcCanvas.height = outH;
-  const srcCtx = srcCanvas.getContext('2d');
-  if (!srcCtx) return { canvas: srcCanvas, drawX, drawY, drawW, drawH };
-  srcCtx.imageSmoothingEnabled = true;
-  srcCtx.imageSmoothingQuality = 'high';
-  srcCtx.drawImage(
-    source,
-    (rect.x - drawX) * dpr,
-    (rect.y - drawY) * dpr,
-    rect.w * dpr,
-    rect.h * dpr
-  );
-
-  if (strengthPercent <= 0) {
-    return { canvas: srcCanvas, drawX, drawY, drawW, drawH };
-  }
-
-  const srcData = srcCtx.getImageData(0, 0, outW, outH).data;
-  const outCanvas = document.createElement('canvas');
-  outCanvas.width = outW;
-  outCanvas.height = outH;
-  const outCtx = outCanvas.getContext('2d');
-  if (!outCtx) return { canvas: srcCanvas, drawX, drawY, drawW, drawH };
-
-  const outImg = outCtx.createImageData(outW, outH);
-  const dst = outImg.data;
-  const maxShiftPx = (strengthPercent / 100) * 10 * dpr; // deslocamento proporcional em pixels 3× Retina
-  const invDpr = 1 / dpr;
-
-  for (let y = 0; y < outH; y++) {
-    const cyF = drawY + y * invDpr;
-    const cy = cyF < 0 ? 0 : cyF >= CANVAS_H - 1 ? CANVAS_H - 1 : Math.floor(cyF);
-    const mapRow = cy * CANVAS_W;
-
-    for (let x = 0; x < outW; x++) {
-      const cxF = drawX + x * invDpr;
-      const cx = cxF < 0 ? 0 : cxF >= CANVAS_W - 1 ? CANVAS_W - 1 : Math.floor(cxF);
-      const disp = displacementMap[mapRow + cx];
-
-      const sx = x + disp * maxShiftPx;
-      const sy = y + disp * maxShiftPx * 0.75;
-
-      const x0 = Math.floor(sx);
-      const y0 = Math.floor(sy);
-      if (x0 < 0 || y0 < 0 || x0 >= outW - 1 || y0 >= outH - 1) continue;
-
-      const fx = sx - x0;
-      const fy = sy - y0;
-      const w00 = (1 - fx) * (1 - fy);
-      const w10 = fx * (1 - fy);
-      const w01 = (1 - fx) * fy;
-      const w11 = fx * fy;
-
-      const i00 = (y0 * outW + x0) * 4;
-      const i10 = i00 + 4;
-      const i01 = i00 + outW * 4;
-      const i11 = i01 + 4;
-
-      const a =
-        srcData[i00 + 3] * w00 +
-        srcData[i10 + 3] * w10 +
-        srcData[i01 + 3] * w01 +
-        srcData[i11 + 3] * w11;
-      if (a < 1) continue;
-
-      const dstIdx = (y * outW + x) * 4;
-      dst[dstIdx] = Math.round(
-        srcData[i00] * w00 + srcData[i10] * w10 + srcData[i01] * w01 + srcData[i11] * w11
-      );
-      dst[dstIdx + 1] = Math.round(
-        srcData[i00 + 1] * w00 + srcData[i10 + 1] * w10 + srcData[i01 + 1] * w01 + srcData[i11 + 1] * w11
-      );
-      dst[dstIdx + 2] = Math.round(
-        srcData[i00 + 2] * w00 + srcData[i10 + 2] * w10 + srcData[i01 + 2] * w01 + srcData[i11 + 2] * w11
-      );
-      dst[dstIdx + 3] = Math.round(a);
-    }
-  }
-
-  outCtx.putImageData(outImg, 0, 0);
-  return { canvas: outCanvas, drawX, drawY, drawW, drawH };
-}
-
-function drawGarmentBase(
-  ctx: CanvasRenderingContext2D,
-  colorHex: string,
-  silhouette: 'tshirt' | 'cropped' | 'cap' | 'hoodie',
-  side: 'front' | 'back'
-) {
-  ctx.save();
-  ctx.clearRect(0, 0, CANVAS_W, CANVAS_H);
-
-  // Fundo neutro de estúdio
-  ctx.fillStyle = '#F7F7FA';
-  ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
-
-  ctx.beginPath();
-  if (silhouette === 'cap') {
-    ctx.moveTo(150, 380);
-    ctx.quadraticCurveTo(150, 195, 300, 190);
-    ctx.quadraticCurveTo(450, 195, 450, 380);
-    ctx.quadraticCurveTo(490, 420, 430, 445);
-    ctx.quadraticCurveTo(300, 465, 170, 445);
-    ctx.quadraticCurveTo(110, 420, 150, 380);
-  } else {
-    const hemY = silhouette === 'cropped' ? 495 : 675;
-    ctx.moveTo(235, 86);
-    if (side === 'front') {
-      ctx.quadraticCurveTo(300, 138, 365, 86);
-    } else {
-      ctx.quadraticCurveTo(300, 102, 365, 86);
-    }
-    ctx.lineTo(445, 112);
-    ctx.lineTo(548, 222);
-    ctx.lineTo(486, 286);
-    ctx.lineTo(445, 245);
-    ctx.lineTo(445, hemY);
-    ctx.lineTo(155, hemY);
-    ctx.lineTo(155, 245);
-    ctx.lineTo(114, 286);
-    ctx.lineTo(52, 222);
-    ctx.lineTo(155, 112);
-    ctx.closePath();
-  }
-
-  ctx.fillStyle = colorHex;
-  ctx.fill();
-
-  ctx.clip();
-  const grad = ctx.createLinearGradient(80, 90, 520, 680);
-  grad.addColorStop(0, 'rgba(255, 255, 255, 0.14)');
-  grad.addColorStop(0.45, 'rgba(0, 0, 0, 0.00)');
-  grad.addColorStop(1, 'rgba(0, 0, 0, 0.22)');
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
-
-  if (silhouette !== 'cap') {
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
-    ctx.lineWidth = 4;
-    ctx.beginPath();
-    ctx.moveTo(235, 86);
-    ctx.quadraticCurveTo(300, side === 'front' ? 142 : 106, 365, 86);
-    ctx.stroke();
-  }
-
-  ctx.restore();
-
-  ctx.save();
-  ctx.strokeStyle = 'rgba(0, 0, 0, 0.25)';
-  ctx.lineWidth = 1.5;
-  ctx.stroke();
-  ctx.restore();
-}
 
 export default function AvaMockupStudio({
   collectionName,
@@ -2221,63 +1549,6 @@ export default function AvaMockupStudio({
     ctx.restore();
   }, [drawScene, previewColor.hex, activeSide, showRedGuide]);
 
-  // Salva PNG abrindo janela "Salvar como..." ANTES do render pesado (garante 100% de ativação do gesto de clique no Chrome/Edge/Brave)
-  const saveCanvasPngWithPicker = useCallback(
-    async (
-      buildCanvas: () => HTMLCanvasElement | null,
-      suggestedName: string
-    ): Promise<'saved' | 'cancelled' | 'fallback' | 'empty'> => {
-      const pickerFn = (
-        window as unknown as {
-          showSaveFilePicker?: (opts: {
-            suggestedName?: string;
-            types?: Array<{ description: string; accept: Record<string, string[]> }>;
-          }) => Promise<{
-            createWritable: () => Promise<{
-              write: (data: Blob) => Promise<void>;
-              close: () => Promise<void>;
-            }>;
-          }>;
-        }
-      ).showSaveFilePicker;
-
-      if (typeof pickerFn === 'function') {
-        try {
-          // Abre a janela "Salvar como..." imediatamente no clique do usuário (antes de gerar 3508×4961 px)
-          const fileHandle = await pickerFn({
-            suggestedName,
-            types: [{ description: 'Imagem PNG Transparente', accept: { 'image/png': ['.png'] } }],
-          });
-          const canvas = buildCanvas();
-          if (!canvas) return 'empty';
-          const blob = await new Promise<Blob | null>((resolve) =>
-            canvas.toBlob((b) => resolve(b), 'image/png')
-          );
-          if (!blob) throw new Error('Falha ao gerar PNG.');
-          const writable = await fileHandle.createWritable();
-          await writable.write(blob);
-          await writable.close();
-          return 'saved';
-        } catch (err: unknown) {
-          if (err && typeof err === 'object' && 'name' in err && (err as { name?: string }).name === 'AbortError') {
-            return 'cancelled';
-          }
-          // Se o navegador bloquear o picker (ex.: política ou contexto não-HTTPS), cai no download padrão
-        }
-      }
-
-      const canvas = buildCanvas();
-      if (!canvas) return 'empty';
-      const url = canvas.toDataURL('image/png');
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = suggestedName;
-      a.click();
-      return 'fallback';
-    },
-    []
-  );
-
   const buildFramedMockupCanvas = useCallback(
     (mode: StudioMode, aspect: '9:16' | '1:1'): HTMLCanvasElement | null => {
       const outW = CANVAS_W * CANVAS_DPR; // 1800px
@@ -3186,9 +2457,10 @@ export default function AvaMockupStudio({
     setStatusMsg(null);
   };
 
-  const handleSaveAppliedMockup = async () => {
+  const handleSaveAppliedMockup = async (stage: 'intermediate' | 'final' = 'final') => {
+    const stageLabel = stage === 'intermediate' ? 'Arte Intermediária' : 'Arte Final';
     if (!effectiveArtworkImageUrl && !logoLayers.front && !logoLayers.back && !hasAnyExtraLayers) {
-      setStatusMsg('Aplique uma arte, texto ou camada no Palco antes de salvar a Arte Final.');
+      setStatusMsg(`Aplique uma arte, texto ou camada no Palco antes de salvar a ${stageLabel}.`);
       return;
     }
     setSavingAppliedMockup(true);
@@ -3204,6 +2476,7 @@ export default function AvaMockupStudio({
           action: 'SAVE_APPLIED_MOCKUP',
           previewThumbDataUrl,
           preset: {
+            stage,
             name: finalName,
             artworkId,
             artworkCode,
@@ -3234,8 +2507,8 @@ export default function AvaMockupStudio({
         if (data.savedMockup?.id) setSelectedSavedMockupId(data.savedMockup.id);
         setSavedMockupName(finalName);
 
-        // Processo jurídico automático nos bastidores: gera SHA-256 da Arte Final aprovada e protocola no Depto 01 · Jurídico
-        if (onRegisterBlockchain) {
+        // Processo jurídico automático APENAS na aprovação da Arte Final (nunca em rascunho Intermediário)
+        if (stage === 'final' && onRegisterBlockchain) {
           const w = supplierTemplate.exportWidthPx || 3508;
           const h = supplierTemplate.exportHeightPx || 4961;
           const sheet = renderA3SheetCanvas(w, h);
@@ -3247,12 +2520,17 @@ export default function AvaMockupStudio({
           }
         }
 
-        setStatusMsg(data.message || `Arte Final "${finalName}" salva com sucesso.`);
+        setStatusMsg(
+          data.message ||
+            (stage === 'intermediate'
+              ? `Arte Intermediária "${finalName}" salva (rascunho editável — pronto para continuar depois).`
+              : `Arte Final "${finalName}" aprovada e protocolada no Jurídico com SHA-256.`)
+        );
       } else {
-        setStatusMsg(data.error || 'Erro ao salvar Arte Final.');
+        setStatusMsg(data.error || `Erro ao salvar ${stageLabel}.`);
       }
     } catch {
-      setStatusMsg('Erro de conexão ao salvar Arte Final.');
+      setStatusMsg(`Erro de conexão ao salvar ${stageLabel}.`);
     } finally {
       setSavingAppliedMockup(false);
     }
@@ -4584,224 +3862,91 @@ export default function AvaMockupStudio({
             </div>
           )}
 
-          {/* Ações Decisórias do Palco (alinhadas à base do Palco para equilíbrio visual) */}
-          <div className={styles.flexRowStart} style={{ marginTop: 'auto', paddingTop: '8px', gap: '10px', flexWrap: 'wrap' }}>
-            <button
-              type="button"
-              disabled={
-                savingAppliedMockup ||
-                savingGrid ||
-                (!effectiveArtworkImageUrl && !logoLayers.front && !logoLayers.back && !hasAnyExtraLayers)
+          {/* Barra Padronizada de Ações da Fase (Posição fixa igual nas 3 interfaces) */}
+          <div style={{ marginTop: 'auto' }}>
+            <StudioPhaseActionBar
+              phaseLabel="Fase 2/3 · Palco"
+              centerSlot={
+                <>
+                  {studioMode === 'technical' ? (
+                    <>
+                      <button
+                        type="button"
+                        disabled={savingGrid || (!effectiveArtworkImageUrl && !logoLayers.front && !logoLayers.back && !hasAnyExtraLayers)}
+                        onClick={handleApplyToMixAndSaveGrid}
+                        className={styles.btnSecondary}
+                        title="Gera a Grade da coleção (SKUs Dimona + Mockups 9:16)"
+                      >
+                        {savingGrid
+                          ? 'Gerando Grade...'
+                          : `Gerar Grade (${totalVariationsPreview} SKUs)`}
+                      </button>
+
+                      <button
+                        type="button"
+                        disabled={!effectiveArtworkImageUrl && !logoLayers.front && !logoLayers.back && !hasAnyExtraLayers}
+                        onClick={() => handleDownloadFramedMockupPng('technical')}
+                        className={styles.btnSecondary}
+                        title={`Exporta o mockup atual no formato ${stageAspect} sem o tracejado`}
+                      >
+                        Baixar Mockup ({stageAspect})
+                      </button>
+                    </>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={!effectiveArtworkImageUrl && !logoLayers.front && !logoLayers.back && !hasAnyExtraLayers}
+                      onClick={() => handleDownloadFramedMockupPng('artistic')}
+                      className={styles.btnSecondary}
+                      title={`Exporta o mockup artístico no formato ${stageAspect} sem o tracejado`}
+                    >
+                      Baixar Artístico ({stageAspect})
+                    </button>
+                  )}
+
+                  <button
+                    type="button"
+                    disabled={savingGrid}
+                    onClick={handleClearMockup}
+                    className={styles.btnSecondary}
+                    title="Limpa a arte e camadas do Palco mantendo você nesta tela"
+                  >
+                    Limpar Palco
+                  </button>
+                </>
               }
-              onClick={handleSaveAppliedMockup}
-              className={styles.btnPrimary}
-              title="Ato decisório: aprova e salva a Arte Final (1 ou N camadas + posição + cores), gera SHA-256 e protocola no Jurídico"
-            >
-              {savingAppliedMockup ? 'Salvando Arte Final...' : 'Salvar Arte Final'}
-            </button>
-
-            {studioMode === 'technical' ? (
-              <>
-                <button
-                  type="button"
-                  disabled={savingGrid || (!effectiveArtworkImageUrl && !logoLayers.front && !logoLayers.back && !hasAnyExtraLayers)}
-                  onClick={handleApplyToMixAndSaveGrid}
-                  className={styles.btnSecondary}
-                  title="Gera a Grade da coleção sempre no padrão 9:16 da Vitrine"
-                >
-                  {savingGrid
-                    ? 'Gerando Mockups & Gravando Grade...'
-                    : `Aplicar & Gerar Grade (${totalVariationsPreview} variações)`}
-                </button>
-
-                <button
-                  type="button"
-                  disabled={!effectiveArtworkImageUrl && !logoLayers.front && !logoLayers.back && !hasAnyExtraLayers}
-                  onClick={() => handleDownloadFramedMockupPng('technical')}
-                  className={styles.btnSecondary}
-                  title={`Exporta o mockup atual no formato ${stageAspect} (${stageAspect === '1:1' ? '1800×1800' : '1800×3200'} PNG) sem o tracejado`}
-                >
-                  Baixar Mockup ({stageAspect})
-                </button>
-              </>
-            ) : (
-              <button
-                type="button"
-                disabled={!effectiveArtworkImageUrl && !logoLayers.front && !logoLayers.back && !hasAnyExtraLayers}
-                onClick={() => handleDownloadFramedMockupPng('artistic')}
-                className={styles.btnSecondary}
-                title={`Exporta o mockup artístico no formato ${stageAspect} (${stageAspect === '1:1' ? '1800×1800' : '1800×3200'} PNG) sem o tracejado`}
-              >
-                Baixar Mockup Artístico ({stageAspect})
-              </button>
-            )}
-
-            <button
-              type="button"
-              disabled={savingGrid}
-              onClick={handleClearMockup}
-              className={styles.btnSecondary}
-              title="Limpa a arte e a logo do Palco mantendo você nesta tela para refazer o mockup"
-            >
-              Limpar Palco
-            </button>
+              secondarySaveAction={{
+                label: savingAppliedMockup ? 'Salvando...' : 'Salvar Arte Intermediária',
+                onClick: () => void handleSaveAppliedMockup('intermediate'),
+                disabled:
+                  savingAppliedMockup ||
+                  savingGrid ||
+                  (!effectiveArtworkImageUrl && !logoLayers.front && !logoLayers.back && !hasAnyExtraLayers),
+                title: 'Salva o rascunho completo com todas as camadas editáveis para continuar depois (sem protocolar no Jurídico)',
+              }}
+              primaryAction={{
+                label: savingAppliedMockup ? 'Aprovando...' : 'Aprovar Arte Final',
+                onClick: () => void handleSaveAppliedMockup('final'),
+                disabled:
+                  savingAppliedMockup ||
+                  savingGrid ||
+                  (!effectiveArtworkImageUrl && !logoLayers.front && !logoLayers.back && !hasAnyExtraLayers),
+                title: 'Aprova a Arte Final, gera o SHA-256 da prancha A3 300 DPI e protocola automaticamente no Depto 01 · Jurídico',
+              }}
+            />
           </div>
 
           {statusMsg && <div className={studioStyles.stepMeta}>{statusMsg}</div>}
         </div>
       </div>
 
-      {/* CARD PRÓPRIO EM FORMA DE LISTA: 10 ÚLTIMAS ARTES FINAIS SALVAS */}
-      <div
-        style={{
-          marginTop: '14px',
-          border: '1px solid rgba(0,0,0,0.12)',
-          borderRadius: '4px',
-          padding: '12px 14px',
-          background: '#FAFAFC',
-          display: 'flex',
-          flexDirection: 'column',
-          gap: '10px',
-        }}
-      >
-        <div className={styles.flexRowBetween} style={{ gap: '8px', flexWrap: 'wrap' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-            <span style={{ fontSize: '12px', fontWeight: 700, color: '#1D1D1F' }}>
-              Artes Finais Salvas ({savedMockups.length}/10)
-            </span>
-            <span style={{ fontSize: '11px', color: '#52525B' }}>
-              10 últimas · versões mais antigas ficam na Central de Arquivos
-            </span>
-          </div>
-          {savedMockups.length > 0 && (
-            <input
-              type="text"
-              value={savedMockupSearch}
-              onChange={(e) => setSavedMockupSearch(e.target.value)}
-              placeholder="Filtrar por nome, código ou cor..."
-              className={styles.inputField}
-              style={{ width: '210px', fontSize: '11px', padding: '4px 8px' }}
-            />
-          )}
-        </div>
-
-        {(() => {
-          const q = savedMockupSearch.trim().toLowerCase();
-          const filteredMockups = q
-            ? savedMockups.filter(
-                (m) =>
-                  m.name.toLowerCase().includes(q) ||
-                  m.artworkCode.toLowerCase().includes(q) ||
-                  m.modelLabel.toLowerCase().includes(q) ||
-                  m.previewColorName.toLowerCase().includes(q)
-              )
-            : savedMockups;
-
-          if (filteredMockups.length === 0) {
-            return (
-              <span style={{ fontSize: '11.5px', color: '#52525B' }}>
-                {savedMockups.length === 0
-                  ? 'Nenhuma Arte Final salva ainda. Aprove a composição no Palco e clique em "Salvar Arte Final".'
-                  : 'Nenhuma Arte Final encontrada com esse filtro.'}
-              </span>
-            );
-          }
-
-          return (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-              {filteredMockups.slice(0, 10).map((m) => {
-                const isActive = selectedSavedMockupId === m.id;
-                const savedDate = new Date(m.savedAt).toLocaleString('pt-BR', {
-                  day: '2-digit',
-                  month: '2-digit',
-                  hour: '2-digit',
-                  minute: '2-digit',
-                });
-                return (
-                  <div
-                    key={m.id}
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      gap: '10px',
-                      flexWrap: 'wrap',
-                      padding: '7px 10px',
-                      borderRadius: '4px',
-                      background: isActive ? 'rgba(220, 38, 38, 0.06)' : '#FFFFFF',
-                      border: isActive
-                        ? '1px solid rgba(220, 38, 38, 0.40)'
-                        : '1px solid rgba(0,0,0,0.09)',
-                    }}
-                  >
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
-                      {m.previewThumbUrl && (
-                        <img
-                          src={m.previewThumbUrl}
-                          alt={m.name}
-                          style={{
-                            width: '34px',
-                            height: '42px',
-                            objectFit: 'contain',
-                            borderRadius: '3px',
-                            border: '1px solid rgba(0,0,0,0.12)',
-                            background: '#F5F5F8',
-                            flexShrink: 0,
-                          }}
-                        />
-                      )}
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: '1px' }}>
-                        <span style={{ fontSize: '12px', fontWeight: 700, color: '#1D1D1F' }}>
-                          {m.name}
-                        </span>
-                        <span style={{ fontSize: '11px', color: '#52525B' }}>
-                          {m.artworkCode} · {m.previewColorName} · {savedDate}
-                        </span>
-                      </div>
-                    </div>
-
-                    <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
-                      <button
-                        type="button"
-                        onClick={() => handleRestoreAppliedMockup(m.id)}
-                        className={styles.btnSecondary}
-                        style={{ padding: '4px 10px', fontSize: '11px' }}
-                      >
-                        Carregar no Palco
-                      </button>
-                      {isActive && (
-                        <button
-                          type="button"
-                          onClick={handleDownloadFactoryA3Png}
-                          className={styles.btnSecondary}
-                          style={{ padding: '4px 10px', fontSize: '11px' }}
-                          title="Baixa o PNG transparente A3 300 DPI desta Arte Final para conferência no computador"
-                        >
-                          Baixar PNG
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        onClick={() => handleDeleteAppliedMockup(m.id)}
-                        className={styles.btnSecondary}
-                        style={{
-                          padding: '4px 9px',
-                          fontSize: '11px',
-                          color: '#991B1B',
-                          borderColor: 'rgba(220, 38, 38, 0.35)',
-                        }}
-                        title="Excluir esta Arte Final da lista"
-                      >
-                        Excluir
-                      </button>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          );
-        })()}
-      </div>
+      <SavedMockupsTray
+        savedMockups={savedMockups}
+        selectedSavedMockupId={selectedSavedMockupId}
+        onRestore={handleRestoreAppliedMockup}
+        onDownloadFactoryPng={handleDownloadFactoryA3Png}
+        onDelete={handleDeleteAppliedMockup}
+      />
     </div>
   );
 }

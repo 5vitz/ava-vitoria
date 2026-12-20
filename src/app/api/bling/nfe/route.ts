@@ -5,12 +5,15 @@ import {
   getBlingConnectionStatus,
   listBlingNfes,
 } from '@/lib/blingClient';
+import { requireAdminSession } from '@/lib/adminAuth';
 
 export const dynamic = 'force-dynamic';
 
 const WORKFLOW_SETTINGS_KEY = 'ava_corporate_workflow_v1';
 
 export async function GET() {
+  const authErr = await requireAdminSession();
+  if (authErr) return authErr;
   try {
     const status = await getBlingConnectionStatus();
     if (!status.connected) {
@@ -39,6 +42,8 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
+  const authErr = await requireAdminSession();
+  if (authErr) return authErr;
   try {
     const body = await req.json();
     const {

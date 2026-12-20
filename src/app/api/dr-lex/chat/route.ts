@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { requireAdminSession } from '@/lib/adminAuth';
 
 export const dynamic = 'force-dynamic';
 
@@ -30,6 +31,8 @@ Diretrizes de Resposta:
 const GEMINI_MODELS = ['gemini-3.5-flash-lite', 'gemini-3.5-flash', 'gemini-3-flash-preview'];
 
 export async function GET() {
+  const authErr = await requireAdminSession();
+  if (authErr) return authErr;
   const apiKey = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || '';
   return NextResponse.json({
     success: true,
@@ -45,6 +48,8 @@ interface ChatTurn {
 }
 
 export async function POST(req: Request) {
+  const authErr = await requireAdminSession();
+  if (authErr) return authErr;
   try {
     const body = await req.json();
     const message = String(body.message || '').trim();

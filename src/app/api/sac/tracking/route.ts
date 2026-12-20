@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
+import { requireAdminSession } from '@/lib/adminAuth';
 
 export const dynamic = "force-dynamic";
 
@@ -135,6 +136,8 @@ function formatBrtDateOnly(isoString: string): string {
 }
 
 export async function GET(req: Request) {
+  const authErr = await requireAdminSession();
+  if (authErr) return authErr;
   try {
     const { searchParams } = new URL(req.url);
     let clientId = searchParams.get("clientId") || DEFAULT_CLIENT_ID;
