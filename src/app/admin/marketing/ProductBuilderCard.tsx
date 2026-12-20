@@ -1710,7 +1710,7 @@ export default function ProductBuilderCard({
             </div>
 
             <div className={studioStyles.artTypeBar} style={{ gap: '6px' }}>
-              {(isImageOrigin
+              {(creationOrigin !== 'import' && creationOrigin !== 'create_phrase'
                 ? ([
                     { id: 'briefing', label: '1 · Origem da Arte' },
                     { id: 'prompt', label: '2 · Prompt to Image' },
@@ -1790,7 +1790,10 @@ export default function ProductBuilderCard({
                   <div style={{ display: 'flex', gap: '8px', width: '100%' }}>
                     <button
                       type="button"
-                      onClick={() => setCreationOrigin('create_image')}
+                      onClick={() => {
+                        setCreationOrigin('create_image');
+                        setActiveBuilderTab('prompt');
+                      }}
                       className={`${studioStyles.artTypeBtn} ${
                         creationOrigin === 'create_image' ? studioStyles.artTypeBtnActive : ''
                       }`}
@@ -1920,8 +1923,18 @@ export default function ProductBuilderCard({
               </div>
             )}
 
+          </div>
+
+          {/* ABA 2 · PROMPT & CRIAÇÃO IA (PASSOS 4 E 5) */}
+          <div
+            style={{
+              display: activeBuilderTab === 'prompt' ? 'flex' : 'none',
+              flexDirection: 'column',
+              gap: '14px',
+            }}
+          >
             {/* CAMINHO A: CRIAR IMAGEM (PROMPT TO IMAGE) */}
-            {creationOrigin === 'create_image' && (
+            {creationOrigin !== 'recreate_image' && (
               <>
                 <div className={studioStyles.stepBlock}>
                   <div className={studioStyles.stepHeader}>
@@ -2194,28 +2207,12 @@ export default function ProductBuilderCard({
                           Referência selecionada: <strong>{selectedRef.title}</strong>
                         </span>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => setActiveBuilderTab('prompt')}
-                        className={styles.btnPrimary}
-                      >
-                        Avançar para Prompt to Image ➔
-                      </button>
                     </div>
                   )}
                 </div>
               </>
             )}
-          </div>
 
-          {/* ABA 2 · PROMPT & CRIAÇÃO IA (PASSOS 4 E 5) */}
-          <div
-            style={{
-              display: activeBuilderTab === 'prompt' ? 'flex' : 'none',
-              flexDirection: 'column',
-              gap: '14px',
-            }}
-          >
           {/* PASSO 4 · CRIAÇÃO DO PROMPT DE LEITURA (APENAS NO MODO CRIAR — OCULTO EM RECRIAR) */}
           {creationOrigin !== 'recreate_image' && (
           <div className={studioStyles.stepBlock}>

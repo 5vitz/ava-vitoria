@@ -79,7 +79,7 @@ async function main() {
     if (fs.existsSync(mediaDir)) {
       const files = fs.readdirSync(mediaDir);
       for (const f of files) {
-        if (/^(art|applied)[_-].*\.(png|jpg|jpeg|webp)$/i.test(f)) {
+        if (/^(art|applied|typo)/i.test(f) && /\.(png|jpg|jpeg|webp)$/i.test(f)) {
           fs.mkdirSync(mediaBackupDir, { recursive: true });
           fs.renameSync(path.join(mediaDir, f), path.join(mediaBackupDir, f));
           movedCount++;
