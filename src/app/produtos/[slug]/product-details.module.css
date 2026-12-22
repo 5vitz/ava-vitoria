@@ -3,26 +3,29 @@
   width: 100%;
   min-height: 100vh;
   color: #000000;
-  padding-bottom: 60px;
+  padding-bottom: 0;
 }
 
 .container {
-  max-width: 1200px;
+  max-width: none;
   width: 100%;
-  margin: 0 auto;
-  padding: 65px 20px 40px 20px;
+  margin: 0;
+  padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 30px;
+  gap: 0;
 }
 
-/* Grid Unificado de 2 Colunas (Proporção editorial High Company: galeria ampla à esquerda + compra compacta fixa à direita) */
+/* Grid Unificado de 2 Colunas (100% full-bleed horizontal: galeria ampla à esquerda + compra fixa à direita) */
 .unifiedGrid {
   display: grid;
   grid-template-columns: minmax(0, 1.32fr) minmax(340px, 0.95fr);
   gap: 1px;
   background: rgba(0, 0, 0, 0.12);
-  border: 1px solid rgba(0, 0, 0, 0.12);
+  border-top: 1px solid rgba(0, 0, 0, 0.12);
+  border-bottom: 1px solid rgba(0, 0, 0, 0.12);
+  border-left: none;
+  border-right: none;
   align-items: stretch;
   width: 100%;
 }

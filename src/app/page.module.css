@@ -105,7 +105,7 @@
 }
 
 .collectionSection {
-  padding: 30px 32px 40px 32px; /* Padding superior refinado para o título abaixo do cabeçalho preto */
+  padding: 30px 0 40px 0; /* 100% da extensão horizontal sem sobras laterais */
   display: flex;
   flex-direction: column;
   gap: 30px;
@@ -114,7 +114,7 @@
 
 @media (max-width: 768px) {
   .collectionSection {
-    padding: 20px 16px 30px 16px;
+    padding: 20px 0 30px 0;
     gap: 20px;
   }
 }
@@ -125,13 +125,12 @@
   align-items: center;
   border-top: none;
   border-bottom: none; /* Linha removida */
-  padding-top: 10px;
-  padding-bottom: 15px;
-  max-width: min(1680px, calc((100vh - 160px) * (9 / 16) * 3 + 240px)); /* Largura dinâmica fluida alinhada com o padding interno */
+  padding: 10px 24px 15px 24px;
+  max-width: none;
   width: 100%;
-  margin: 0 auto; /* Centraliza no mesmo alinhamento do grid */
-  transition: max-width 0.3s ease;
+  margin: 0;
   text-align: center;
+  box-sizing: border-box;
 }
 
 .sectionTitle {
@@ -179,18 +178,20 @@
   border-bottom: 1px dashed var(--color-accent);
 }
 
-/* GRID DE 3 COLUNAS - VITRINE EDITORIAL COM BORDAS COMPARTILHADAS (4 LINHAS VERTICAIS) */
+/* GRID DE 3 COLUNAS - VITRINE EDITORIAL 100% FULL-BLEED HORIZONTAL */
 .grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 1px; /* O gap de 1px funciona como a linha divisória compartilhada única */
   background: rgba(0, 0, 0, 0.12); /* Cor da linha cinza sutil compartilhada */
-  border: 1px solid rgba(0, 0, 0, 0.12); /* Bordas externas da vitrine (Linha 1 e Linha 4) */
+  border-top: 1px solid rgba(0, 0, 0, 0.12);
+  border-bottom: 1px solid rgba(0, 0, 0, 0.12);
+  border-left: none;
+  border-right: none;
   justify-content: center;
-  max-width: min(1680px, calc((100vh - 160px) * (9 / 16) * 3 + 240px)); /* Ampliação proporcional incluindo o padding das células */
+  max-width: none;
   width: 100%;
-  margin: 0 auto;
-  transition: max-width 0.3s ease;
+  margin: 0;
 }
 
 /* Item do Grid */
