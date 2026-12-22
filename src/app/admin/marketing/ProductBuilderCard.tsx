@@ -91,13 +91,18 @@ export default function ProductBuilderCard({
 }: ProductBuilderCardProps) {
   const [openCard, setOpenCard] = useState(false);
 
-  // Passo 1 · Identidade Única (Nome obrigatório = Nome da Camisa + Código Sequencial Automático A001, A002...)
+  // Passo 1 · Identidade Única (Nome da Arte + Código Sequencial Automático A001, A002... + Trava Somente Leitura / Renomear)
   const [artType, setArtType] = useState<PrimaryArtType>('GEOMETRIC');
   const [nextArtworkCode, setNextArtworkCode] = useState('A001');
   const [artworkCode, setArtworkCode] = useState('A001');
   const [artworkTitle, setArtworkTitle] = useState('');
   const [identityReservedFor, setIdentityReservedFor] = useState<string>('');
   const [reservingIdentity, setReservingIdentity] = useState(false);
+  const [isNameLocked, setIsNameLocked] = useState(false);
+  const [isRenaming, setIsRenaming] = useState(false);
+  const [renameBackupTitle, setRenameBackupTitle] = useState('');
+  const [showSavedArtsPicker, setShowSavedArtsPicker] = useState(false);
+  const savedArtsPickerRef = useRef<HTMLDivElement | null>(null);
 
   // Passo 3 · Referência (Busca Pública Openverse/Wikimedia + Upload Local + Paginação/Fechar)
   const [searchTerm, setSearchTerm] = useState('op art geometric monochrome');
@@ -343,18 +348,43 @@ export default function ProductBuilderCard({
     }
   }, [autoCompiledPrompt, promptDirty]);
 
-  // Ao trocar Tipo de Arte, liga/desliga automaticamente o bloco opcional de Tipografia
-  // Reserva/valida Identidade Única no PostgreSQL (só consome o contador +1 quando existe arte real!)
-  const ensureArtworkIdentity = async (silentEmpty = false, checkOnly = false): Promise<boolean> => {
+  // Fecha o menu flutuante de Recuperar Arte Inicial ao clicar fora ou pressionar ESC
+  useEffect(() => {
+    if (!showSavedArtsPicker) return;
+    const onPointerDown = (ev: MouseEvent) => {
+      if (
+        savedArtsPickerRef.current &&
+        !savedArtsPickerRef.current.contains(ev.target as Node)
+      ) {
+        setShowSavedArtsPicker(false);
+      }
+    };
+    const onKeyDown = (ev: KeyboardEvent) => {
+      if (ev.key === 'Escape') setShowSavedArtsPicker(false);
+    };
+    window.addEventListener('mousedown', onPointerDown);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('mousedown', onPointerDown);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [showSavedArtsPicker]);
+
+  // Reserva/valida/renomeia Identidade Única no PostgreSQL (só consome +1 quando existe arte real; renameOnly jamais incrementa!)
+  const ensureArtworkIdentity = async (
+    silentEmpty = false,
+    checkOnly = false,
+    renameOnly = false
+  ): Promise<boolean> => {
     const trimmed = artworkTitle.trim();
     if (trimmed.length < 2) {
       if (!silentEmpty) {
-        onNotify?.('Preencha o Nome da Arte / Camisa (obrigatório e único) antes de continuar.');
+        onNotify?.('Preencha o Nome da Arte (mínimo 2 caracteres) antes de continuar.');
       }
       return false;
     }
     const norm = trimmed.toLowerCase();
-    if (!checkOnly && identityReservedFor === norm && artworkCode) {
+    if (!checkOnly && !renameOnly && identityReservedFor === norm && artworkCode) {
       return true;
     }
     setReservingIdentity(true);
@@ -366,7 +396,8 @@ export default function ProductBuilderCard({
           action: 'RESERVE_ARTWORK_IDENTITY',
           name: trimmed,
           checkOnly,
-          currentCode: identityReservedFor ? artworkCode : undefined,
+          renameOnly,
+          currentCode: renameOnly || identityReservedFor || isNameLocked ? artworkCode : undefined,
         }),
       });
       const data = await res.json();
@@ -375,7 +406,7 @@ export default function ProductBuilderCard({
           `Já existe uma arte cadastrada com o nome "${data.existingName}" (Código ${data.existingCode}).\n\nDeseja SOBRESCREVER / CONTINUAR esta arte mantendo o mesmo código ${data.existingCode}?`
         );
         if (!confirmOverwrite) {
-          onNotify?.('Escolha um nome único para gerar um novo código sequencial.');
+          onNotify?.('Escolha um nome único para a arte.');
           return false;
         }
         const owRes = await fetch('/api/admin/product-grid', {
@@ -386,6 +417,7 @@ export default function ProductBuilderCard({
             name: trimmed,
             overwrite: true,
             checkOnly,
+            renameOnly,
           }),
         });
         const owData = await owRes.json();
@@ -393,6 +425,8 @@ export default function ProductBuilderCard({
           setArtworkCode(owData.code);
           if (!checkOnly) setIdentityReservedFor(norm);
           if (owData.nextArtworkCode) setNextArtworkCode(owData.nextArtworkCode);
+          setIsNameLocked(true);
+          setIsRenaming(false);
           onNotify?.(`Continuando arte "${trimmed}" com o código original ${owData.code}.`);
           return true;
         }
@@ -402,9 +436,13 @@ export default function ProductBuilderCard({
         setArtworkCode(data.code);
         if (!checkOnly) setIdentityReservedFor(norm);
         if (data.nextArtworkCode) setNextArtworkCode(data.nextArtworkCode);
+        setIsNameLocked(true);
+        setIsRenaming(false);
         onNotify?.(
-          checkOnly
-            ? `Nome "${trimmed}" validado (receberá ${data.code} ao gerar ou importar a arte).`
+          renameOnly
+            ? `Arte renomeada para "${trimmed}" mantendo o código ${data.code}.`
+            : checkOnly
+            ? `Nome "${trimmed}" salvo (código ${data.code} preservado sem incrementar).`
             : `Identidade registrada: "${trimmed}" ➔ Código ${data.code}.`
         );
         return true;
@@ -865,20 +903,15 @@ export default function ProductBuilderCard({
 
   // Inicia uma nova arte limpando Palco, Studio Técnico e Prévia da Grade (preserva 100% do que já foi salvo no banco e no Depto 08)
   const handleStartNewArtwork = () => {
-    const usedCodes = new Set(gridItems.map((it) => it.artworkCode.toUpperCase()));
-    usedCodes.add(artworkCode.toUpperCase());
+    const freshCode = nextArtworkCode || 'A001';
 
-    const matchPrefix = artworkCode.match(/^([A-Z]+)(\d+)$/i);
-    const prefix = matchPrefix ? matchPrefix[1].toUpperCase() : 'OP';
-    let nextNum = matchPrefix ? Number(matchPrefix[2]) + 1 : 2;
-    let nextCode = `${prefix}${String(nextNum).padStart(2, '0')}`;
-    while (usedCodes.has(nextCode)) {
-      nextNum += 1;
-      nextCode = `${prefix}${String(nextNum).padStart(2, '0')}`;
-    }
-
-    setArtworkCode(nextCode);
-    setArtworkTitle(`Arte ${String(nextNum).padStart(2, '0')}`);
+    setArtworkCode(freshCode);
+    setArtworkTitle('');
+    setIdentityReservedFor('');
+    setIsNameLocked(false);
+    setIsRenaming(false);
+    setRenameBackupTitle('');
+    setShowSavedArtsPicker(false);
     setGeneratedArtUrl('');
     setBackArtUrl('');
     setOverlayTypoArt(null);
@@ -900,7 +933,7 @@ export default function ProductBuilderCard({
     }
 
     onNotify?.(
-      `Nova arte iniciada (${nextCode}). Escolha Criar Imagem, Criar Frase ou Importar Arquivo.`
+      `Nova arte iniciada (${freshCode}). Escolha Imagem, Criar Frase ou Importar Arquivo.`
     );
   };
 
@@ -1527,8 +1560,22 @@ export default function ProductBuilderCard({
         onClick={() => setOpenCard(!openCard)}
       >
         <div className={styles.accordionTitleGroup}>
-          <h2 className={styles.cardHeadingNoBorder}>
-            PRODUTO - Criação, Palco &amp; Grade
+          <h2
+            className={styles.cardHeadingNoBorder}
+            style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}
+          >
+            <span>ARTE DO PRODUTO - Criação, Palco &amp; Grade</span>
+            {collectionName && (
+              <>
+                <span style={{ opacity: 0.35, fontWeight: 400 }}>|</span>
+                <span>
+                  COLEÇÃO: {collectionName}
+                  {collectionSeason || collectionYear
+                    ? ` - ${[collectionSeason, collectionYear].filter(Boolean).join(' ')}`
+                    : ''}
+                </span>
+              </>
+            )}
           </h2>
         </div>
 
@@ -1562,7 +1609,7 @@ export default function ProductBuilderCard({
             }}
           >
             <div className={styles.flexRowBetween} style={{ gap: '8px', flexWrap: 'wrap' }}>
-              <div style={{ display: 'inline-flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+              <div style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
                 {generatedArtUrl && (
                   <img
                     src={generatedArtUrl}
@@ -1577,52 +1624,106 @@ export default function ProductBuilderCard({
                     }}
                   />
                 )}
-                <span
-                  style={{
-                    fontSize: '11px',
-                    fontWeight: 700,
-                    color: '#1D1D1F',
-                    background: '#E4E4E7',
-                    padding: '3px 7px',
-                    borderRadius: '3px',
-                  }}
-                  title="Código sequencial automático da arte"
-                >
-                  {artworkCode || nextArtworkCode}
-                </span>
                 <input
                   type="text"
                   value={artworkTitle}
+                  readOnly={isNameLocked && !isRenaming}
                   onChange={(e) => setArtworkTitle(e.target.value)}
-                  placeholder="Nome único da Arte / Camisa..."
+                  placeholder="Nome da Arte"
                   className={styles.inputField}
                   style={{
                     width: '210px',
                     fontSize: '12px',
                     fontWeight: 600,
                     padding: '4px 8px',
-                    background: '#FFFFFF',
+                    background: isNameLocked && !isRenaming ? '#ECECF0' : '#FFFFFF',
+                    color: '#1D1D1F',
+                    cursor: isNameLocked && !isRenaming ? 'default' : 'text',
                   }}
-                  title="Você pode renomear a arte livremente em qualquer etapa antes de aprovar a Arte Final"
+                  title={
+                    isNameLocked && !isRenaming
+                      ? 'Nome travado. Clique em "Renomear" para alterar mantendo o mesmo código.'
+                      : 'Digite o Nome da Arte'
+                  }
                 />
-                <button
-                  type="button"
-                  disabled={savingArtName || reservingIdentity || artworkTitle.trim().length < 2}
-                  onClick={async () => {
-                    const ok = await ensureArtworkIdentity(false, !generatedArtUrl);
-                    if (ok && generatedArtUrl) {
-                      await handleSaveArtName();
-                    }
+                <span
+                  style={{
+                    fontSize: '11px',
+                    fontWeight: 700,
+                    color: '#1D1D1F',
+                    background: '#E4E4E7',
+                    padding: '4px 8px',
+                    borderRadius: '3px',
                   }}
-                  className={styles.btnSecondary}
-                  style={{ padding: '4px 9px', fontSize: '11px' }}
-                  title="Salva o novo nome (ex.: Águia ➔ Gaivota) mantendo o código automático"
+                  title="Código sequencial automático da arte"
                 >
-                  {savingArtName || reservingIdentity ? 'Salvando...' : 'Salvar Nome'}
-                </button>
-                <span style={{ fontSize: '11px', color: '#52525B' }}>
-                  {collectionName} ({collectionSeason} {collectionYear})
+                  {artworkCode || nextArtworkCode}
                 </span>
+
+                {!isNameLocked && (
+                  <button
+                    type="button"
+                    disabled={savingArtName || reservingIdentity || artworkTitle.trim().length < 2}
+                    onClick={async () => {
+                      const ok = await ensureArtworkIdentity(false, !generatedArtUrl, false);
+                      if (ok && generatedArtUrl) {
+                        await handleSaveArtName();
+                      }
+                    }}
+                    className={styles.btnSecondary}
+                    style={{ padding: '4px 9px', fontSize: '11px' }}
+                    title="Salva o Nome da Arte e trava o campo como somente leitura"
+                  >
+                    {savingArtName || reservingIdentity ? 'Salvando...' : 'Salvar Nome'}
+                  </button>
+                )}
+
+                {isNameLocked && !isRenaming && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setRenameBackupTitle(artworkTitle);
+                      setIsRenaming(true);
+                    }}
+                    className={styles.btnSecondary}
+                    style={{ padding: '4px 9px', fontSize: '11px' }}
+                    title="Renomear a arte mantendo o mesmo código (sem incrementar o contador)"
+                  >
+                    Renomear
+                  </button>
+                )}
+
+                {isNameLocked && isRenaming && (
+                  <>
+                    <button
+                      type="button"
+                      disabled={savingArtName || reservingIdentity || artworkTitle.trim().length < 2}
+                      onClick={async () => {
+                        const ok = await ensureArtworkIdentity(false, false, true);
+                        if (ok && generatedArtUrl) {
+                          await handleSaveArtName();
+                        }
+                      }}
+                      className={styles.btnPrimary}
+                      style={{ padding: '4px 9px', fontSize: '11px' }}
+                      title="Confirmar novo nome mantendo exatamente o mesmo código"
+                    >
+                      {savingArtName || reservingIdentity ? 'Salvando...' : 'Confirmar'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setArtworkTitle(renameBackupTitle);
+                        setIsRenaming(false);
+                      }}
+                      className={styles.btnSecondary}
+                      style={{ padding: '4px 9px', fontSize: '11px' }}
+                    >
+                      Cancelar
+                    </button>
+                  </>
+                )}
+
                 {(generatedArtUrl || creationOrigin !== null) && (
                   <button
                     type="button"
@@ -1636,66 +1737,158 @@ export default function ProductBuilderCard({
                 )}
               </div>
 
-              <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
-                {savedArts.length > 0 && (
+              <div
+                ref={savedArtsPickerRef}
+                style={{
+                  position: 'relative',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  flexWrap: 'wrap',
+                }}
+              >
+                {savedArts.length > 0 && (showSavedArtsPicker || Boolean(generatedArtUrl)) && (
                   <>
-                    <select
-                      value={savedArts.some((a) => a.url === generatedArtUrl) ? generatedArtUrl : ''}
-                      onChange={(e) => {
-                        const picked = savedArts.find((a) => a.url === e.target.value);
-                        if (!picked) return;
-                        setGeneratedArtUrl(picked.url);
-                        setArtSha256(picked.sha256);
-                        if (picked.label) setArtworkTitle(picked.label);
-                        if (picked.artworkCode) setArtworkCode(picked.artworkCode);
-                        const normCode = (s: string) => s.replace(/[^A-Z0-9]/gi, '').toUpperCase();
-                        const matchingPrompt = picked.artworkCode
-                          ? savedPrompts.find(
-                              (p) =>
-                                p.artworkCode.toUpperCase() === picked.artworkCode!.toUpperCase() ||
-                                normCode(p.artworkCode) === normCode(picked.artworkCode!)
-                            )
-                          : undefined;
-                        if (matchingPrompt) {
-                          applySavedWritingPrompt(matchingPrompt, true);
-                        }
-                        const friendly = picked.label
-                          ? `${picked.label} (${picked.artworkCode || 'ART'})`
-                          : picked.filename;
-                        setStep6Status(
-                          matchingPrompt
-                            ? `Arte recuperada: ${friendly} (Prompt de Escrita vinculado carregado em 2 · Prompt to Image).`
-                            : `Arte recuperada: ${friendly}.`
-                        );
-                        onNotify?.(
-                          matchingPrompt
-                            ? `Arte "${friendly}" e seu Prompt de Escrita recuperados!`
-                            : `Arte "${friendly}" recuperada! Continue na tela atual ou navegue pelos passos.`
-                        );
+                    <button
+                      type="button"
+                      onClick={() => setShowSavedArtsPicker((prev) => !prev)}
+                      className={styles.btnSecondary}
+                      style={{
+                        padding: '4px 10px',
+                        fontSize: '11px',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '6px',
                       }}
-                      className={studioStyles.refLimitSelect}
-                      style={{ maxWidth: '250px', fontSize: '11px', padding: '4px 8px' }}
-                      title="Recuperar uma arte salva para continuar trabalhando sem sair da tela atual"
+                      title="Recuperar uma arte salva para continuar trabalhando"
                     >
-                      <option value="">Recuperar Arte Inicial ({savedArts.length}/10)</option>
-                      {savedArts.map((a) => {
-                        const dt = new Date(a.createdAt).toLocaleString('pt-BR', {
-                          day: '2-digit',
-                          month: '2-digit',
-                          hour: '2-digit',
-                          minute: '2-digit',
-                        });
-                        const dpiTag = a.is300Dpi ? '300 DPI' : 'Original';
-                        const displayName = a.label
-                          ? `${a.label} (${a.artworkCode || 'ART'}) · ${dpiTag} — ${dt}`
-                          : `Sem nome (${a.artworkCode || 'ART'}) · ${dpiTag} — ${dt}`;
-                        return (
-                          <option key={a.filename} value={a.url}>
-                            {displayName}
-                          </option>
-                        );
-                      })}
-                    </select>
+                      <span>Recuperar Arte Inicial</span>
+                      <span style={{ fontSize: '9px' }}>{showSavedArtsPicker ? '▴' : '▾'}</span>
+                    </button>
+
+                    {showSavedArtsPicker && (
+                      <div
+                        style={{
+                          position: 'absolute',
+                          top: 'calc(100% + 6px)',
+                          right: 0,
+                          zIndex: 60,
+                          minWidth: '300px',
+                          maxWidth: '360px',
+                          maxHeight: '320px',
+                          overflowY: 'auto',
+                          background: '#FFFFFF',
+                          border: '1px solid rgba(0,0,0,0.18)',
+                          borderRadius: '4px',
+                          boxShadow: '0 10px 28px rgba(0,0,0,0.16)',
+                          padding: '6px',
+                          display: 'flex',
+                          flexDirection: 'column',
+                          gap: '4px',
+                        }}
+                      >
+                        {savedArts.map((a) => {
+                          const dt = new Date(a.createdAt).toLocaleString('pt-BR', {
+                            day: '2-digit',
+                            month: '2-digit',
+                            hour: '2-digit',
+                            minute: '2-digit',
+                          });
+                          const dpiTag = a.is300Dpi ? '300 DPI' : 'Original';
+                          const displayName = a.label
+                            ? `${a.label} (${a.artworkCode || 'ART'})`
+                            : `Sem nome (${a.artworkCode || 'ART'})`;
+                          const isCurrent = a.url === generatedArtUrl;
+                          return (
+                            <button
+                              key={a.filename}
+                              type="button"
+                              onClick={() => {
+                                setGeneratedArtUrl(a.url);
+                                setArtSha256(a.sha256);
+                                if (a.label) {
+                                  setArtworkTitle(a.label);
+                                  setIsNameLocked(true);
+                                  setIsRenaming(false);
+                                }
+                                if (a.artworkCode) setArtworkCode(a.artworkCode);
+                                const normCode = (s: string) => s.replace(/[^A-Z0-9]/gi, '').toUpperCase();
+                                const matchingPrompt = a.artworkCode
+                                  ? savedPrompts.find(
+                                      (p) =>
+                                        p.artworkCode.toUpperCase() === a.artworkCode!.toUpperCase() ||
+                                        normCode(p.artworkCode) === normCode(a.artworkCode!)
+                                    )
+                                  : undefined;
+                                if (matchingPrompt) {
+                                  applySavedWritingPrompt(matchingPrompt, true);
+                                  setCreationOrigin('recreate_image');
+                                  setActiveBuilderTab('finish');
+                                } else {
+                                  setCreationOrigin((prev) => prev || 'import');
+                                  setActiveBuilderTab('finish');
+                                }
+                                setShowSavedArtsPicker(false);
+                                const friendly = a.label
+                                  ? `${a.label} (${a.artworkCode || 'ART'})`
+                                  : a.filename;
+                                setStep6Status(
+                                  matchingPrompt
+                                    ? `Arte recuperada: ${friendly} (Prompt de Escrita vinculado também disponível em 2 · Prompt to Image).`
+                                    : `Arte recuperada: ${friendly}.`
+                                );
+                                onNotify?.(`Arte "${friendly}" recuperada e pronta no Tratamento!`);
+                              }}
+                              style={{
+                                display: 'flex',
+                                alignItems: 'center',
+                                gap: '8px',
+                                width: '100%',
+                                textAlign: 'left',
+                                padding: '6px 8px',
+                                borderRadius: '3px',
+                                border: isCurrent
+                                  ? '1px solid rgba(220, 38, 38, 0.55)'
+                                  : '1px solid rgba(0,0,0,0.08)',
+                                background: isCurrent ? 'rgba(220, 38, 38, 0.10)' : '#FAFAFB',
+                                cursor: 'pointer',
+                              }}
+                            >
+                              <img
+                                src={a.url}
+                                alt={displayName}
+                                style={{
+                                  width: '30px',
+                                  height: '30px',
+                                  objectFit: 'contain',
+                                  background: '#FFFFFF',
+                                  border: '1px solid rgba(0,0,0,0.1)',
+                                  borderRadius: '2px',
+                                  flexShrink: 0,
+                                }}
+                              />
+                              <div style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
+                                <span
+                                  style={{
+                                    fontSize: '11.5px',
+                                    fontWeight: 700,
+                                    color: '#1D1D1F',
+                                    whiteSpace: 'nowrap',
+                                    overflow: 'hidden',
+                                    textOverflow: 'ellipsis',
+                                  }}
+                                >
+                                  {displayName}
+                                </span>
+                                <span style={{ fontSize: '10px', color: '#52525B' }}>
+                                  {dpiTag} · {dt}
+                                </span>
+                              </div>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
 
                     {savedArts.some((a) => a.url === generatedArtUrl) && (
                       <button
@@ -1708,19 +1901,25 @@ export default function ProductBuilderCard({
                           padding: '4px 9px',
                           fontSize: '11px',
                         }}
-                        title="Excluir a obra selecionada da lista Recuperar Obra Salva"
+                        title="Excluir a arte selecionada da lista de artes salvas"
                       >
                         Excluir
                       </button>
                     )}
                   </>
                 )}
-
               </div>
             </div>
 
             <div className={studioStyles.artTypeBar} style={{ gap: '6px' }}>
-              {(creationOrigin !== 'import' && creationOrigin !== 'create_phrase'
+              {(creationOrigin === null
+                ? ([
+                    { id: 'briefing', label: '1 · Origem da Arte' },
+                    ...(gridItems.length > 0
+                      ? ([{ id: 'grid', label: `Grade de Produtos (${gridItems.length})` }] as const)
+                      : []),
+                  ] as const)
+                : creationOrigin === 'create_image' || creationOrigin === 'recreate_image'
                 ? ([
                     { id: 'briefing', label: '1 · Origem da Arte' },
                     { id: 'prompt', label: '2 · Prompt to Image' },
@@ -1815,16 +2014,24 @@ export default function ProductBuilderCard({
                     <button
                       type="button"
                       onClick={() => {
-                        setCreationOrigin('recreate_image');
-                        setActiveBuilderTab('prompt');
+                        if (savedArts.length > 0) {
+                          setShowSavedArtsPicker(true);
+                        } else if (savedPrompts.length > 0) {
+                          setCreationOrigin('recreate_image');
+                          setActiveBuilderTab('prompt');
+                        } else {
+                          onNotify?.('Ainda não há artes salvas para recuperar.');
+                        }
                       }}
                       className={`${studioStyles.artTypeBtn} ${
-                        creationOrigin === 'recreate_image' ? studioStyles.artTypeBtnActive : ''
+                        showSavedArtsPicker || creationOrigin === 'recreate_image'
+                          ? studioStyles.artTypeBtnActive
+                          : ''
                       }`}
                       style={{ flex: 1, padding: '6px 10px', fontSize: '11.5px', fontWeight: 700 }}
-                      title="Recuperar um Prompt de Escrita salvo no banco para editar e gerar nova versão"
+                      title="Abre a lista de Artes Salvas no canto superior direito para recuperar e continuar"
                     >
-                      Recriar{savedPrompts.length > 0 ? ` (${savedPrompts.length})` : ''}
+                      Recriar
                     </button>
                   </div>
                 </div>

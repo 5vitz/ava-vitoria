@@ -16,6 +16,21 @@ Este documento é a nossa âncora de persistência para as sessões de planejame
    - **Marca / Loja (isolável por `storeId`/`storeSlug` no futuro):** Vitrine/Domínio, Design System/Fontes, Coleções/Produtos, Base de Conhecimento do Agente Tipográfico e `Eva` SAC.
 4. **Foco do Presente:** Validar 100% a **Loja #1 (AVA Sem Limites)** vendendo e operando redonda antes de ativar a chave Multi-Tenant.
 
+### 🧠 0.1 Blueprint Futuro (Depto 06 & Depto 08 / Holding): `AVA Agency Engine` (Referência: Engenharia Reversa *Agency Machine*)
+> **Contexto (21/12/2026):** Mapeado para implementação futura (pós-estabilização e primeiras vendas da Loja #1), aproveitando a infraestrutura já existente no Cockpit (PostgreSQL + Next.js + Gemini API + `AvaMockupStudio` + `Agente Tipográfico`) sem dependência de SaaS externo ou assinatura extra de Claude.
+- **Arquitetura *Hub-and-Spoke* (1 Orquestrador + Especialistas por Área + Gate de Qualidade):**
+  1. **Estratégia (`O Arquiteto AVA`):** ponto único de conversa que recebe um objetivo ou produto da Grade (`A001`...) e orquestra o pipeline completo.
+  2. **Inteligência:** `O Espião` (pesquisa de tendências/concorrentes) + `O Oráculo` (leitura de métricas/vendas do Bling/MP/Tráfego).
+  3. **Copywriting (3 frentes):** `Copy de Oferta/Página`, `Copy de Conteúdo Orgânico` e `Copy de Conversas de Venda` (Direct/WhatsApp).
+  4. **Criação:** `Branding` (guardião da voz/filosofia), `Designer de Artes` (criativos estáticos usando os mockups `9:16`/`1:1` e `+ Lookbook` já gerados), `Designer de Página` (landing pages de campanha) e `Editor de Vídeo` (Reels/TikTok `9:16` 100% open-source via **Remotion + FFmpeg** + legendas dinâmicas).
+  5. **Distribuição:** `Social Media` (calendário editorial multicanal) + `Gestor de Tráfego` (estruturação de campanhas prontas para aprovação).
+  6. **Tecnologia & Expansão:** `Dev` (integrações) + `Mestre de Skills` (criação/refino de novas receitas sem reprogramar o motor).
+  7. **Qualidade (`O Revisor`):** filtro automático obrigatório contra a Filosofia/Antifilosofia da marca e ortografia antes de entregar para a **Aprovação Humana (*Human-in-the-Loop*)**.
+- **Motores Complementares (100% integráveis por `storeId` na Holding):**
+  - **`Super Cérebro` (Evolução da Base de Conhecimento Viva no PostgreSQL):** registrar cada peça aprovada/reprovada por marca, retroalimentando tom de voz, preferências visuais e ofertas.
+  - **`Banco da Agência` (Asset Library local):** trilhas, efeitos sonoros (SFX), transições, elementos gráficos e LUTs/filtros plugados no `Editor`.
+  - **`Acervo Open-Source (R$ 0/mês)`:** ferramentas locais acionadas sob demanda (ex.: `FFmpeg`, `Remotion`, transcrição/legendas), mantendo custo marginal próximo de zero.
+
 ---
 
 ## 1. O que realizamos nesta sessão (Estado Atual — 20/12/2026 · Tarde)
@@ -35,7 +50,12 @@ Este documento é a nossa âncora de persistência para as sessões de planejame
     *   **Identidade Única + Código Sequencial Automático (`A001`, `A002`, `A003`...):** `Nome da Arte / Camisa` obrigatório e único (com alerta de sobrescrever caso já exista), contador persistente `ava_artwork_code_seq_v1` no PostgreSQL e código automático somente-leitura.
     *   **Exports Padronizados `9:16` (Vitrine) + `1:1` (Compra) + `Visão Quadro A3 (1:1)` + `+ Lookbook` + Dimensionamento Real:** [`AvaMockupStudio.tsx`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/admin/marketing/AvaMockupStudio.tsx) exporta automaticamente os 6 slots por cor; [`ProductGridGallery.tsx`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/admin/marketing/ProductGridGallery.tsx) ganhou botão **`+ Lookbook`** (upload de foto real/externa) e faixa de **Dimensionamento Real Automático**; `Depto 04` alinhado para **`Arte / Modelo`**.
     *   **Seletor de Cor (Opção A) na Vitrine (`/`) e Tela de Compra (`/produtos/[slug]`):** bolinhas de cor + `:hover` suave `9:16` em [`ProductCard.tsx`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/components/ProductCard.tsx) levando `?cor=...` direto para a Tela de Compra; [`ProductGalleryColumn`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/produtos/%5Bslug%5D/ProductDetailsClient.tsx) troca toda a galeria `1:1` ao clicar em qualquer cor (incluindo `Marrom` e `Vinho Uva` da Estonada Prime).
-    *   **Backup & Script Seguro de Limpeza do BD:** backup local salvo em `docs/BACKUP_TESTES_DEZ2026/backup_studio_bd_2026-12-20.json` e criado [`scripts/clean_studio_test_db.mjs`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/scripts/clean_studio_test_db.mjs) para o Genera limpar as listas de teste no PostgreSQL da VPS após o deploy (mantendo 100% dos arquivos locais e coleções oficiais, reiniciando o contador em `A001`).
+    *   **Backup & Script Seguro de Limpeza do BD:** backup local salvo em `docs/BACKUP_TESTES_DEZ2026/backup_studio_bd_2026-12-20.json` e criado [`scripts/clean_studio_test_db.mjs`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/scripts/clean_studio_test_db.mjs) (atualizado para arquivar também `art300dpi_*` e `typo_*` sem apagar nada) — listas de teste na VPS zeradas e contador reiniciado em `A001`.
+    *   **Ajustes Finais Pós-Teste ao Vivo do Genera (Noite · 20/12):**
+        *   Removido badge `Sem Arte`/`Arte Pronta` e card duplicado de Identidade na Aba 1 — mantida **1 única caixa editável de Nome + `Salvar Nome` + Código `A001`** fixa no topo (com trava `checkOnly`: não consome `+1` do contador antes de existir arte física salva, e renomear *Águia ➔ Gaivota* mantém o mesmo código).
+        *   Removido botão duplicado `Avançar para o Palco ➔` no `Tratamento`.
+        *   Corrigida ordem padrão das abas (`1 · Origem` ➔ `2 · Prompt to Image` com **Imagem de Referência no topo** ➔ `3 · Tratamento` ➔ `4 · Palco` ➔ `5 · Grade`).
+        *   **Google AI Studio (`GEMINI_API_KEY`):** projeto `Ava-Vitoria` (chave `...VD3g`) configurado no **Nível 1 com R$ 30,00 pré-pagos** e atualizado no `.env` local para liberar geração de imagens no Studio.
     *   Validado com `npx tsc --noEmit` + `npm run build` de produção (**0 erros**).
 *   **🎯 PRÓXIMAS TAREFAS:**
     1. **Deploy consolidado local ➔ VPS Contabo** *(ato soberano do Genera)* + rodar `node scripts/clean_studio_test_db.mjs` na VPS se desejar zerar as listas de teste antigas (`Obra 05`, `teste 04`) começando limpo em **`A001`**.

@@ -372,10 +372,11 @@ export async function POST(req: NextRequest) {
       const rawName = String(body?.name || '').trim();
       const overwrite = Boolean(body?.overwrite);
       const checkOnly = Boolean(body?.checkOnly);
+      const renameOnly = Boolean(body?.renameOnly);
       const currentCode = typeof body?.currentCode === 'string' ? body.currentCode.trim().toUpperCase() : '';
       if (!rawName || rawName.length < 2) {
         return NextResponse.json(
-          { success: false, error: 'Informe um Nome válido para a Arte / Camisa (mínimo 2 caracteres).' },
+          { success: false, error: 'Informe um Nome válido para a Arte (mínimo 2 caracteres).' },
           { status: 400 }
         );
       }
@@ -394,6 +395,44 @@ export async function POST(req: NextRequest) {
           existingName: existingByName.name,
           nextArtworkCode: formatArtworkCode(state.nextSeq),
           message: `Já existe uma arte chamada "${existingByName.name}" (${existingByName.code}).`,
+        });
+      }
+
+      // Modo Renomear explícito: NUNCA incrementa state.nextSeq! Mantém o mesmo código.
+      if (renameOnly) {
+        const targetCode = currentCode || existingByName?.code || formatArtworkCode(state.nextSeq);
+        const oldEntryKey = Object.keys(state.registry).find(
+          (k) => state.registry[k]?.code === targetCode
+        );
+        if (oldEntryKey) {
+          const oldRec = state.registry[oldEntryKey];
+          if (oldEntryKey !== key) delete state.registry[oldEntryKey];
+          state.registry[key] = { ...oldRec, name: rawName, updatedAt: now };
+          await writeArtworkSequenceState(state);
+        }
+        // Sincroniza também o título no Prompt de Escrita vinculado (se existir)
+        try {
+          const promptsMap = { ...(await readWritingPromptsMap()) };
+          if (promptsMap[targetCode]) {
+            promptsMap[targetCode] = {
+              ...promptsMap[targetCode],
+              artworkTitle: rawName,
+            };
+            await prisma.siteSettings.upsert({
+              where: { config_key: WRITING_PROMPTS_KEY },
+              update: { config_value: promptsMap as any },
+              create: { config_key: WRITING_PROMPTS_KEY, config_value: promptsMap as any },
+            });
+          }
+        } catch {}
+
+        return NextResponse.json({
+          success: true,
+          renamed: true,
+          code: targetCode,
+          name: rawName,
+          nextArtworkCode: formatArtworkCode(state.nextSeq),
+          artworkRegistry: Object.values(state.registry),
         });
       }
 
