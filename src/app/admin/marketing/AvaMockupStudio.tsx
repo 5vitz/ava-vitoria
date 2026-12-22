@@ -644,13 +644,14 @@ export default function AvaMockupStudio({
       const darkGarment = isHexDark(colorHex);
 
       if (layer.kind === 'text') {
+        const cacheKey = `txt_${layer.id}_${layer.text}_${layer.fontFamily}_${layer.fontWeight}_${layer.uppercase}_${layer.letterSpacing}_${layer.arcCurvature}_${layer.textColor}_${layer.autoContrast}_${layer.colorTint}_${darkGarment}`;
+        const cached = extraLayerCacheRef.current.get(cacheKey);
+        if (cached) return cached;
+
         ensureStudioGoogleFont(layer.fontFamily, () => {
           extraLayerCacheRef.current.clear();
           setExtraLayersTick((t) => t + 1);
         });
-        const cacheKey = `txt_${layer.id}_${layer.text}_${layer.fontFamily}_${layer.fontWeight}_${layer.uppercase}_${layer.letterSpacing}_${layer.arcCurvature}_${layer.textColor}_${layer.autoContrast}_${layer.colorTint}_${darkGarment}`;
-        const cached = extraLayerCacheRef.current.get(cacheKey);
-        if (cached) return cached;
 
         const rendered = rasterizeTextLayer(layer, darkGarment);
         if (rendered) {

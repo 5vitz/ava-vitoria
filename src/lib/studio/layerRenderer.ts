@@ -4,11 +4,16 @@
 import type { StudioColorTint, StudioImageLayer, StudioTextLayer } from './layerTypes';
 
 const loadedGoogleFonts = new Set<string>();
+const readyGoogleFonts = new Set<string>();
+const pendingGoogleFontCallbacks = new Map<string, Set<() => void>>();
 
 export function ensureStudioGoogleFont(fontFamily: string, onLoaded?: () => void): void {
   if (typeof document === 'undefined' || !fontFamily || fontFamily === 'Exotc350') return;
   const cleanName = fontFamily.trim();
   if (!cleanName) return;
+
+  // Se a fonte já foi carregada e validada anteriormente, não dispara novo ciclo de re-render (evita loop infinito no Canvas)
+  if (readyGoogleFonts.has(cleanName)) return;
 
   if (!loadedGoogleFonts.has(cleanName)) {
     loadedGoogleFonts.add(cleanName);
@@ -23,20 +28,48 @@ export function ensureStudioGoogleFont(fontFamily: string, onLoaded?: () => void
     }
   }
 
-  if (onLoaded && 'fonts' in document) {
-    Promise.all([
-      document.fonts.load(`700 48px "${cleanName}"`),
-      document.fonts.load(`900 48px "${cleanName}"`),
-    ])
-      .then(() => onLoaded())
-      .catch(() => {
-        // Silencioso caso algum peso específico não exista na fonte
-        document.fonts
-          .load(`400 48px "${cleanName}"`)
-          .then(() => onLoaded())
-          .catch(() => undefined);
-      });
+  if (!('fonts' in document)) {
+    readyGoogleFonts.add(cleanName);
+    return;
   }
+
+  let listeners = pendingGoogleFontCallbacks.get(cleanName);
+  const alreadyLoading = Boolean(listeners);
+  if (!listeners) {
+    listeners = new Set();
+    pendingGoogleFontCallbacks.set(cleanName, listeners);
+  }
+  if (onLoaded) {
+    listeners.add(onLoaded);
+  }
+  if (alreadyLoading) return;
+
+  const finalize = () => {
+    readyGoogleFonts.add(cleanName);
+    const cbs = pendingGoogleFontCallbacks.get(cleanName);
+    pendingGoogleFontCallbacks.delete(cleanName);
+    if (cbs) {
+      cbs.forEach((cb) => {
+        try {
+          cb();
+        } catch {
+          // silencioso
+        }
+      });
+    }
+  };
+
+  Promise.all([
+    document.fonts.load(`700 48px "${cleanName}"`),
+    document.fonts.load(`900 48px "${cleanName}"`),
+  ])
+    .then(finalize)
+    .catch(() => {
+      document.fonts
+        .load(`400 48px "${cleanName}"`)
+        .then(finalize)
+        .catch(finalize);
+    });
 }
 
 function hslToHex(h: number, s: number, l: number): string {
