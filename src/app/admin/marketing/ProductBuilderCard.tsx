@@ -1662,7 +1662,7 @@ export default function ProductBuilderCard({
                   {artworkCode || nextArtworkCode}
                 </span>
 
-                {!isNameLocked && (
+                {!isNameLocked && activeBuilderTab !== 'studio' && activeBuilderTab !== 'grid' && (
                   <button
                     type="button"
                     disabled={savingArtName || reservingIdentity || artworkTitle.trim().length < 2}
@@ -2956,7 +2956,6 @@ export default function ProductBuilderCard({
           {/* ABA · PALCO (TÉCNICO | ARTÍSTICO) */}
           <div style={{ display: activeBuilderTab === 'studio' ? 'block' : 'none' }}>
           <AvaMockupStudio
-            key={`studio-${artworkCode}`}
             collectionName={collectionName}
             artworkId={`art-${artworkCode}`}
             artworkCode={artworkCode}
@@ -2972,6 +2971,16 @@ export default function ProductBuilderCard({
               setGridItems(items);
               onNotify?.(msg);
               setActiveBuilderTab('grid');
+            }}
+            onRestoreMockupIdentity={({ artworkTitle: restoredTitle, artworkCode: restoredCode }) => {
+              if (restoredTitle) {
+                setArtworkTitle(restoredTitle);
+                setIsNameLocked(true);
+                setIsRenaming(false);
+              }
+              if (restoredCode) {
+                setArtworkCode(restoredCode);
+              }
             }}
             onLiveA3Preview={setLiveA3Preview}
             exportA3PngRef={exportA3PngRef}

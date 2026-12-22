@@ -366,7 +366,7 @@ export default function ProductGridGallery({
         <div className={studioStyles.stepMeta}>
           {mode === 'atelier'
             ? 'Nenhum produto técnico recebido ainda. Gere a arte e o Mockup Técnico no Depto 07 (Marketing de Produto) para montar a apresentação artística aqui.'
-            : 'Nenhum card na Grade ainda. Posicione a arte no Passo 7 (Studio Técnico) e clique em "Aplicar no Mix & Gerar Grade".'}
+            : 'Nenhum card na Grade ainda. Vá em "5 · Palco (Técnico | Artístico)", clique em "Carregar no Palco" na sua Arte Final (bandeja inferior), selecione as cores/tamanhos e clique em "Gerar Grade".'}
         </div>
       ) : (
         <div className={studioStyles.galleryGrid}>

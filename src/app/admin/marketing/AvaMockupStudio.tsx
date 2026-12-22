@@ -93,6 +93,7 @@ interface AvaMockupStudioProps {
     side: 'front' | 'back';
   }) => Promise<void> | void;
   registeringBlockchain?: boolean;
+  onRestoreMockupIdentity?: (info: { artworkTitle: string; artworkCode: string }) => void;
 }
 
 
@@ -113,6 +114,7 @@ export default function AvaMockupStudio({
   exportA3PngRef,
   onRegisterBlockchain,
   registeringBlockchain,
+  onRestoreMockupIdentity,
 }: AvaMockupStudioProps) {
   // Template de Fornecedor (Altura, Largura, Resolução e Área Útil)
   const [selectedSupplierId, setSelectedSupplierId] = useState<string>(
@@ -2721,8 +2723,12 @@ export default function AvaMockupStudio({
     });
 
     setSavedMockupName(target.name);
+    onRestoreMockupIdentity?.({
+      artworkTitle: (target.artworkTitle || target.name || '').trim(),
+      artworkCode: (target.artworkCode || '').trim(),
+    });
     setActiveLayer(restoredLogos[target.activeSide || 'front'] ? 'logo' : 'art');
-    setStatusMsg(`Camisa "${target.name}" restaurada no palco (Arte + Logo + Cores).`);
+    setStatusMsg(`Camisa "${target.name}" restaurada no palco. Escolha as cores/tamanhos e clique em "Gerar Grade".`);
   };
 
   const handleDeleteAppliedMockup = async (mockupId: string) => {
