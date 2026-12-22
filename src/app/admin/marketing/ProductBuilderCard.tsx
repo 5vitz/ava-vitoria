@@ -1915,9 +1915,11 @@ export default function ProductBuilderCard({
               {(creationOrigin === null
                 ? ([
                     { id: 'briefing', label: '1 · Origem da Arte' },
-                    ...(gridItems.length > 0
-                      ? ([{ id: 'grid', label: `Grade de Produtos (${gridItems.length})` }] as const)
-                      : []),
+                    { id: 'prompt', label: '2 · Prompt to Image' },
+                    { id: 'typo', label: '3 · Agente Tipográfico' },
+                    { id: 'finish', label: '4 · Tratamento' },
+                    { id: 'studio', label: '5 · Palco (Técnico | Artístico)' },
+                    { id: 'grid', label: `6 · Grade de Produtos (${gridItems.length})` },
                   ] as const)
                 : creationOrigin === 'create_image' || creationOrigin === 'recreate_image'
                 ? ([
