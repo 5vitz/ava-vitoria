@@ -111,6 +111,7 @@ export interface SavedAppliedMockup {
     back: { src: string; xPercent: number; yPercent: number; scalePercent: number; autoContrast: boolean; colorTint?: null | 'WHITE' | 'BLACK' | number } | null;
   };
   extraLayers?: StudioLayersBySide;
+  baseLayerIndexBySide?: { front: number; back: number };
   artVariantMode: 'AUTO' | 'LIGHT_BG' | 'DARK_BG' | 'SPECIAL';
   artColorTint?: null | 'WHITE' | 'BLACK' | number;
   artOpacity?: number;
@@ -888,6 +889,13 @@ export async function POST(req: NextRequest) {
                 back: Array.isArray(preset.extraLayers.back) ? preset.extraLayers.back : [],
               }
             : { front: [], back: [] },
+        baseLayerIndexBySide:
+          preset.baseLayerIndexBySide && typeof preset.baseLayerIndexBySide === 'object'
+            ? {
+                front: Math.max(0, Number(preset.baseLayerIndexBySide.front) || 0),
+                back: Math.max(0, Number(preset.baseLayerIndexBySide.back) || 0),
+              }
+            : { front: 0, back: 0 },
         artVariantMode: preset.artVariantMode || 'AUTO',
         artColorTint: preset.artColorTint ?? null,
         artOpacity: typeof preset.artOpacity === 'number' ? Math.max(5, Math.min(100, preset.artOpacity)) : 100,

@@ -12,7 +12,9 @@ interface LayerPanelProps {
   selectedLayerId: string | null;
   hasBaseArt: boolean;
   isBaseArtSelected: boolean;
+  baseLayerIndex: number;
   onSelectBaseArt: () => void;
+  onMoveBaseLayerOrder: (direction: 'up' | 'down') => void;
   onSelectLayer: (id: string) => void;
   onAddImageFiles: (files: FileList) => void;
   onAddTextLayer: () => void;
@@ -31,7 +33,9 @@ export default function LayerPanel({
   selectedLayerId,
   hasBaseArt,
   isBaseArtSelected,
+  baseLayerIndex,
   onSelectBaseArt,
+  onMoveBaseLayerOrder,
   onSelectLayer,
   onAddImageFiles,
   onAddTextLayer,
@@ -44,8 +48,21 @@ export default function LayerPanel({
   onFlattenLayers,
 }: LayerPanelProps) {
   const selectedLayer = layers.find((l) => l.id === selectedLayerId) || null;
-  // Exibe no estilo Photoshop: camada de cima (última desenhada / mais à frente) no topo da lista
-  const reversedLayers = [...layers].reverse();
+  // Monta a pilha unificada (de baixo para cima) inserindo a BASE na sua posição Z-index real
+  // e inverte para exibição estilo Photoshop: topo da lista = mais à frente no Palco
+  const clampedBaseIdx = Math.max(0, Math.min(layers.length, baseLayerIndex));
+  type StackItem = { kind: 'base' } | { kind: 'extra'; layer: StudioLayer };
+  const unifiedBottomToTop: StackItem[] = [];
+  for (let i = 0; i < layers.length; i++) {
+    if (hasBaseArt && i === clampedBaseIdx) {
+      unifiedBottomToTop.push({ kind: 'base' });
+    }
+    unifiedBottomToTop.push({ kind: 'extra', layer: layers[i] });
+  }
+  if (hasBaseArt && clampedBaseIdx >= layers.length) {
+    unifiedBottomToTop.push({ kind: 'base' });
+  }
+  const visualStack = [...unifiedBottomToTop].reverse();
 
   return (
     <div
@@ -108,7 +125,7 @@ export default function LayerPanel({
       </div>
 
       {/* Pilha de Camadas (estilo Photoshop: topo = frente) */}
-      {(reversedLayers.length > 0 || hasBaseArt) ? (
+      {visualStack.length > 0 ? (
         <div
           style={{
             display: 'flex',
@@ -118,10 +135,87 @@ export default function LayerPanel({
             overflowY: 'auto',
           }}
         >
-          {reversedLayers.map((layer, visualIdx) => {
-            const isSelected = selectedLayerId === layer.id;
+          {visualStack.map((item, visualIdx) => {
             const isTop = visualIdx === 0;
-            const isBottom = visualIdx === reversedLayers.length - 1;
+            const isBottom = visualIdx === visualStack.length - 1;
+
+            if (item.kind === 'base') {
+              return (
+                <div
+                  key="__BASE_ART__"
+                  onClick={onSelectBaseArt}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: '6px',
+                    padding: '4px 7px',
+                    borderRadius: '3px',
+                    cursor: 'pointer',
+                    background: isBaseArtSelected ? 'rgba(220, 38, 38, 0.11)' : '#F4F4F5',
+                    border: isBaseArtSelected
+                      ? '1px solid rgba(220, 38, 38, 0.48)'
+                      : '1px solid rgba(0,0,0,0.08)',
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px', minWidth: 0, flex: 1 }}>
+                    <span
+                      style={{
+                        fontSize: '10px',
+                        fontWeight: 700,
+                        padding: '1px 5px',
+                        borderRadius: '2px',
+                        background: '#D4D4D8',
+                        color: '#27272A',
+                        flexShrink: 0,
+                      }}
+                    >
+                      BASE
+                    </span>
+                    <span
+                      style={{
+                        fontSize: '11px',
+                        fontWeight: isBaseArtSelected ? 700 : 500,
+                        color: isBaseArtSelected ? '#991B1B' : '#3F3F46',
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                        whiteSpace: 'nowrap',
+                      }}
+                    >
+                      Arte Principal
+                    </span>
+                  </div>
+                  <div
+                    style={{ display: 'inline-flex', alignItems: 'center', gap: '3px', flexShrink: 0 }}
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    <button
+                      type="button"
+                      disabled={isTop}
+                      onClick={() => onMoveBaseLayerOrder('up')}
+                      className={styles.btnSecondary}
+                      style={{ padding: '1px 5px', fontSize: '10px', opacity: isTop ? 0.35 : 1 }}
+                      title="Trazer Arte Principal para frente (acima da camada superior)"
+                    >
+                      ↑
+                    </button>
+                    <button
+                      type="button"
+                      disabled={isBottom}
+                      onClick={() => onMoveBaseLayerOrder('down')}
+                      className={styles.btnSecondary}
+                      style={{ padding: '1px 5px', fontSize: '10px', opacity: isBottom ? 0.35 : 1 }}
+                      title="Enviar Arte Principal para trás (abaixo da camada inferior)"
+                    >
+                      ↓
+                    </button>
+                  </div>
+                </div>
+              );
+            }
+
+            const { layer } = item;
+            const isSelected = selectedLayerId === layer.id;
             const label =
               layer.kind === 'text'
                 ? layer.text.trim() || layer.name
@@ -248,51 +342,6 @@ export default function LayerPanel({
               </div>
             );
           })}
-
-          {/* Camada Base (Arte Principal vinda do fluxo) */}
-          {hasBaseArt && (
-            <div
-              onClick={onSelectBaseArt}
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: '6px',
-                padding: '4px 7px',
-                borderRadius: '3px',
-                cursor: 'pointer',
-                background: isBaseArtSelected ? 'rgba(220, 38, 38, 0.11)' : '#F4F4F5',
-                border: isBaseArtSelected
-                  ? '1px solid rgba(220, 38, 38, 0.48)'
-                  : '1px solid rgba(0,0,0,0.08)',
-              }}
-            >
-              <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                <span
-                  style={{
-                    fontSize: '10px',
-                    fontWeight: 700,
-                    padding: '1px 5px',
-                    borderRadius: '2px',
-                    background: '#D4D4D8',
-                    color: '#27272A',
-                  }}
-                >
-                  BASE
-                </span>
-                <span
-                  style={{
-                    fontSize: '11px',
-                    fontWeight: isBaseArtSelected ? 700 : 500,
-                    color: isBaseArtSelected ? '#991B1B' : '#3F3F46',
-                  }}
-                >
-                  Arte Principal
-                </span>
-              </div>
-              <span style={{ fontSize: '10px', color: '#71717A' }}>1ª camada</span>
-            </div>
-          )}
         </div>
       ) : (
         <span style={{ fontSize: '11px', color: '#71717A' }}>
