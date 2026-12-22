@@ -611,12 +611,24 @@ export default function CartDrawer() {
                 R$ {cartTotal.toFixed(2)}
               </span>
             </div>
-            <button
-              onClick={() => setIsCheckoutMode(true)}
-              className={styles.checkoutButton}
-            >
-              Finalizar Compra
-            </button>
+            <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
+              <button
+                onClick={() => setIsCheckoutMode(true)}
+                className={styles.checkoutButton}
+              >
+                Finalizar Compra
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setCartOpen(false);
+                  router.push("/");
+                }}
+                className={styles.continueShoppingButton}
+              >
+                Continuar Comprando
+              </button>
+            </div>
           </div>
         )}
       </div>

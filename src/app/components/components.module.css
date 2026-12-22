@@ -496,6 +496,26 @@
   color: #000000;
 }
 
+.continueShoppingButton {
+  background: transparent;
+  color: #000000;
+  border: 1px solid #000000;
+  padding: 13px 16px;
+  width: 100%;
+  font-family: var(--font-body);
+  font-weight: 600;
+  font-size: 0.8rem;
+  text-transform: uppercase;
+  letter-spacing: 1.5px;
+  cursor: pointer;
+  transition: all 0.25s ease;
+}
+
+.continueShoppingButton:hover {
+  background: #000000;
+  color: #FFFFFF;
+}
+
 /* Estilos para o Checkout no Drawer */
 .checkoutForm {
   display: flex;
