@@ -102,6 +102,24 @@ export default function CartDrawer() {
       setOrderId(null);
       setIsCheckoutMode(false);
       try {
+        const rawDraft = window.sessionStorage.getItem("ava_checkout_customer_draft_v1");
+        if (rawDraft) {
+          const d = JSON.parse(rawDraft);
+          if (d.customerName) setCustomerName((prev) => prev || String(d.customerName));
+          if (d.customerEmail) setCustomerEmail((prev) => prev || String(d.customerEmail));
+          if (d.customerCpf) setCustomerCpf((prev) => prev || String(d.customerCpf));
+          if (d.customerPhone) setCustomerPhone((prev) => prev || String(d.customerPhone));
+          if (d.shippingStreet) setShippingStreet((prev) => prev || String(d.shippingStreet));
+          if (d.shippingNumber) setShippingNumber((prev) => prev || String(d.shippingNumber));
+          if (d.shippingNeighborhood)
+            setShippingNeighborhood((prev) => prev || String(d.shippingNeighborhood));
+          if (d.shippingCity) setShippingCity((prev) => prev || String(d.shippingCity));
+          if (d.shippingUf) setShippingUf((prev) => prev || String(d.shippingUf));
+        }
+      } catch {
+        // Silencioso
+      }
+      try {
         const raw = window.sessionStorage.getItem("ava_selected_shipping_v1");
         if (raw) {
           const parsed = JSON.parse(raw);
@@ -201,14 +219,32 @@ export default function CartDrawer() {
         throw new Error(data.error || "Ocorreu um erro ao processar o pedido.");
       }
 
-      clearCart();
-
-      // Se o Mercado Pago Checkout Pro devolveu o link de pagamento, redireciona imediatamente
+      // Se o Mercado Pago Checkout Pro devolveu o link de pagamento, preserva a sacola e os dados de entrega
+      // (só limpamos o carrinho em /pedido/retorno quando o pagamento for aprovado ou PIX/boleto gerado)
       if (data.checkoutUrl) {
+        try {
+          window.sessionStorage.setItem(
+            "ava_checkout_customer_draft_v1",
+            JSON.stringify({
+              customerName,
+              customerEmail,
+              customerCpf,
+              customerPhone,
+              shippingStreet,
+              shippingNumber,
+              shippingNeighborhood,
+              shippingCity,
+              shippingUf,
+            })
+          );
+        } catch {
+          // Silencioso
+        }
         window.location.href = data.checkoutUrl;
         return;
       }
 
+      clearCart();
       setOrderId(data.orderId);
       setCustomerName("");
       setCustomerEmail("");

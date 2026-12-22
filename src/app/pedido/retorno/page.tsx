@@ -1,5 +1,6 @@
 import React from "react";
 import Link from "next/link";
+import CartClearOnReturn from "./CartClearOnReturn";
 
 export const dynamic = "force-dynamic";
 
@@ -49,7 +50,7 @@ export default async function PedidoRetornoPage({
   const subtitle = isApproved
     ? "Seu pagamento foi aprovado pelo Mercado Pago. Sua peça já entrou na esteira fiscal e de estamparia sob demanda da AVA Sem Limites."
     : isFailure
-    ? "O pagamento não foi finalizado ou você optou por voltar à loja. Nenhuma cobrança foi realizada — você pode tentar novamente quando quiser."
+    ? "O pagamento não foi finalizado ou você optou por voltar à loja. Nenhuma cobrança foi realizada e sua sacola foi preservada — você pode adicionar mais peças ou finalizar quando quiser."
     : "Recebemos seu pedido e estamos aguardando a confirmação do pagamento (PIX / boleto). Assim que compensar, iniciaremos a produção automaticamente.";
 
   return (
@@ -64,6 +65,7 @@ export default async function PedidoRetornoPage({
         padding: "48px 20px",
       }}
     >
+      <CartClearOnReturn shouldClear={!isFailure} />
       <div
         style={{
           maxWidth: "540px",
