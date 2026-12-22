@@ -112,6 +112,7 @@ export interface SavedAppliedMockup {
   };
   extraLayers?: StudioLayersBySide;
   baseLayerIndexBySide?: { front: number; back: number };
+  editorialModelId?: string;
   artVariantMode: 'AUTO' | 'LIGHT_BG' | 'DARK_BG' | 'SPECIAL';
   artColorTint?: null | 'WHITE' | 'BLACK' | number;
   artOpacity?: number;
@@ -896,6 +897,7 @@ export async function POST(req: NextRequest) {
                 back: Math.max(0, Number(preset.baseLayerIndexBySide.back) || 0),
               }
             : { front: 0, back: 0 },
+        editorialModelId: typeof preset.editorialModelId === 'string' ? preset.editorialModelId : undefined,
         artVariantMode: preset.artVariantMode || 'AUTO',
         artColorTint: preset.artColorTint ?? null,
         artOpacity: typeof preset.artOpacity === 'number' ? Math.max(5, Math.min(100, preset.artOpacity)) : 100,

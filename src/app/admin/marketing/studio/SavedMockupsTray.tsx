@@ -10,6 +10,9 @@ interface SavedMockupsTrayProps {
   onRestore: (mockupId: string) => void;
   onDownloadFactoryPng: () => void;
   onDelete: (mockupId: string) => void;
+  onGenerateGrid?: () => void;
+  generatingGrid?: boolean;
+  totalVariationsPreview?: number;
 }
 
 export default function SavedMockupsTray({
@@ -18,6 +21,9 @@ export default function SavedMockupsTray({
   onRestore,
   onDownloadFactoryPng,
   onDelete,
+  onGenerateGrid,
+  generatingGrid = false,
+  totalVariationsPreview = 0,
 }: SavedMockupsTrayProps) {
   const [activeTab, setActiveTab] = useState<'intermediate' | 'final'>('intermediate');
   const [userPickedTab, setUserPickedTab] = useState(false);
@@ -25,6 +31,7 @@ export default function SavedMockupsTray({
 
   const intermediates = savedMockups.filter((m) => m.stage === 'intermediate');
   const finals = savedMockups.filter((m) => m.stage !== 'intermediate');
+  const activeApprovedFinal = finals.find((m) => m.id === selectedSavedMockupId) || null;
 
   // Se não houver Arte Intermediária mas já existir Arte Final salva, abre direto na aba Aprovadas · Arte Final
   useEffect(() => {
@@ -70,7 +77,7 @@ export default function SavedMockupsTray({
             className={activeTab === 'intermediate' ? styles.btnPrimary : styles.btnSecondary}
             style={{ padding: '5px 10px', fontSize: '11.5px' }}
           >
-            Em Trabalho · Arte Intermediária ({intermediates.length}/10)
+            No Palco · Arte Intermediária ({intermediates.length}/10)
           </button>
           <button
             type="button"
@@ -83,6 +90,24 @@ export default function SavedMockupsTray({
           >
             Aprovadas · Arte Final ({finals.length}/10)
           </button>
+          {onGenerateGrid && finals.length > 0 && (
+            <button
+              type="button"
+              disabled={generatingGrid || !activeApprovedFinal}
+              onClick={onGenerateGrid}
+              className={activeApprovedFinal ? styles.btnPrimary : styles.btnSecondary}
+              style={{ padding: '5px 12px', fontSize: '11.5px', fontWeight: 700 }}
+              title={
+                activeApprovedFinal
+                  ? `Gerar Grade oficial (${totalVariationsPreview} SKUs) a partir da Arte Final aprovada "${activeApprovedFinal.name}"`
+                  : 'Carregue uma Arte Final aprovada no Palco primeiro para liberar a geração da Grade'
+              }
+            >
+              {generatingGrid
+                ? 'Gerando Grade...'
+                : `Gerar Grade (${totalVariationsPreview} SKUs)`}
+            </button>
+          )}
         </div>
 
         {currentList.length > 0 && (
@@ -168,6 +193,18 @@ export default function SavedMockupsTray({
                   >
                     {isIntermediate ? 'Continuar no Palco' : 'Carregar no Palco'}
                   </button>
+                  {isActive && !isIntermediate && onGenerateGrid && (
+                    <button
+                      type="button"
+                      disabled={generatingGrid}
+                      onClick={onGenerateGrid}
+                      className={styles.btnPrimary}
+                      style={{ padding: '4px 10px', fontSize: '11px' }}
+                      title="Gera a Grade da coleção (SKUs Dimona + Mockups 9:16/1:1 + PNGs A3 300 DPI)"
+                    >
+                      {generatingGrid ? 'Gerando...' : `Gerar Grade (${totalVariationsPreview} SKUs)`}
+                    </button>
+                  )}
                   {isActive && !isIntermediate && (
                     <button
                       type="button"

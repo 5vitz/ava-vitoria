@@ -130,6 +130,53 @@ export const EDITORIAL_ESTONADA_MODEL_PHOTOS: Record<string, { front: string; ba
   },
 };
 
+export interface EditorialModelPreset {
+  id: string;
+  label: string;
+  subtitle: string;
+  photos: Record<string, { front: string; back: string }>;
+}
+
+export const EDITORIAL_MODEL_PRESETS: EditorialModelPreset[] = [
+  {
+    id: 'surfista',
+    label: 'Modelo 1 · Surfista',
+    subtitle: 'Dreads · Óculos escuros',
+    photos: EDITORIAL_ESTONADA_MODEL_PHOTOS,
+  },
+  {
+    id: 'moco',
+    label: 'Modelo 2 · Moço',
+    subtitle: 'Dreads curtos · Tatuagens',
+    photos: {
+      CHM: {
+        front: '/imagens/mockups/ava_model_moco_estonada_chumbo_front.jpg',
+        back: '/imagens/mockups/ava_model_moco_estonada_chumbo_back.jpg',
+      },
+      MAR: {
+        front: '/imagens/mockups/ava_model_moco_estonada_marinho_front.jpg',
+        back: '/imagens/mockups/ava_model_moco_estonada_marinho_back.jpg',
+      },
+      MUS: {
+        front: '/imagens/mockups/ava_model_moco_estonada_verde_musgo_front.jpg',
+        back: '/imagens/mockups/ava_model_moco_estonada_verde_musgo_back.jpg',
+      },
+      MRM: {
+        front: '/imagens/mockups/ava_model_moco_estonada_marrom_front.jpg',
+        back: '/imagens/mockups/ava_model_moco_estonada_marrom_back.jpg',
+      },
+      VUV: {
+        front: '/imagens/mockups/ava_model_moco_estonada_uva_front.jpg',
+        back: '/imagens/mockups/ava_model_moco_estonada_uva_back.jpg',
+      },
+    },
+  },
+];
+
+export function getEditorialModelPreset(id?: string): EditorialModelPreset {
+  return EDITORIAL_MODEL_PRESETS.find((m) => m.id === id) || EDITORIAL_MODEL_PRESETS[0];
+}
+
 // Prepara foto editorial de modelo vestindo a camiseta (sem recorte de fundo, sem tingimento)
 // gerando Displacement Map + Shading Canvas calibrados exclusivamente pela luminância do torso da camiseta
 export function prepareEditorialPhotoAssets(img: HTMLImageElement): ArtisticGarmentAsset | null {

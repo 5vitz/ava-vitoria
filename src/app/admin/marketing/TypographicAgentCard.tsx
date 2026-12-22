@@ -252,6 +252,10 @@ export default function TypographicAgentCard({
   const [materializing, setMaterializing] = useState(false);
   const [localStatus, setLocalStatus] = useState<string | null>(null);
   const [selectedSavedPhraseId, setSelectedSavedPhraseId] = useState<string>('');
+  const [fontDropdownOpen, setFontDropdownOpen] = useState(false);
+  const [hoveredFont, setHoveredFont] = useState<string | null>(null);
+  const [fontSearch, setFontSearch] = useState('');
+  const fontDropdownRef = useRef<HTMLDivElement | null>(null);
 
   const formatSavedPhraseLabel = (frontText: string, backText: string) => {
     const cleanF = frontText.replace(/\s+/g, ' ').trim();
@@ -326,6 +330,7 @@ export default function TypographicAgentCard({
   const previewCanvasRef = useRef<HTMLCanvasElement | null>(null);
 
   const activeCfg = editorSide === 'front' ? frontCfg : backCfg;
+  const effectivePreviewFont = hoveredFont || activeCfg.fontFamily;
   const updateActiveCfg = (patch: Partial<SideTypographyConfig>) => {
     if (editorSide === 'front') {
       setFrontCfg((prev) => ({ ...prev, ...patch }));
@@ -392,12 +397,40 @@ export default function TypographicAgentCard({
   useEffect(() => {
     ensureGoogleFontLoaded(frontCfg.fontFamily);
     ensureGoogleFontLoaded(backCfg.fontFamily);
-  }, [frontCfg.fontFamily, backCfg.fontFamily, ensureGoogleFontLoaded]);
+    if (hoveredFont) ensureGoogleFontLoaded(hoveredFont);
+  }, [frontCfg.fontFamily, backCfg.fontFamily, hoveredFont, ensureGoogleFontLoaded]);
 
-  // Atualiza Preview Ao Vivo no Canvas do lado ativo
+  // Fecha o dropdown de fontes ao clicar fora ou pressionar ESC
+  useEffect(() => {
+    if (!fontDropdownOpen) return;
+    const handleOutside = (e: MouseEvent) => {
+      if (fontDropdownRef.current && !fontDropdownRef.current.contains(e.target as Node)) {
+        setFontDropdownOpen(false);
+        setHoveredFont(null);
+      }
+    };
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setFontDropdownOpen(false);
+        setHoveredFont(null);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('keydown', handleKey);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('keydown', handleKey);
+    };
+  }, [fontDropdownOpen]);
+
+  // Atualiza Preview Ao Vivo no Canvas do lado ativo (incluindo prévia instantânea no hover da lista de fontes)
   useEffect(() => {
     if (!openCard) return;
     let cancelled = false;
+
+    const previewCfg: SideTypographyConfig = hoveredFont
+      ? { ...activeCfg, fontFamily: hoveredFont }
+      : activeCfg;
 
     const paint = async () => {
       const canvas = previewCanvasRef.current;
@@ -409,7 +442,7 @@ export default function TypographicAgentCard({
       const h = canvas.height;
       ctx.clearRect(0, 0, w, h);
 
-      if (!activeCfg.text.trim()) {
+      if (!previewCfg.text.trim()) {
         ctx.fillStyle = '#6E6E73';
         ctx.font = '500 14px Inter, sans-serif';
         ctx.textAlign = 'center';
@@ -422,7 +455,7 @@ export default function TypographicAgentCard({
         return;
       }
 
-      const dataUrl = await renderTypographyToTrimmedPng(activeCfg);
+      const dataUrl = await renderTypographyToTrimmedPng(previewCfg);
       if (cancelled || !dataUrl) return;
 
       const img = new Image();
@@ -442,13 +475,13 @@ export default function TypographicAgentCard({
 
     const timer = setTimeout(() => {
       void paint();
-    }, 120);
+    }, hoveredFont ? 55 : 110);
 
     return () => {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [openCard, activeCfg, editorSide]);
+  }, [openCard, activeCfg, hoveredFont, editorSide]);
 
   const handleSaveKb = async () => {
     if (!kb) return;
@@ -1255,24 +1288,146 @@ export default function TypographicAgentCard({
                   />
                 </div>
 
-                {/* Seletor de Fontes + Upload de Nova Fonte */}
+                {/* Seletor de Fontes com Live Hover Preview + Upload de Nova Fonte */}
                 <div style={{ display: 'flex', gap: '8px', alignItems: 'flex-end', flexWrap: 'wrap' }}>
-                  <div style={{ flex: 1, minWidth: '180px' }}>
+                  <div ref={fontDropdownRef} style={{ flex: 1, minWidth: '180px', position: 'relative' }}>
                     <label className={styles.formLabel}>
-                      Fonte ({allFontsList.length} disponíveis · incl. Exotc350 &amp; customizadas)
+                      Fonte ({allFontsList.length} disponíveis · passe o mouse para testar ao vivo)
                     </label>
-                    <select
-                      value={activeCfg.fontFamily}
-                      onChange={(e) => updateActiveCfg({ fontFamily: e.target.value })}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setFontDropdownOpen((prev) => {
+                          if (prev) setHoveredFont(null);
+                          return !prev;
+                        });
+                      }}
                       className={styles.formInput}
-                      style={{ width: '100%', fontSize: '12px' }}
+                      style={{
+                        width: '100%',
+                        fontSize: '12px',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: '8px',
+                        cursor: 'pointer',
+                        textAlign: 'left',
+                        background: '#FFFFFF',
+                      }}
                     >
-                      {allFontsList.map((f) => (
-                        <option key={f} value={f}>
-                          {f}
-                        </option>
-                      ))}
-                    </select>
+                      <span
+                        style={{
+                          overflow: 'hidden',
+                          textOverflow: 'ellipsis',
+                          whiteSpace: 'nowrap',
+                          fontWeight: 600,
+                          color: hoveredFont ? '#991B1B' : '#1D1D1F',
+                        }}
+                      >
+                        {hoveredFont ? `${hoveredFont} (prévia)` : activeCfg.fontFamily}
+                      </span>
+                      <span style={{ fontSize: '10px', color: '#52525B', flexShrink: 0 }}>
+                        {fontDropdownOpen ? '▴' : '▾'}
+                      </span>
+                    </button>
+
+                    {fontDropdownOpen && (
+                      <div
+                        onMouseLeave={() => setHoveredFont(null)}
+                        style={{
+                          position: 'absolute',
+                          top: 'calc(100% + 4px)',
+                          left: 0,
+                          right: 0,
+                          zIndex: 80,
+                          background: '#FFFFFF',
+                          border: '1px solid rgba(0,0,0,0.20)',
+                          borderRadius: '4px',
+                          boxShadow: '0 10px 26px rgba(0,0,0,0.16)',
+                          display: 'flex',
+                          flexDirection: 'column',
+                        }}
+                      >
+                        <div style={{ padding: '6px', borderBottom: '1px solid rgba(0,0,0,0.08)' }}>
+                          <input
+                            type="text"
+                            value={fontSearch}
+                            onChange={(e) => setFontSearch(e.target.value)}
+                            placeholder="Filtrar fonte..."
+                            className={styles.formInput}
+                            style={{ width: '100%', fontSize: '11.5px', padding: '4px 8px' }}
+                            autoFocus
+                          />
+                        </div>
+                        <div
+                          style={{
+                            maxHeight: '240px',
+                            overflowY: 'auto',
+                            padding: '4px',
+                            display: 'flex',
+                            flexDirection: 'column',
+                            gap: '2px',
+                          }}
+                        >
+                          {allFontsList
+                            .filter((f) =>
+                              fontSearch.trim()
+                                ? f.toLowerCase().includes(fontSearch.trim().toLowerCase())
+                                : true
+                            )
+                            .map((f) => {
+                              const isSelected = activeCfg.fontFamily === f;
+                              const isHovered = hoveredFont === f;
+                              return (
+                                <button
+                                  key={f}
+                                  type="button"
+                                  onMouseEnter={() => {
+                                    ensureGoogleFontLoaded(f);
+                                    setHoveredFont(f);
+                                  }}
+                                  onFocus={() => {
+                                    ensureGoogleFontLoaded(f);
+                                    setHoveredFont(f);
+                                  }}
+                                  onClick={() => {
+                                    updateActiveCfg({ fontFamily: f });
+                                    setHoveredFont(null);
+                                    setFontDropdownOpen(false);
+                                    setFontSearch('');
+                                  }}
+                                  style={{
+                                    width: '100%',
+                                    textAlign: 'left',
+                                    padding: '6px 9px',
+                                    borderRadius: '3px',
+                                    border: isSelected
+                                      ? '1px solid rgba(220, 38, 38, 0.50)'
+                                      : '1px solid transparent',
+                                    background: isHovered
+                                      ? 'rgba(220, 38, 38, 0.12)'
+                                      : isSelected
+                                        ? 'rgba(220, 38, 38, 0.06)'
+                                        : 'transparent',
+                                    color: isSelected || isHovered ? '#991B1B' : '#1D1D1F',
+                                    fontSize: '12px',
+                                    fontWeight: isSelected || isHovered ? 700 : 500,
+                                    cursor: 'pointer',
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    justifyContent: 'space-between',
+                                  }}
+                                >
+                                  <span>{f}</span>
+                                  {isSelected && (
+                                    <span style={{ fontSize: '10px', opacity: 0.85 }}>Ativa</span>
+                                  )}
+                                </button>
+                              );
+                            })}
+                        </div>
+                      </div>
+                    )}
                   </div>
                   <label
                     className={styles.btnSecondary}
@@ -1380,7 +1535,7 @@ export default function TypographicAgentCard({
               <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
                 <div className={styles.flexRowBetween}>
                   <span className={styles.formLabel} style={{ margin: 0 }}>
-                    PRÉVIA AO VIVO (PNG TRANSPARENTE 300 DPI — {editorSide === 'front' ? 'FRENTE' : 'COSTAS'})
+                    PRÉVIA AO VIVO ({effectivePreviewFont} · {editorSide === 'front' ? 'FRENTE' : 'COSTAS'})
                   </span>
                 </div>
                 <div

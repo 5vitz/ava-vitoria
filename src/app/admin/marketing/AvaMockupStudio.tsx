@@ -62,6 +62,8 @@ import {
   OFFICIAL_AVA_LOGO_URL,
   ARTISTIC_GARMENT_SCALE,
   EDITORIAL_ESTONADA_MODEL_PHOTOS,
+  EDITORIAL_MODEL_PRESETS,
+  getEditorialModelPreset,
   computeUnionRect,
   hslToRgb,
   getSpectrumBandName,
@@ -135,6 +137,9 @@ export default function AvaMockupStudio({
   const modelSpec = getDimonaModelSpec(selectedModelId);
 
   const [studioMode, setStudioMode] = useState<StudioMode>('technical');
+  const [selectedEditorialModelId, setSelectedEditorialModelId] = useState<string>(
+    EDITORIAL_MODEL_PRESETS[0].id
+  );
   const [stageAspect, setStageAspect] = useState<'9:16' | '1:1'>('9:16');
   const stageLogicalH = stageAspect === '1:1' ? CANVAS_W : CANVAS_H;
   const [activeSide, setActiveSide] = useState<'front' | 'back'>('front');
@@ -959,11 +964,11 @@ export default function AvaMockupStudio({
     labelImg.src = OFFICIAL_AVA_LOGO_URL;
   }, []);
 
-  // Carrega sob demanda a foto editorial oficial AVA (5 cores reais da Estonada · Frente e Costas) para o Modo Artístico
+  // Carrega sob demanda a foto editorial oficial AVA (modelo selecionado · 5 cores reais da Estonada · Frente e Costas)
   useEffect(() => {
-    if (studioMode !== 'artistic') return;
-    const colorCode = EDITORIAL_ESTONADA_MODEL_PHOTOS[previewColor.code] ? previewColor.code : 'CHM';
-    const key = `${colorCode}_${activeSide}`;
+    const preset = getEditorialModelPreset(selectedEditorialModelId);
+    const colorCode = preset.photos[previewColor.code] ? previewColor.code : 'CHM';
+    const key = `${preset.id}_${colorCode}_${activeSide}`;
     if (editorialAssetsCacheRef.current.has(key) || editorialLoadingRef.current.has(key)) return;
 
     editorialLoadingRef.current.add(key);
@@ -980,8 +985,8 @@ export default function AvaMockupStudio({
     img.onerror = () => {
       editorialLoadingRef.current.delete(key);
     };
-    img.src = EDITORIAL_ESTONADA_MODEL_PHOTOS[colorCode][activeSide];
-  }, [studioMode, previewColor.code, activeSide]);
+    img.src = preset.photos[colorCode][activeSide];
+  }, [studioMode, selectedEditorialModelId, previewColor.code, activeSide]);
 
   // Lista de Camisas / Artes Aplicadas Salvas (limite 10 ativas + busca rápida)
   const [effectiveArtworkImageUrl, setEffectiveArtworkImageUrl] = useState<string>(artworkImageUrl);
@@ -1264,12 +1269,13 @@ export default function AvaMockupStudio({
       forceMode?: StudioMode
     ) => {
       const effectiveMode = forceMode ?? studioMode;
-      const editorialColorKey = EDITORIAL_ESTONADA_MODEL_PHOTOS[previewColor.code]
+      const editorialPreset = getEditorialModelPreset(selectedEditorialModelId);
+      const editorialColorKey = editorialPreset.photos[previewColor.code]
         ? previewColor.code
         : 'CHM';
       const editorialAsset =
         effectiveMode === 'artistic' && modelSpec.garmentSilhouette === 'tshirt'
-          ? editorialAssetsCacheRef.current.get(`${editorialColorKey}_${side}`) || null
+          ? editorialAssetsCacheRef.current.get(`${editorialPreset.id}_${editorialColorKey}_${side}`) || null
           : null;
       const artisticAsset =
         editorialAsset ||
@@ -1573,6 +1579,7 @@ export default function AvaMockupStudio({
     },
     [
       studioMode,
+      selectedEditorialModelId,
       previewColor.code,
       artisticBg,
       showNeckLabel,
@@ -2584,6 +2591,7 @@ export default function AvaMockupStudio({
             logoLayers,
             extraLayers: extraLayersBySide,
             baseLayerIndexBySide,
+            editorialModelId: selectedEditorialModelId,
             artVariantMode,
             artColorTint,
             artOpacity,
@@ -2723,6 +2731,9 @@ export default function AvaMockupStudio({
     });
 
     setSavedMockupName(target.name);
+    if (target.editorialModelId) {
+      setSelectedEditorialModelId(getEditorialModelPreset(target.editorialModelId).id);
+    }
     onRestoreMockupIdentity?.({
       artworkTitle: (target.artworkTitle || target.name || '').trim(),
       artworkCode: (target.artworkCode || '').trim(),
@@ -3468,6 +3479,54 @@ export default function AvaMockupStudio({
             </div>
           )}
 
+          {/* Seletor de Modelo Editorial (Artístico) */}
+          {studioMode === 'artistic' && (
+            <div>
+              <label className={styles.formLabel}>
+                Modelo Editorial ({EDITORIAL_MODEL_PRESETS.length} disponíveis)
+              </label>
+              <div className={studioStyles.artTypeBar} style={{ gap: '6px', flexWrap: 'wrap' }}>
+                {EDITORIAL_MODEL_PRESETS.map((preset) => {
+                  const isActive = selectedEditorialModelId === preset.id;
+                  const thumbSrc = (preset.photos[previewColor.code] || preset.photos.CHM).front;
+                  return (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      onClick={() => setSelectedEditorialModelId(preset.id)}
+                      className={`${studioStyles.artTypeBtn} ${
+                        isActive ? studioStyles.artTypeBtnActive : ''
+                      }`}
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '7px',
+                        padding: '4px 10px 4px 5px',
+                        fontSize: '11.5px',
+                        fontWeight: 700,
+                      }}
+                      title={preset.subtitle}
+                    >
+                      <img
+                        src={thumbSrc}
+                        alt={preset.label}
+                        style={{
+                          width: '22px',
+                          height: '26px',
+                          objectFit: 'cover',
+                          objectPosition: 'top center',
+                          borderRadius: '2px',
+                          border: '1px solid rgba(0,0,0,0.16)',
+                        }}
+                      />
+                      <span>{preset.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
           {/* Lado Frente / Costas */}
           <div>
             <label className={styles.formLabel}>Lado da Estampa</label>
@@ -4108,36 +4167,23 @@ export default function AvaMockupStudio({
             </div>
           )}
 
-          {/* Barra Padronizada de Ações da Fase (Posição fixa igual nas 3 interfaces) */}
+          {/* Barra Padronizada de Ações da Fase (2 linhas alinhadas; Gerar Grade exclusivo em Aprovadas · Arte Final) */}
           <div style={{ marginTop: 'auto' }}>
             <StudioPhaseActionBar
               phaseLabel="Fase 2/3 · Palco"
+              stackedRows
               centerSlot={
                 <>
                   {studioMode === 'technical' ? (
-                    <>
-                      <button
-                        type="button"
-                        disabled={savingGrid || (!effectiveArtworkImageUrl && !logoLayers.front && !logoLayers.back && !hasAnyExtraLayers)}
-                        onClick={handleApplyToMixAndSaveGrid}
-                        className={styles.btnSecondary}
-                        title="Gera a Grade da coleção (SKUs Dimona + Mockups 9:16)"
-                      >
-                        {savingGrid
-                          ? 'Gerando Grade...'
-                          : `Gerar Grade (${totalVariationsPreview} SKUs)`}
-                      </button>
-
-                      <button
-                        type="button"
-                        disabled={!effectiveArtworkImageUrl && !logoLayers.front && !logoLayers.back && !hasAnyExtraLayers}
-                        onClick={() => handleDownloadFramedMockupPng('technical')}
-                        className={styles.btnSecondary}
-                        title={`Exporta o mockup atual no formato ${stageAspect} sem o tracejado`}
-                      >
-                        Baixar Mockup ({stageAspect})
-                      </button>
-                    </>
+                    <button
+                      type="button"
+                      disabled={!effectiveArtworkImageUrl && !logoLayers.front && !logoLayers.back && !hasAnyExtraLayers}
+                      onClick={() => handleDownloadFramedMockupPng('technical')}
+                      className={styles.btnSecondary}
+                      title={`Exporta o mockup atual no formato ${stageAspect} sem o tracejado`}
+                    >
+                      Baixar Mockup ({stageAspect})
+                    </button>
                   ) : (
                     <button
                       type="button"
@@ -4192,6 +4238,9 @@ export default function AvaMockupStudio({
         onRestore={handleRestoreAppliedMockup}
         onDownloadFactoryPng={handleDownloadFactoryA3Png}
         onDelete={handleDeleteAppliedMockup}
+        onGenerateGrid={() => void handleApplyToMixAndSaveGrid()}
+        generatingGrid={savingGrid}
+        totalVariationsPreview={totalVariationsPreview}
       />
     </div>
   );
