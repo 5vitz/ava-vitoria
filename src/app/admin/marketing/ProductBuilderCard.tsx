@@ -1202,9 +1202,9 @@ export default function ProductBuilderCard({
     }
   };
 
-  // Excluir arte da lista Recuperar Arte Inicial
-  const handleDeleteSavedArt = async () => {
-    const currentInList = savedArts.find((a) => a.url === generatedArtUrl);
+  // Excluir arte da lista Recuperar Arte Inicial (aceita item específico direto da lista ou a arte ativa)
+  const handleDeleteSavedArt = async (targetArt?: (typeof savedArts)[number]) => {
+    const currentInList = targetArt || savedArts.find((a) => a.url === generatedArtUrl);
     if (!currentInList) {
       onNotify?.('Selecione primeiro uma arte na lista "Recuperar Arte Inicial" para excluir.');
       return;
@@ -1228,9 +1228,11 @@ export default function ProductBuilderCard({
       const data = await res.json();
       if (data.success) {
         if (Array.isArray(data.savedArts)) setSavedArts(data.savedArts);
-        setGeneratedArtUrl('');
-        setArtSha256('');
-        setJuridicoStatus('PENDING');
+        if (currentInList.url === generatedArtUrl) {
+          setGeneratedArtUrl('');
+          setArtSha256('');
+          setJuridicoStatus('PENDING');
+        }
         setStep6Status('Arte excluída da lista.');
         onNotify?.(`Arte "${friendly}" excluída com sucesso.`);
       } else {
@@ -1747,7 +1749,7 @@ export default function ProductBuilderCard({
                   flexWrap: 'wrap',
                 }}
               >
-                {savedArts.length > 0 && (showSavedArtsPicker || Boolean(generatedArtUrl)) && (
+                {savedArts.length > 0 && (
                   <>
                     <button
                       type="button"
@@ -1760,9 +1762,9 @@ export default function ProductBuilderCard({
                         alignItems: 'center',
                         gap: '6px',
                       }}
-                      title="Recuperar uma arte salva para continuar trabalhando"
+                      title="Recuperar ou excluir uma Arte Inicial salva"
                     >
-                      <span>Recuperar Arte Inicial</span>
+                      <span>Recuperar Arte Inicial ({savedArts.length})</span>
                       <span style={{ fontSize: '9px' }}>{showSavedArtsPicker ? '▴' : '▾'}</span>
                     </button>
 
@@ -1800,91 +1802,122 @@ export default function ProductBuilderCard({
                             : `Sem nome (${a.artworkCode || 'ART'})`;
                           const isCurrent = a.url === generatedArtUrl;
                           return (
-                            <button
+                            <div
                               key={a.filename}
-                              type="button"
-                              onClick={() => {
-                                setGeneratedArtUrl(a.url);
-                                setArtSha256(a.sha256);
-                                if (a.label) {
-                                  setArtworkTitle(a.label);
-                                  setIsNameLocked(true);
-                                  setIsRenaming(false);
-                                }
-                                if (a.artworkCode) setArtworkCode(a.artworkCode);
-                                const normCode = (s: string) => s.replace(/[^A-Z0-9]/gi, '').toUpperCase();
-                                const matchingPrompt = a.artworkCode
-                                  ? savedPrompts.find(
-                                      (p) =>
-                                        p.artworkCode.toUpperCase() === a.artworkCode!.toUpperCase() ||
-                                        normCode(p.artworkCode) === normCode(a.artworkCode!)
-                                    )
-                                  : undefined;
-                                if (matchingPrompt) {
-                                  applySavedWritingPrompt(matchingPrompt, true);
-                                  setCreationOrigin('recreate_image');
-                                  setActiveBuilderTab('finish');
-                                } else {
-                                  setCreationOrigin((prev) => prev || 'import');
-                                  setActiveBuilderTab('finish');
-                                }
-                                setShowSavedArtsPicker(false);
-                                const friendly = a.label
-                                  ? `${a.label} (${a.artworkCode || 'ART'})`
-                                  : a.filename;
-                                setStep6Status(
-                                  matchingPrompt
-                                    ? `Arte recuperada: ${friendly} (Prompt de Escrita vinculado também disponível em 2 · Prompt to Image).`
-                                    : `Arte recuperada: ${friendly}.`
-                                );
-                                onNotify?.(`Arte "${friendly}" recuperada e pronta no Tratamento!`);
-                              }}
                               style={{
                                 display: 'flex',
                                 alignItems: 'center',
-                                gap: '8px',
+                                gap: '6px',
                                 width: '100%',
-                                textAlign: 'left',
-                                padding: '6px 8px',
+                                padding: '5px 6px',
                                 borderRadius: '3px',
                                 border: isCurrent
                                   ? '1px solid rgba(220, 38, 38, 0.55)'
                                   : '1px solid rgba(0,0,0,0.08)',
                                 background: isCurrent ? 'rgba(220, 38, 38, 0.10)' : '#FAFAFB',
-                                cursor: 'pointer',
                               }}
                             >
-                              <img
-                                src={a.url}
-                                alt={displayName}
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setGeneratedArtUrl(a.url);
+                                  setArtSha256(a.sha256);
+                                  if (a.label) {
+                                    setArtworkTitle(a.label);
+                                    setIsNameLocked(true);
+                                    setIsRenaming(false);
+                                  }
+                                  if (a.artworkCode) setArtworkCode(a.artworkCode);
+                                  const normCode = (s: string) => s.replace(/[^A-Z0-9]/gi, '').toUpperCase();
+                                  const matchingPrompt = a.artworkCode
+                                    ? savedPrompts.find(
+                                        (p) =>
+                                          p.artworkCode.toUpperCase() === a.artworkCode!.toUpperCase() ||
+                                          normCode(p.artworkCode) === normCode(a.artworkCode!)
+                                      )
+                                    : undefined;
+                                  if (matchingPrompt) {
+                                    applySavedWritingPrompt(matchingPrompt, true);
+                                    setCreationOrigin('recreate_image');
+                                    setActiveBuilderTab('finish');
+                                  } else {
+                                    setCreationOrigin((prev) => prev || 'import');
+                                    setActiveBuilderTab('finish');
+                                  }
+                                  setShowSavedArtsPicker(false);
+                                  const friendly = a.label
+                                    ? `${a.label} (${a.artworkCode || 'ART'})`
+                                    : a.filename;
+                                  setStep6Status(
+                                    matchingPrompt
+                                      ? `Arte recuperada: ${friendly} (Prompt de Escrita vinculado também disponível em 2 · Prompt to Image).`
+                                      : `Arte recuperada: ${friendly}.`
+                                  );
+                                  onNotify?.(`Arte "${friendly}" recuperada e pronta no Tratamento!`);
+                                }}
                                 style={{
-                                  width: '30px',
-                                  height: '30px',
-                                  objectFit: 'contain',
-                                  background: '#FFFFFF',
-                                  border: '1px solid rgba(0,0,0,0.1)',
-                                  borderRadius: '2px',
+                                  display: 'flex',
+                                  alignItems: 'center',
+                                  gap: '8px',
+                                  flex: 1,
+                                  minWidth: 0,
+                                  textAlign: 'left',
+                                  padding: 0,
+                                  border: 'none',
+                                  background: 'transparent',
+                                  cursor: 'pointer',
+                                }}
+                              >
+                                <img
+                                  src={a.url}
+                                  alt={displayName}
+                                  style={{
+                                    width: '30px',
+                                    height: '30px',
+                                    objectFit: 'contain',
+                                    background: '#FFFFFF',
+                                    border: '1px solid rgba(0,0,0,0.1)',
+                                    borderRadius: '2px',
+                                    flexShrink: 0,
+                                  }}
+                                />
+                                <div style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
+                                  <span
+                                    style={{
+                                      fontSize: '11.5px',
+                                      fontWeight: 700,
+                                      color: '#1D1D1F',
+                                      whiteSpace: 'nowrap',
+                                      overflow: 'hidden',
+                                      textOverflow: 'ellipsis',
+                                    }}
+                                  >
+                                    {displayName}
+                                  </span>
+                                  <span style={{ fontSize: '10px', color: '#52525B' }}>
+                                    {dpiTag} · {dt}
+                                  </span>
+                                </div>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  void handleDeleteSavedArt(a);
+                                }}
+                                className={styles.btnSecondary}
+                                style={{
+                                  padding: '3px 7px',
+                                  fontSize: '11px',
+                                  color: '#991B1B',
+                                  borderColor: 'rgba(220, 38, 38, 0.35)',
                                   flexShrink: 0,
                                 }}
-                              />
-                              <div style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
-                                <span
-                                  style={{
-                                    fontSize: '11.5px',
-                                    fontWeight: 700,
-                                    color: '#1D1D1F',
-                                    whiteSpace: 'nowrap',
-                                    overflow: 'hidden',
-                                    textOverflow: 'ellipsis',
-                                  }}
-                                >
-                                  {displayName}
-                                </span>
-                                <span style={{ fontSize: '10px', color: '#52525B' }}>
-                                  {dpiTag} · {dt}
-                                </span>
-                              </div>
-                            </button>
+                                title={`Excluir "${displayName}"`}
+                              >
+                                ×
+                              </button>
+                            </div>
                           );
                         })}
                       </div>
@@ -1893,7 +1926,7 @@ export default function ProductBuilderCard({
                     {savedArts.some((a) => a.url === generatedArtUrl) && (
                       <button
                         type="button"
-                        onClick={handleDeleteSavedArt}
+                        onClick={() => void handleDeleteSavedArt()}
                         className={styles.btnSecondary}
                         style={{
                           color: '#991B1B',

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import styles from '../../admin-cockpit.module.css';
 import type { SavedAppliedMockup } from '@/app/api/admin/product-grid/route';
 
@@ -20,10 +20,18 @@ export default function SavedMockupsTray({
   onDelete,
 }: SavedMockupsTrayProps) {
   const [activeTab, setActiveTab] = useState<'intermediate' | 'final'>('intermediate');
+  const [userPickedTab, setUserPickedTab] = useState(false);
   const [search, setSearch] = useState('');
 
   const intermediates = savedMockups.filter((m) => m.stage === 'intermediate');
   const finals = savedMockups.filter((m) => m.stage !== 'intermediate');
+
+  // Se não houver Arte Intermediária mas já existir Arte Final salva, abre direto na aba Aprovadas · Arte Final
+  useEffect(() => {
+    if (!userPickedTab && intermediates.length === 0 && finals.length > 0) {
+      setActiveTab('final');
+    }
+  }, [userPickedTab, intermediates.length, finals.length]);
 
   // Se o usuário estiver na aba Intermediárias vazia mas já houver Finais, mostra a aba com itens ao clicar
   const currentList = activeTab === 'intermediate' ? intermediates : finals;
@@ -55,7 +63,10 @@ export default function SavedMockupsTray({
         <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
           <button
             type="button"
-            onClick={() => setActiveTab('intermediate')}
+            onClick={() => {
+              setUserPickedTab(true);
+              setActiveTab('intermediate');
+            }}
             className={activeTab === 'intermediate' ? styles.btnPrimary : styles.btnSecondary}
             style={{ padding: '5px 10px', fontSize: '11.5px' }}
           >
@@ -63,7 +74,10 @@ export default function SavedMockupsTray({
           </button>
           <button
             type="button"
-            onClick={() => setActiveTab('final')}
+            onClick={() => {
+              setUserPickedTab(true);
+              setActiveTab('final');
+            }}
             className={activeTab === 'final' ? styles.btnPrimary : styles.btnSecondary}
             style={{ padding: '5px 10px', fontSize: '11.5px' }}
           >
