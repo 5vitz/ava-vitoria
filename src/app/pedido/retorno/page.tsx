@@ -3,18 +3,42 @@ import Link from "next/link";
 
 export const dynamic = "force-dynamic";
 
+function firstParam(value?: string | string[]): string {
+  const raw = Array.isArray(value) ? value[0] : value;
+  const cleaned = (raw || "").trim();
+  return cleaned.toLowerCase() === "null" || cleaned.toLowerCase() === "undefined" ? "" : cleaned;
+}
+
 export default async function PedidoRetornoPage({
   searchParams,
 }: {
-  searchParams: Promise<{ status?: string; orderId?: string; payment_id?: string }>;
+  searchParams: Promise<{
+    result?: string | string[];
+    status?: string | string[];
+    collection_status?: string | string[];
+    orderId?: string | string[];
+    external_reference?: string | string[];
+    payment_id?: string | string[];
+  }>;
 }) {
   const params = await searchParams;
-  const status = (params.status || "pending").toLowerCase();
-  const orderId = params.orderId || "";
-  const paymentId = params.payment_id || "";
+  // O Mercado Pago pode enviar ?status= duplicado (array) ou "null" ao clicar em "Voltar à loja"
+  const mpStatus = (
+    firstParam(params.collection_status) ||
+    firstParam(params.status) ||
+    ""
+  ).toLowerCase();
+  const explicitResult = firstParam(params.result).toLowerCase();
+  const status = mpStatus || explicitResult || "cancelled";
+  const orderId = firstParam(params.orderId) || firstParam(params.external_reference);
+  const paymentId = firstParam(params.payment_id);
 
   const isApproved = status === "approved";
-  const isFailure = status === "failure" || status === "rejected";
+  const isFailure =
+    status === "failure" ||
+    status === "rejected" ||
+    status === "cancelled" ||
+    status === "canceled";
 
   const title = isApproved
     ? "Pedido Confirmado"
@@ -25,7 +49,7 @@ export default async function PedidoRetornoPage({
   const subtitle = isApproved
     ? "Seu pagamento foi aprovado pelo Mercado Pago. Sua peça já entrou na esteira fiscal e de estamparia sob demanda da AVA Sem Limites."
     : isFailure
-    ? "O pagamento não foi finalizado ou foi recusado pelo emissor. Você pode tentar novamente com PIX ou outro cartão."
+    ? "O pagamento não foi finalizado ou você optou por voltar à loja. Nenhuma cobrança foi realizada — você pode tentar novamente quando quiser."
     : "Recebemos seu pedido e estamos aguardando a confirmação do pagamento (PIX / boleto). Assim que compensar, iniciaremos a produção automaticamente.";
 
   return (

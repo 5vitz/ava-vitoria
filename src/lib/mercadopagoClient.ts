@@ -94,9 +94,9 @@ export async function createMercadoPagoPreference(
         : {}),
     },
     back_urls: {
-      success: `${publicBaseUrl}/pedido/retorno?status=approved&orderId=${encodeURIComponent(input.orderId)}`,
-      pending: `${publicBaseUrl}/pedido/retorno?status=pending&orderId=${encodeURIComponent(input.orderId)}`,
-      failure: `${publicBaseUrl}/pedido/retorno?status=failure&orderId=${encodeURIComponent(input.orderId)}`,
+      success: `${publicBaseUrl}/pedido/retorno?result=approved&orderId=${encodeURIComponent(input.orderId)}`,
+      pending: `${publicBaseUrl}/pedido/retorno?result=pending&orderId=${encodeURIComponent(input.orderId)}`,
+      failure: `${publicBaseUrl}/pedido/retorno?result=cancelled&orderId=${encodeURIComponent(input.orderId)}`,
     },
     auto_return: 'approved',
     notification_url: `${publicBaseUrl}/api/webhooks/mercadopago`,
