@@ -64,6 +64,7 @@ import {
   EDITORIAL_ESTONADA_MODEL_PHOTOS,
   EDITORIAL_MODEL_PRESETS,
   getEditorialModelPreset,
+  applyEdgeFadeMask,
   computeUnionRect,
   hslToRgb,
   getSpectrumBandName,
@@ -196,6 +197,9 @@ export default function AvaMockupStudio({
   const [artVariantMode, setArtVariantMode] = useState<'AUTO' | 'LIGHT_BG' | 'DARK_BG' | 'SPECIAL'>('AUTO');
   const [artColorTint, setArtColorTint] = useState<LayerColorTint>(null);
   const [artOpacity, setArtOpacity] = useState<number>(100);
+  const [artEdgeFrameCm, setArtEdgeFrameCm] = useState<number>(0);
+  const [artEdgeFeather, setArtEdgeFeather] = useState<number>(0);
+  const edgeFadeArtCacheRef = useRef<{ key: string; canvas: HTMLCanvasElement } | null>(null);
   const [removeLightBg, setRemoveLightBg] = useState<boolean>(false);
   const [invertDarkBgArt, setInvertDarkBgArt] = useState<boolean>(false);
   const [specialArtDataUrl, setSpecialArtDataUrl] = useState<string | null>(null);
@@ -326,8 +330,28 @@ export default function AvaMockupStudio({
       if (!baseImg || baseImg.naturalWidth === 0) return null;
 
       const cacheKey = `${profile}_${removeLightBg ? 1 : 0}_${invertDarkBgArt ? 1 : 0}_${specialArtTick}`;
+      const applyPostEffects = (
+        src: HTMLCanvasElement,
+        baseCacheKey: string
+      ): HTMLCanvasElement | HTMLImageElement => {
+        const tinted = applyArtTintOnCanvas(src, baseCacheKey, artColorTint);
+        if (artEdgeFrameCm <= 0 && artEdgeFeather <= 0) return tinted;
+        const edgeKey = `${baseCacheKey}_${artColorTint ?? 'ORIG'}_F${artEdgeFrameCm.toFixed(1)}_D${artEdgeFeather}`;
+        if (edgeFadeArtCacheRef.current?.key === edgeKey) {
+          return edgeFadeArtCacheRef.current.canvas;
+        }
+        const masked = applyEdgeFadeMask(tinted, {
+          frameCm: artEdgeFrameCm,
+          featherPercent: artEdgeFeather,
+        });
+        if (masked instanceof HTMLCanvasElement) {
+          edgeFadeArtCacheRef.current = { key: edgeKey, canvas: masked };
+        }
+        return masked;
+      };
+
       const cached = processedArtCacheRef.current.get(cacheKey);
-      if (cached) return applyArtTintOnCanvas(cached, cacheKey, artColorTint);
+      if (cached) return applyPostEffects(cached, cacheKey);
 
       const shouldInvert = profile === 'DARK_BG' && invertDarkBgArt;
       const shouldKnockout = removeLightBg && profile !== 'SPECIAL';
@@ -467,17 +491,17 @@ export default function AvaMockupStudio({
           if (tCtx) {
             tCtx.drawImage(c, sx, sy, sw, sh, 0, 0, sw, sh);
             processedArtCacheRef.current.set(cacheKey, trimmed);
-            return applyArtTintOnCanvas(trimmed, cacheKey, artColorTint);
+            return applyPostEffects(trimmed, cacheKey);
           }
         }
 
         processedArtCacheRef.current.set(cacheKey, c);
-        return applyArtTintOnCanvas(c, cacheKey, artColorTint);
+        return applyPostEffects(c, cacheKey);
       } catch {
         return baseImg;
       }
     },
-    [invertDarkBgArt, removeLightBg, specialArtTick, artColorTint, applyArtTintOnCanvas]
+    [invertDarkBgArt, removeLightBg, specialArtTick, artColorTint, artEdgeFrameCm, artEdgeFeather, applyArtTintOnCanvas]
   );
 
   // Processa a Camada 2 (Logo da Marca): Auto-Trim + Espectro Total ou contraste automático Preto/Branco
@@ -683,7 +707,7 @@ export default function AvaMockupStudio({
       }
       if (!img.complete || img.naturalWidth === 0) return null;
 
-      const cacheKey = `img_${layer.id}_${layer.src.slice(0, 64)}_${layer.autoContrast}_${layer.colorTint}_${darkGarment}`;
+      const cacheKey = `img_${layer.id}_${layer.src.slice(0, 64)}_${layer.autoContrast}_${layer.colorTint}_${layer.edgeFrameCm || 0}_${layer.edgeFeather || 0}_${darkGarment}`;
       const cached = extraLayerCacheRef.current.get(cacheKey);
       if (cached) return cached;
 
@@ -1860,6 +1884,9 @@ export default function AvaMockupStudio({
     extraLayerCacheRef.current.clear();
     setArtColorTint(null);
     setArtOpacity(100);
+    setArtEdgeFrameCm(0);
+    setArtEdgeFeather(0);
+    edgeFadeArtCacheRef.current = null;
     setEffectiveArtworkImageUrl(unifiedDataUrl);
     setPlacement((prev) => ({
       ...prev,
@@ -2595,6 +2622,8 @@ export default function AvaMockupStudio({
             artVariantMode,
             artColorTint,
             artOpacity,
+            artEdgeFrameCm,
+            artEdgeFeather,
             removeLightBg,
             invertDarkBgArt,
           },
@@ -2666,6 +2695,9 @@ export default function AvaMockupStudio({
     setArtVariantMode(target.artVariantMode || 'AUTO');
     setArtColorTint(target.artColorTint ?? null);
     setArtOpacity(typeof target.artOpacity === 'number' ? Math.max(5, Math.min(100, target.artOpacity)) : 100);
+    setArtEdgeFrameCm(typeof target.artEdgeFrameCm === 'number' ? Math.max(0, Math.min(4, target.artEdgeFrameCm)) : 0);
+    setArtEdgeFeather(typeof target.artEdgeFeather === 'number' ? Math.max(0, Math.min(100, target.artEdgeFeather)) : 0);
+    edgeFadeArtCacheRef.current = null;
     setRemoveLightBg(Boolean(target.removeLightBg));
     setInvertDarkBgArt(Boolean(target.invertDarkBgArt));
 
@@ -2771,6 +2803,9 @@ export default function AvaMockupStudio({
     setArtVariantMode('AUTO');
     setArtColorTint(null);
     setArtOpacity(100);
+    setArtEdgeFrameCm(0);
+    setArtEdgeFeather(0);
+    edgeFadeArtCacheRef.current = null;
     loadedImgRef.current = null;
     processedArtCacheRef.current.clear();
     tintedArtCacheRef.current = null;
@@ -4077,6 +4112,84 @@ export default function AvaMockupStudio({
                         }}
                         title="Ajuste fino contínuo de opacidade (5% a 100%) — refletido no Palco e na Prancha A3 300 DPI"
                       />
+                    </div>
+                  );
+                })()}
+
+                {/* Moldura de Recorte + Degradê Alpha nas 4 direções (funde bordas da foto com qualquer cor de tecido) */}
+                {(!selectedExtraLayer || selectedExtraLayer.kind === 'image') && !isEditingLogo && (() => {
+                  const isExtraImg = selectedExtraLayer?.kind === 'image';
+                  const activeFrameCm = isExtraImg ? (selectedExtraLayer.edgeFrameCm || 0) : artEdgeFrameCm;
+                  const activeFeather = isExtraImg ? (selectedExtraLayer.edgeFeather || 0) : artEdgeFeather;
+                  const setEdgeValues = (nextFrameCm: number, nextFeather: number) => {
+                    const clampedFrame = Math.max(0, Math.min(4, Number(nextFrameCm.toFixed(1))));
+                    const clampedFeather = Math.max(0, Math.min(100, Math.round(nextFeather)));
+                    if (isExtraImg && selectedExtraLayer) {
+                      handleUpdateExtraLayer(selectedExtraLayer.id, {
+                        edgeFrameCm: clampedFrame,
+                        edgeFeather: clampedFeather,
+                      } as Partial<StudioLayer>);
+                    } else {
+                      setArtEdgeFrameCm(clampedFrame);
+                      setArtEdgeFeather(clampedFeather);
+                    }
+                  };
+                  return (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', paddingTop: '6px', borderTop: '1px solid rgba(0,0,0,0.07)' }}>
+                      <div className={styles.flexRowBetween} style={{ gap: '6px' }}>
+                        <span style={{ fontSize: '11px', fontWeight: 700, color: '#1D1D1F' }}>
+                          Moldura &amp; Degradê das Bordas (4 lados)
+                        </span>
+                        {(activeFrameCm > 0 || activeFeather > 0) && (
+                          <button
+                            type="button"
+                            onClick={() => setEdgeValues(0, 0)}
+                            className={styles.btnSecondary}
+                            style={{ padding: '1px 6px', fontSize: '10px' }}
+                            title="Remover moldura e degradê desta arte"
+                          >
+                            Zerar
+                          </button>
+                        )}
+                      </div>
+                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
+                        <div>
+                          <div className={styles.flexRowBetween} style={{ marginBottom: '2px' }}>
+                            <span style={{ fontSize: '10.5px', color: '#3F3F46' }}>Largura</span>
+                            <span style={{ fontSize: '10.5px', fontWeight: 600, color: '#52525B' }}>
+                              {activeFrameCm.toFixed(1)} cm
+                            </span>
+                          </div>
+                          <input
+                            type="range"
+                            min={0}
+                            max={4}
+                            step={0.1}
+                            value={activeFrameCm}
+                            onChange={(e) => setEdgeValues(Number(e.target.value), activeFeather)}
+                            className={styles.rangeSlider}
+                            title="Recorta as 4 bordas para dentro em centímetros (0 a 4 cm)"
+                          />
+                        </div>
+                        <div>
+                          <div className={styles.flexRowBetween} style={{ marginBottom: '2px' }}>
+                            <span style={{ fontSize: '10.5px', color: '#3F3F46' }}>Degradê</span>
+                            <span style={{ fontSize: '10.5px', fontWeight: 600, color: '#52525B' }}>
+                              {activeFeather}%
+                            </span>
+                          </div>
+                          <input
+                            type="range"
+                            min={0}
+                            max={100}
+                            step={1}
+                            value={activeFeather}
+                            onChange={(e) => setEdgeValues(activeFrameCm, Number(e.target.value))}
+                            className={styles.rangeSlider}
+                            title="Intensidade do esfumaçado transparente nas 4 direções (funde a foto com o tecido)"
+                          />
+                        </div>
+                      </div>
                     </div>
                   );
                 })()}

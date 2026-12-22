@@ -29,6 +29,8 @@ export interface StudioImageLayer extends StudioLayerBase {
   kind: 'image';
   src: string;
   autoContrast: boolean;
+  edgeFrameCm?: number; // 0..4 cm (moldura de recorte nas 4 bordas)
+  edgeFeather?: number; // 0..100% (degradê suave nas 4 direções)
 }
 
 export interface StudioTextLayer extends StudioLayerBase {

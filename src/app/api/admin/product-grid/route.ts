@@ -116,6 +116,8 @@ export interface SavedAppliedMockup {
   artVariantMode: 'AUTO' | 'LIGHT_BG' | 'DARK_BG' | 'SPECIAL';
   artColorTint?: null | 'WHITE' | 'BLACK' | number;
   artOpacity?: number;
+  artEdgeFrameCm?: number;
+  artEdgeFeather?: number;
   removeLightBg: boolean;
   invertDarkBgArt: boolean;
   previewThumbUrl?: string;
@@ -901,6 +903,8 @@ export async function POST(req: NextRequest) {
         artVariantMode: preset.artVariantMode || 'AUTO',
         artColorTint: preset.artColorTint ?? null,
         artOpacity: typeof preset.artOpacity === 'number' ? Math.max(5, Math.min(100, preset.artOpacity)) : 100,
+        artEdgeFrameCm: typeof preset.artEdgeFrameCm === 'number' ? Math.max(0, Math.min(4, preset.artEdgeFrameCm)) : 0,
+        artEdgeFeather: typeof preset.artEdgeFeather === 'number' ? Math.max(0, Math.min(100, preset.artEdgeFeather)) : 0,
         removeLightBg: Boolean(preset.removeLightBg),
         invertDarkBgArt: Boolean(preset.invertDarkBgArt),
         previewThumbUrl,

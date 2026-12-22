@@ -2,6 +2,7 @@
 // 100% client-side HTML5 Canvas 2D — zero dependência externa pesada
 
 import type { StudioColorTint, StudioImageLayer, StudioTextLayer } from './layerTypes';
+import { applyEdgeFadeMask } from './studioCanvasPhysics';
 
 const loadedGoogleFonts = new Set<string>();
 const readyGoogleFonts = new Set<string>();
@@ -254,7 +255,7 @@ export function rasterizeTextLayer(
   return trimCanvasAlpha(canvas, 12);
 }
 
-// Rasteriza uma camada de Imagem com suporte a colorTint e autoContrast preservando Alpha 100%
+// Rasteriza uma camada de Imagem com suporte a colorTint, autoContrast e Moldura/Degradê preservando Alpha 100%
 export function rasterizeImageLayer(
   img: HTMLImageElement,
   layer: StudioImageLayer,
@@ -263,21 +264,25 @@ export function rasterizeImageLayer(
   const natW = img.naturalWidth || 1;
   const natH = img.naturalHeight || 1;
   const tint = resolveTintColor(layer.colorTint, '', layer.autoContrast, isGarmentDark);
+  const edgeCfg =
+    (layer.edgeFrameCm || 0) > 0 || (layer.edgeFeather || 0) > 0
+      ? { frameCm: layer.edgeFrameCm || 0, featherPercent: layer.edgeFeather || 0 }
+      : null;
 
   if (!tint) {
-    return img;
+    return edgeCfg ? applyEdgeFadeMask(img, edgeCfg) : img;
   }
 
   const off = document.createElement('canvas');
   off.width = natW;
   off.height = natH;
   const ctx = off.getContext('2d');
-  if (!ctx) return img;
+  if (!ctx) return edgeCfg ? applyEdgeFadeMask(img, edgeCfg) : img;
 
   ctx.drawImage(img, 0, 0, natW, natH);
   ctx.globalCompositeOperation = 'source-in';
   ctx.fillStyle = tint;
   ctx.fillRect(0, 0, natW, natH);
   ctx.globalCompositeOperation = 'source-over';
-  return off;
+  return edgeCfg ? applyEdgeFadeMask(off, edgeCfg) : off;
 }

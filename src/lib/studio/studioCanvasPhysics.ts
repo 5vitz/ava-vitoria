@@ -25,6 +25,111 @@ export interface LogoLayerState {
 
 export type ActiveStudioLayer = 'art' | 'logo' | 'both';
 
+export interface EdgeFadeConfig {
+  /** Largura da moldura de corte nas 4 bordas (0..4 cm na escala A3) */
+  frameCm: number;
+  /** Intensidade do degradê suave nas 4 direções (0..100%) */
+  featherPercent: number;
+}
+
+/**
+ * Aplica máscara retangular de recorte (frameCm) + degradê suave no canal Alpha nas 4 direções (featherPercent).
+ * Usa curva smoothstep multiplicativa (fx * fy) para cantos organicamente arredondados sem costuras.
+ * 100% não-destrutivo e transparente (funde com qualquer cor de camiseta).
+ */
+export function applyEdgeFadeMask(
+  source: HTMLCanvasElement | HTMLImageElement,
+  cfg?: EdgeFadeConfig | null
+): HTMLCanvasElement | HTMLImageElement {
+  const frameCm = Math.max(0, Math.min(4, Number(cfg?.frameCm) || 0));
+  const featherPercent = Math.max(0, Math.min(100, Number(cfg?.featherPercent) || 0));
+  if (frameCm <= 0 && featherPercent <= 0) return source;
+
+  const w = source instanceof HTMLImageElement ? source.naturalWidth : source.width;
+  const h = source instanceof HTMLImageElement ? source.naturalHeight : source.height;
+  if (w < 8 || h < 8) return source;
+
+  const out = document.createElement('canvas');
+  out.width = w;
+  out.height = h;
+  const ctx = out.getContext('2d');
+  if (!ctx) return source;
+
+  ctx.clearRect(0, 0, w, h);
+  ctx.drawImage(source, 0, 0, w, h);
+
+  const imgData = ctx.getImageData(0, 0, w, h);
+  const d = imgData.data;
+
+  // 4 cm na escala A3 (~22..29 cm de largura útil) equivale a até ~18% de recorte em cada lado
+  const insetRatio = Math.min(0.28, (frameCm / 4) * 0.18);
+  const insetX = Math.round(w * insetRatio);
+  const insetY = Math.round(h * insetRatio);
+
+  const innerW = Math.max(2, w - insetX * 2);
+  const innerH = Math.max(2, h - insetY * 2);
+  const featherX = Math.max(0, Math.round(innerW * 0.44 * (featherPercent / 100)));
+  const featherY = Math.max(0, Math.round(innerH * 0.44 * (featherPercent / 100)));
+
+  // Pré-calcula curvas 1D (O(w + h) em vez de cálculos caros por pixel)
+  const factorX = new Float32Array(w);
+  for (let x = 0; x < w; x++) {
+    if (x < insetX || x >= w - insetX) {
+      factorX[x] = 0;
+    } else if (featherX > 0) {
+      const dist = Math.min(x - insetX, w - 1 - insetX - x);
+      if (dist >= featherX) {
+        factorX[x] = 1;
+      } else {
+        const t = dist / featherX;
+        factorX[x] = t * t * (3 - 2 * t);
+      }
+    } else {
+      factorX[x] = 1;
+    }
+  }
+
+  const factorY = new Float32Array(h);
+  for (let y = 0; y < h; y++) {
+    if (y < insetY || y >= h - insetY) {
+      factorY[y] = 0;
+    } else if (featherY > 0) {
+      const dist = Math.min(y - insetY, h - 1 - insetY - y);
+      if (dist >= featherY) {
+        factorY[y] = 1;
+      } else {
+        const t = dist / featherY;
+        factorY[y] = t * t * (3 - 2 * t);
+      }
+    } else {
+      factorY[y] = 1;
+    }
+  }
+
+  for (let y = 0; y < h; y++) {
+    const fy = factorY[y];
+    const row = y * w;
+    if (fy === 0) {
+      for (let x = 0; x < w; x++) {
+        d[(row + x) * 4 + 3] = 0;
+      }
+      continue;
+    }
+    for (let x = 0; x < w; x++) {
+      const idx = (row + x) * 4 + 3;
+      const a = d[idx];
+      if (a === 0) continue;
+      const m = factorX[x] * fy;
+      if (m < 0.999) {
+        d[idx] = Math.round(a * m);
+      }
+    }
+  }
+
+  ctx.putImageData(imgData, 0, 0);
+  return out;
+}
+
 export function computeUnionRect(
   a: { x: number; y: number; w: number; h: number; cx: number; cy: number },
   b: { x: number; y: number; w: number; h: number; cx: number; cy: number }
