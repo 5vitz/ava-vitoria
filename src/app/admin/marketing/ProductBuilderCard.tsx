@@ -436,11 +436,35 @@ export default function ProductBuilderCard({
         setArtworkCode(data.code);
         if (!checkOnly) setIdentityReservedFor(norm);
         if (data.nextArtworkCode) setNextArtworkCode(data.nextArtworkCode);
+        if (Array.isArray(data.items) && data.items.length > 0) {
+          setGridItems(data.items);
+        }
+        if (renameOnly) {
+          // Atualiza imediatamente a lista de Artes Iniciais, Palco (Intermediárias/Finais) e Grade sem precisar de F5
+          setSavedArts((prev) =>
+            prev.map((a) =>
+              (a.artworkCode || '').toUpperCase() === String(data.code).toUpperCase()
+                ? { ...a, label: trimmed }
+                : a
+            )
+          );
+          if (typeof window !== 'undefined') {
+            window.dispatchEvent(
+              new CustomEvent('ava:artwork-renamed', {
+                detail: {
+                  code: String(data.code).toUpperCase(),
+                  name: trimmed,
+                  savedMockups: Array.isArray(data.savedMockups) ? data.savedMockups : null,
+                },
+              })
+            );
+          }
+        }
         setIsNameLocked(true);
         setIsRenaming(false);
         onNotify?.(
           renameOnly
-            ? `Arte renomeada para "${trimmed}" mantendo o código ${data.code}.`
+            ? `Arte renomeada em cascata para "${trimmed}" (${data.code}) em Palco, Grade e Vitrine.`
             : checkOnly
             ? `Nome "${trimmed}" salvo (código ${data.code} preservado sem incrementar).`
             : `Identidade registrada: "${trimmed}" ➔ Código ${data.code}.`

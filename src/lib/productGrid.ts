@@ -69,8 +69,61 @@ export interface ProductGridItem {
   juridicoStatus: 'PENDING' | 'SENT' | 'REGISTERED_OTS';
   placement: StudioPlacementConfig;
   unitCostBrl: number;
+  suggestedPriceBrl?: number; // Preço automático da Vitrine (Custo × 2,5 arredondado para múltiplo de R$ 10,00)
   createdAt: string;
   updatedAt: string;
+}
+
+export const DEFAULT_PRICE_MARKUP_MULTIPLIER = 2.5;
+
+/**
+ * Calcula o Preço de Venda automático da Vitrine indexado ao Custo Dimona:
+ *   raw = unitCostBrl * multiplier (padrão 2.5)
+ *   arredondamento limpo para múltiplo de R$ 10,00 (sem finais x,99):
+ *   70,00..74,99 -> 70,00 | 75,00..79,99 -> 80,00
+ *   Ex.: R$ 55,00 -> R$ 137,50 -> R$ 140,00 | R$ 73,00 -> R$ 182,50 -> R$ 180,00
+ */
+export function calculateAutoRetailPriceBrl(
+  unitCostBrl: number,
+  multiplier: number = DEFAULT_PRICE_MARKUP_MULTIPLIER
+): number {
+  const cost = Math.max(0, Number(unitCostBrl) || 0);
+  if (cost <= 0) return 0;
+  return Math.round((cost * multiplier) / 10) * 10;
+}
+
+export interface CollectionMediaFolderEntry {
+  id: string;
+  collectionName: string;
+  artworkCode: string;
+  artworkTitle: string;
+  folderName: string; // Ex: "A002 · Amigos... para sempre!"
+  updatedAt: string;
+  subfolders: {
+    producao: {
+      label: string;
+      assets: Array<{ label: string; url: string; colorName: string; side?: 'front' | 'back' }>;
+      skus: Array<{ avaCode: string; dimonaSkuId: string; colorName: string; size: string; unitCostBrl: number }>;
+    };
+    vitrine: {
+      label: string;
+      cardData: {
+        name: string;
+        artworkCode: string;
+        unitCostBrl: number;
+        suggestedPriceBrl: number;
+        markupMultiplier: number;
+        colors: Array<{ code: string; name: string; hex: string }>;
+        sizes: string[];
+        dimonaSkus: Array<{ colorName: string; size: string; dimonaSkuId: string; avaCode: string }>;
+      };
+      assets: Array<{ label: string; url: string; colorName: string; format: '9:16' | '1:1' }>;
+    };
+    atelier: {
+      label: string;
+      assets: Array<{ label: string; url: string; colorName: string; side?: 'front' | 'back' }>;
+    };
+  };
 }
 
 export interface DimonaOrderCustomerAddress {

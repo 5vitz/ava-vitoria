@@ -25,6 +25,8 @@ interface LayerPanelProps {
   onCenterLayer: (id: string) => void;
   canFlatten?: boolean;
   onFlattenLayers?: () => void;
+  canUnflatten?: boolean;
+  onUnflattenLayers?: () => void;
 }
 
 export default function LayerPanel({
@@ -46,6 +48,8 @@ export default function LayerPanel({
   onCenterLayer,
   canFlatten = false,
   onFlattenLayers,
+  canUnflatten = false,
+  onUnflattenLayers,
 }: LayerPanelProps) {
   const selectedLayer = layers.find((l) => l.id === selectedLayerId) || null;
   // Monta a pilha unificada (de baixo para cima) inserindo a BASE na sua posição Z-index real
@@ -116,9 +120,25 @@ export default function LayerPanel({
               onClick={onFlattenLayers}
               className={`${studioStyles.artTypeBtn} ${studioStyles.artTypeBtnActive}`}
               style={{ padding: '3px 9px', fontSize: '11px' }}
-              title="Achata todas as camadas visíveis em 1 única imagem 300 DPI para mover junto e aplicar cor/mesclagem no conjunto inteiro"
+              title="Unifica todas as camadas visíveis em 1 única imagem 300 DPI (você pode Desunificar depois)"
             >
               Unificar Camadas
+            </button>
+          )}
+          {canUnflatten && onUnflattenLayers && (
+            <button
+              type="button"
+              onClick={onUnflattenLayers}
+              className={studioStyles.artTypeBtn}
+              style={{
+                padding: '3px 9px',
+                fontSize: '11px',
+                color: '#991B1B',
+                borderColor: 'rgba(220, 38, 38, 0.45)',
+              }}
+              title="Restaura todas as camadas separadas originais e descarta o snapshot automaticamente"
+            >
+              Desunificar
             </button>
           )}
         </div>

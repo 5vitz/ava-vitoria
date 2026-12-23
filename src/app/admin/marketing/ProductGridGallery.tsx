@@ -4,7 +4,11 @@ import React, { useState, useMemo } from 'react';
 import Link from 'next/link';
 import styles from '../admin-cockpit.module.css';
 import studioStyles from './marketing-studio.module.css';
-import { ProductGridItem, buildDimonaOrderPayload } from '@/lib/productGrid';
+import {
+  ProductGridItem,
+  buildDimonaOrderPayload,
+  calculateAutoRetailPriceBrl,
+} from '@/lib/productGrid';
 
 interface ProductGridGalleryProps {
   items: ProductGridItem[];
@@ -359,6 +363,11 @@ export default function ProductGridGallery({
           <span><strong>{items.length} SKUs</strong> oficiais</span>
           <span>·</span>
           <span>Custo PoD médio: <strong>R$ {avgUnitCostBrl.toFixed(2)}</strong></span>
+          <span>·</span>
+          <span>
+            Preço Vitrine (2,5×):{' '}
+            <strong>R$ {calculateAutoRetailPriceBrl(avgUnitCostBrl).toFixed(2)}</strong>
+          </span>
         </div>
       )}
 

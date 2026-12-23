@@ -3,7 +3,12 @@ import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
 import { prisma } from '@/lib/db';
-import { ProductGridItem } from '@/lib/productGrid';
+import {
+  ProductGridItem,
+  CollectionMediaFolderEntry,
+  DEFAULT_PRICE_MARKUP_MULTIPLIER,
+  calculateAutoRetailPriceBrl,
+} from '@/lib/productGrid';
 import type { StudioLayersBySide } from '@/lib/studio/layerTypes';
 import { requireAdminSession } from '@/lib/adminAuth';
 
@@ -14,7 +19,137 @@ const SAVED_ARTS_META_KEY = 'ava_saved_arts_meta_v1';
 const SAVED_MOCKUPS_KEY = 'ava_studio_saved_mockups_v1';
 const WRITING_PROMPTS_KEY = 'ava_writing_prompts_v1';
 const ARTWORK_CODE_SEQ_KEY = 'ava_artwork_code_seq_v1';
+const MEDIA_LIBRARY_KEY = 'ava_collection_media_library_v1';
 const MEDIA_DIR = path.join(process.cwd(), 'data', 'media-uploads');
+
+function buildMediaLibraryEntriesFromGrid(items: ProductGridItem[]): CollectionMediaFolderEntry[] {
+  const byArtKey = new Map<string, ProductGridItem[]>();
+  for (const it of items) {
+    const col = (it.collectionName || 'Coleção Ativa').trim();
+    const code = (it.artworkCode || 'A001').trim().toUpperCase();
+    const k = `${col}::${code}`;
+    const arr = byArtKey.get(k) || [];
+    arr.push(it);
+    byArtKey.set(k, arr);
+  }
+
+  const entries: CollectionMediaFolderEntry[] = [];
+  for (const [, group] of byArtKey) {
+    const first = group[0];
+    const collectionName = (first.collectionName || 'Coleção Ativa').trim();
+    const artworkCode = (first.artworkCode || 'A001').trim().toUpperCase();
+    const artworkTitle = (first.artworkTitle || artworkCode).trim();
+
+    const prodAssets: CollectionMediaFolderEntry['subfolders']['producao']['assets'] = [];
+    const vitrineAssets: CollectionMediaFolderEntry['subfolders']['vitrine']['assets'] = [];
+    const atelierAssets: CollectionMediaFolderEntry['subfolders']['atelier']['assets'] = [];
+    const seenUrls = new Set<string>();
+    const pushUnique = <T extends { url: string }>(bucket: 'P' | 'V' | 'A', arr: T[], entry: T) => {
+      const k = `${bucket}:${entry.url}`;
+      if (!entry.url || seenUrls.has(k)) return;
+      seenUrls.add(k);
+      arr.push(entry);
+    };
+
+    const colorsMap = new Map<string, { code: string; name: string; hex: string }>();
+    const sizesSet = new Set<string>();
+
+    for (const it of group) {
+      if (!colorsMap.has(it.colorCode)) {
+        colorsMap.set(it.colorCode, { code: it.colorCode, name: it.colorName, hex: it.colorHex });
+      }
+      sizesSet.add(it.size);
+
+      // Apenas links (referências URL) — zero duplicação física em disco
+      if (it.designFrontUrl) {
+        pushUnique('P', prodAssets, { label: 'Arte A3 300 DPI (Frente)', url: it.designFrontUrl, colorName: it.colorName, side: 'front' });
+      }
+      if (it.designBackUrl) {
+        pushUnique('P', prodAssets, { label: 'Arte A3 300 DPI (Costas)', url: it.designBackUrl, colorName: it.colorName, side: 'back' });
+      }
+      if (it.mockupFrontUrl) {
+        pushUnique('P', prodAssets, { label: 'Mockup Técnico (Frente)', url: it.mockupFrontUrl, colorName: it.colorName, side: 'front' });
+        pushUnique('V', vitrineAssets, { label: 'Vitrine Técnico 9:16 (Frente)', url: it.mockupFrontUrl, colorName: it.colorName, format: '9:16' });
+      }
+      if (it.mockupBackUrl) {
+        pushUnique('P', prodAssets, { label: 'Mockup Técnico (Costas)', url: it.mockupBackUrl, colorName: it.colorName, side: 'back' });
+      }
+      if (it.mockupFront1x1Url) {
+        pushUnique('V', vitrineAssets, { label: 'Compra Técnico 1:1 (Frente)', url: it.mockupFront1x1Url, colorName: it.colorName, format: '1:1' });
+      }
+      if (it.artisticFront9x16Url) {
+        pushUnique('V', vitrineAssets, { label: 'Vitrine Artístico 9:16 (Frente)', url: it.artisticFront9x16Url, colorName: it.colorName, format: '9:16' });
+        pushUnique('A', atelierAssets, { label: 'Mockup Artístico 9:16 (Frente)', url: it.artisticFront9x16Url, colorName: it.colorName, side: 'front' });
+      }
+      if (it.artisticFront1x1Url) {
+        pushUnique('V', vitrineAssets, { label: 'Compra Artístico 1:1 (Frente)', url: it.artisticFront1x1Url, colorName: it.colorName, format: '1:1' });
+      }
+      if (it.artisticBack9x16Url) {
+        pushUnique('A', atelierAssets, { label: 'Mockup Artístico 9:16 (Costas)', url: it.artisticBack9x16Url, colorName: it.colorName, side: 'back' });
+      }
+      if (it.quadro1x1Url) {
+        pushUnique('V', vitrineAssets, { label: 'Visão Quadro A3 (1:1)', url: it.quadro1x1Url, colorName: it.colorName, format: '1:1' });
+      }
+      if (it.lookbookUrl) {
+        pushUnique('V', vitrineAssets, { label: 'Lookbook 9:16', url: it.lookbookUrl, colorName: it.colorName, format: '9:16' });
+        pushUnique('A', atelierAssets, { label: 'Lookbook Editorial', url: it.lookbookUrl, colorName: it.colorName });
+      }
+    }
+
+    const unitCostBrl = Number(first.unitCostBrl) || 55;
+    const suggestedPriceBrl =
+      typeof first.suggestedPriceBrl === 'number' && first.suggestedPriceBrl > 0
+        ? first.suggestedPriceBrl
+        : calculateAutoRetailPriceBrl(unitCostBrl, DEFAULT_PRICE_MARKUP_MULTIPLIER);
+
+    entries.push({
+      id: `media-${artworkCode}`,
+      collectionName,
+      artworkCode,
+      artworkTitle,
+      folderName: `${artworkCode} · ${artworkTitle}`,
+      updatedAt: first.updatedAt || new Date().toISOString(),
+      subfolders: {
+        producao: {
+          label: 'Produção (Dimona)',
+          assets: prodAssets,
+          skus: group.map((it) => ({
+            avaCode: it.avaCode,
+            dimonaSkuId: it.dimonaSkuId,
+            colorName: it.colorName,
+            size: it.size,
+            unitCostBrl: Number(it.unitCostBrl) || unitCostBrl,
+          })),
+        },
+        vitrine: {
+          label: 'Vitrine (Card)',
+          cardData: {
+            name: artworkTitle,
+            artworkCode,
+            unitCostBrl,
+            suggestedPriceBrl,
+            markupMultiplier: DEFAULT_PRICE_MARKUP_MULTIPLIER,
+            colors: Array.from(colorsMap.values()),
+            sizes: Array.from(sizesSet),
+            dimonaSkus: group.map((it) => ({
+              colorName: it.colorName,
+              size: it.size,
+              dimonaSkuId: it.dimonaSkuId,
+              avaCode: it.avaCode,
+            })),
+          },
+          assets: vitrineAssets,
+        },
+        atelier: {
+          label: 'Atelier (Mídias)',
+          assets: atelierAssets,
+        },
+      },
+    });
+  }
+
+  return entries;
+}
 
 export interface ArtworkIdentityRecord {
   code: string;
@@ -355,6 +490,7 @@ export async function GET() {
       savedPrompts,
       nextArtworkCode,
       artworkRegistry,
+      mediaLibrary: buildMediaLibraryEntriesFromGrid(items),
     });
   } catch (err: any) {
     return NextResponse.json(
@@ -402,24 +538,35 @@ export async function POST(req: NextRequest) {
         });
       }
 
-      // Modo Renomear explícito: NUNCA incrementa state.nextSeq! Mantém o mesmo código.
+      // Modo Renomear explícito: NUNCA incrementa state.nextSeq! Mantém o mesmo código e propaga em cascata para 100% do ecossistema.
       if (renameOnly) {
         const targetCode = currentCode || existingByName?.code || formatArtworkCode(state.nextSeq);
+        const normTarget = targetCode.toUpperCase();
         const oldEntryKey = Object.keys(state.registry).find(
-          (k) => state.registry[k]?.code === targetCode
+          (k) => state.registry[k]?.code?.toUpperCase() === normTarget
         );
+        const previousName = oldEntryKey ? state.registry[oldEntryKey]?.name : undefined;
         if (oldEntryKey) {
           const oldRec = state.registry[oldEntryKey];
           if (oldEntryKey !== key) delete state.registry[oldEntryKey];
           state.registry[key] = { ...oldRec, name: rawName, updatedAt: now };
           await writeArtworkSequenceState(state);
+        } else {
+          state.registry[key] = {
+            code: normTarget,
+            name: rawName,
+            createdAt: now,
+            updatedAt: now,
+          };
+          await writeArtworkSequenceState(state);
         }
-        // Sincroniza também o título no Prompt de Escrita vinculado (se existir)
+
+        // 1) Cascata nos Prompts de Escrita
         try {
           const promptsMap = { ...(await readWritingPromptsMap()) };
-          if (promptsMap[targetCode]) {
-            promptsMap[targetCode] = {
-              ...promptsMap[targetCode],
+          if (promptsMap[normTarget]) {
+            promptsMap[normTarget] = {
+              ...promptsMap[normTarget],
               artworkTitle: rawName,
             };
             await prisma.siteSettings.upsert({
@@ -430,13 +577,125 @@ export async function POST(req: NextRequest) {
           }
         } catch {}
 
+        // 2) Cascata nas Artes Iniciais (ava_saved_arts_meta_v1)
+        try {
+          const metaRow = await prisma.siteSettings.findUnique({
+            where: { config_key: SAVED_ARTS_META_KEY },
+          });
+          if (metaRow?.config_value && typeof metaRow.config_value === 'object') {
+            const metaMap = { ...(metaRow.config_value as Record<string, SavedArtMeta>) };
+            let metaChanged = false;
+            for (const fname of Object.keys(metaMap)) {
+              if ((metaMap[fname]?.artworkCode || '').toUpperCase() === normTarget) {
+                metaMap[fname] = { ...metaMap[fname], label: rawName, updatedAt: now };
+                metaChanged = true;
+              }
+            }
+            if (metaChanged) {
+              await prisma.siteSettings.upsert({
+                where: { config_key: SAVED_ARTS_META_KEY },
+                update: { config_value: metaMap as any },
+                create: { config_key: SAVED_ARTS_META_KEY, config_value: metaMap as any },
+              });
+            }
+          }
+        } catch {}
+
+        // 3) Cascata nas Artes Intermediárias e Artes Finais do Palco (ava_studio_saved_mockups_v1)
+        let updatedSavedMockups = await readSavedMockups();
+        try {
+          let mockChanged = false;
+          updatedSavedMockups = updatedSavedMockups.map((m) => {
+            if ((m.artworkCode || '').toUpperCase() !== normTarget) return m;
+            mockChanged = true;
+            const suffix = m.previewColorName ? ` · ${m.previewColorName}` : '';
+            return {
+              ...m,
+              artworkTitle: rawName,
+              name: `${rawName}${suffix}`,
+            };
+          });
+          if (mockChanged) {
+            await writeSavedMockups(updatedSavedMockups);
+          }
+        } catch {}
+
+        // 4) Cascata na Grade de Produtos (ava_collection_product_grid_v1)
+        let updatedGridItems: ProductGridItem[] = [];
+        try {
+          const gridRow = await prisma.siteSettings.findUnique({
+            where: { config_key: PRODUCT_GRID_KEY },
+          });
+          if (Array.isArray(gridRow?.config_value)) {
+            const list = gridRow.config_value as unknown as ProductGridItem[];
+            let gridChanged = false;
+            updatedGridItems = list.map((it) => {
+              if ((it.artworkCode || '').toUpperCase() !== normTarget) return it;
+              gridChanged = true;
+              return { ...it, artworkTitle: rawName, updatedAt: now };
+            });
+            if (gridChanged) {
+              await prisma.siteSettings.upsert({
+                where: { config_key: PRODUCT_GRID_KEY },
+                update: { config_value: updatedGridItems as any },
+                create: { config_key: PRODUCT_GRID_KEY, config_value: updatedGridItems as any },
+              });
+            }
+          }
+        } catch {}
+
+        // 5) Cascata na Vitrine Pública (tabela Product do Prisma, caso já publicada)
+        try {
+          if (previousName && previousName.toLowerCase() !== rawName.toLowerCase()) {
+            await prisma.product.updateMany({
+              where: {
+                OR: [
+                  { name: { equals: previousName, mode: 'insensitive' } },
+                  { name: { startsWith: `${normTarget} `, mode: 'insensitive' } },
+                ],
+              },
+              data: { name: rawName },
+            });
+          }
+        } catch {}
+
+        // 6) Cascata na Biblioteca de Mídias por Coleção (se já catalogada)
+        try {
+          const libRow = await prisma.siteSettings.findUnique({
+            where: { config_key: 'ava_collection_media_library_v1' },
+          });
+          if (Array.isArray(libRow?.config_value)) {
+            const entries = libRow.config_value as Array<Record<string, any>>;
+            let libChanged = false;
+            const nextEntries = entries.map((e) => {
+              if (String(e.artworkCode || '').toUpperCase() !== normTarget) return e;
+              libChanged = true;
+              return {
+                ...e,
+                artworkTitle: rawName,
+                folderName: `${normTarget} · ${rawName}`,
+                updatedAt: now,
+              };
+            });
+            if (libChanged) {
+              await prisma.siteSettings.upsert({
+                where: { config_key: 'ava_collection_media_library_v1' },
+                update: { config_value: nextEntries as any },
+                create: { config_key: 'ava_collection_media_library_v1', config_value: nextEntries as any },
+              });
+            }
+          }
+        } catch {}
+
         return NextResponse.json({
           success: true,
           renamed: true,
-          code: targetCode,
+          code: normTarget,
           name: rawName,
           nextArtworkCode: formatArtworkCode(state.nextSeq),
           artworkRegistry: Object.values(state.registry),
+          savedMockups: updatedSavedMockups,
+          items: updatedGridItems,
         });
       }
 
@@ -630,9 +889,16 @@ export async function POST(req: NextRequest) {
       const now = new Date().toISOString();
       for (const item of incoming) {
         const existing = byAvaCode.get(item.avaCode);
+        const unitCost = Number(item.unitCostBrl || existing?.unitCostBrl || 55);
+        const suggestedPriceBrl =
+          typeof item.suggestedPriceBrl === 'number' && item.suggestedPriceBrl > 0
+            ? item.suggestedPriceBrl
+            : calculateAutoRetailPriceBrl(unitCost, DEFAULT_PRICE_MARKUP_MULTIPLIER);
         byAvaCode.set(item.avaCode, {
           ...existing,
           ...item,
+          unitCostBrl: unitCost,
+          suggestedPriceBrl,
           id: existing?.id || item.id || `grid-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
           createdAt: existing?.createdAt || item.createdAt || now,
           updatedAt: now,
@@ -644,11 +910,22 @@ export async function POST(req: NextRequest) {
       );
       await saveGridItems(updated);
 
+      // Cataloga automaticamente as subpastas de links (Produção · Vitrine · Atelier) na Biblioteca de Mídias da Coleção
+      const mediaLibrary = buildMediaLibraryEntriesFromGrid(updated);
+      try {
+        await prisma.siteSettings.upsert({
+          where: { config_key: MEDIA_LIBRARY_KEY },
+          update: { config_value: mediaLibrary as any },
+          create: { config_key: MEDIA_LIBRARY_KEY, config_value: mediaLibrary as any },
+        });
+      } catch {}
+
       return NextResponse.json({
         success: true,
         items: updated,
+        mediaLibrary,
         addedCount: incoming.length,
-        message: `${incoming.length} variação(ões) gravada(s) na Grade da Coleção.`,
+        message: `${incoming.length} variação(ões) gravada(s) na Grade e catalogadas nas subpastas da Coleção (Produção · Vitrine · Atelier).`,
       });
     }
 
