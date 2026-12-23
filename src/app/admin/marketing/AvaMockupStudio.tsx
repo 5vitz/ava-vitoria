@@ -936,6 +936,7 @@ export default function AvaMockupStudio({
   const artisticFrontAssetRef = useRef<ArtisticGarmentAsset | null>(null);
   const artisticBackAssetRef = useRef<ArtisticGarmentAsset | null>(null);
   const editorialAssetsCacheRef = useRef<Map<string, ArtisticGarmentAsset>>(new Map());
+  const lastEditorialAssetRef = useRef<ArtisticGarmentAsset | null>(null);
   const editorialLoadingRef = useRef<Set<string>>(new Set());
   const tintedGarmentCacheRef = useRef<Map<string, HTMLCanvasElement>>(new Map());
   const snapGuideXRef = useRef<boolean>(false);
@@ -1015,28 +1016,33 @@ export default function AvaMockupStudio({
     labelImg.src = OFFICIAL_AVA_LOGO_URL;
   }, []);
 
-  // Carrega sob demanda a foto editorial oficial AVA (modelo selecionado · 5 cores reais da Estonada · Frente e Costas)
+  // Pré-carrega e mantém em cache as fotos editoriais dos modelos disponíveis para a cor/lado ativos (troca instantânea sem flash do técnico)
   useEffect(() => {
-    const preset = getEditorialModelPreset(selectedEditorialModelId);
-    const colorCode = preset.photos[previewColor.code] ? previewColor.code : 'CHM';
-    const key = `${preset.id}_${colorCode}_${activeSide}`;
-    if (editorialAssetsCacheRef.current.has(key) || editorialLoadingRef.current.has(key)) return;
+    const colorCode = previewColor.code || 'CHM';
+    EDITORIAL_MODEL_PRESETS.forEach((preset) => {
+      const resolvedColor = preset.photos[colorCode] ? colorCode : 'CHM';
+      const key = `${preset.id}_${resolvedColor}_${activeSide}`;
+      if (editorialAssetsCacheRef.current.has(key) || editorialLoadingRef.current.has(key)) return;
 
-    editorialLoadingRef.current.add(key);
-    const img = new Image();
-    img.crossOrigin = 'anonymous';
-    img.onload = () => {
-      const asset = prepareEditorialPhotoAssets(img);
-      if (asset) {
-        editorialAssetsCacheRef.current.set(key, asset);
-        setBaseLoadedTick((t) => t + 1);
-      }
-      editorialLoadingRef.current.delete(key);
-    };
-    img.onerror = () => {
-      editorialLoadingRef.current.delete(key);
-    };
-    img.src = preset.photos[colorCode][activeSide];
+      editorialLoadingRef.current.add(key);
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+      img.onload = () => {
+        const asset = prepareEditorialPhotoAssets(img);
+        if (asset) {
+          editorialAssetsCacheRef.current.set(key, asset);
+          if (preset.id === selectedEditorialModelId) {
+            lastEditorialAssetRef.current = asset;
+          }
+          setBaseLoadedTick((t) => t + 1);
+        }
+        editorialLoadingRef.current.delete(key);
+      };
+      img.onerror = () => {
+        editorialLoadingRef.current.delete(key);
+      };
+      img.src = preset.photos[resolvedColor][activeSide];
+    });
   }, [studioMode, selectedEditorialModelId, previewColor.code, activeSide]);
 
   // Lista de Camisas / Artes Aplicadas Salvas (limite 10 ativas + busca rápida)
@@ -1156,7 +1162,18 @@ export default function AvaMockupStudio({
         : artworkImageUrl || backArtworkImageUrl || '';
     processedArtCacheRef.current.clear();
     tintedArtCacheRef.current = null;
+    edgeFadeArtCacheRef.current = null;
     setEffectiveArtworkImageUrl(sideUrl);
+    // Sempre que uma nova Arte Inicial chega do Tratamento/Origem, garante que ela fique visível e ativa no Palco
+    if (artworkImageUrl) {
+      setPlacement((prev) =>
+        prev.front.enabled
+          ? prev
+          : { ...prev, front: { ...prev.front, enabled: true } }
+      );
+      setActiveLayer('art');
+      setSelectedExtraLayerId(null);
+    }
   }, [artworkImageUrl, backArtworkImageUrl, activeSide]);
 
   useEffect(() => {
@@ -1354,12 +1371,17 @@ export default function AvaMockupStudio({
         effectiveMode === 'artistic' && modelSpec.garmentSilhouette === 'tshirt'
           ? editorialAssetsCacheRef.current.get(`${editorialPreset.id}_${editorialColorKey}_${side}`) || null
           : null;
+      if (editorialAsset) {
+        lastEditorialAssetRef.current = editorialAsset;
+      }
+      // No Modo Artístico, evita piscar a camiseta técnica enquanto a foto do modelo termina de baixar
       const artisticAsset =
         editorialAsset ||
         (effectiveMode === 'artistic' && modelSpec.garmentSilhouette === 'tshirt'
-          ? side === 'front'
-            ? artisticFrontAssetRef.current
-            : artisticBackAssetRef.current
+          ? lastEditorialAssetRef.current ||
+            (side === 'front'
+              ? artisticFrontAssetRef.current
+              : artisticBackAssetRef.current)
           : null);
 
       const cutoutBase = artisticAsset
@@ -3863,24 +3885,7 @@ export default function AvaMockupStudio({
                 ? '2ª Camada · Logo'
                 : hasBaseOnSide
                   ? 'BASE · Arte Principal'
-                  : 'Nenhuma camada selecionada';
-
-            if (!hasActiveTarget) {
-              return (
-                <div
-                  style={{
-                    border: '1px solid rgba(0,0,0,0.10)',
-                    borderRadius: '4px',
-                    padding: '9px 11px',
-                    background: '#FAFAFC',
-                    fontSize: '11px',
-                    color: '#52525B',
-                  }}
-                >
-                  <strong>3 · Aparência da Camada:</strong> selecione uma camada acima no Bloco 2 para editar Cor, Opacidade, Moldura ou Mesclagem.
-                </div>
-              );
-            }
+                  : 'Nenhuma camada ativa';
 
             const activeTint: LayerColorTint = selectedExtraLayer
               ? selectedExtraLayer.colorTint
@@ -3997,6 +4002,7 @@ export default function AvaMockupStudio({
                   display: 'flex',
                   flexDirection: 'column',
                   gap: '8px',
+                  opacity: hasActiveTarget ? 1 : 0.62,
                 }}
               >
                 <div className={styles.flexRowBetween} style={{ gap: '6px', flexWrap: 'wrap' }}>
