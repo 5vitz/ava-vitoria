@@ -1365,12 +1365,14 @@ export default function AvaMockupStudio({
       colorHex: string,
       side: 'front' | 'back',
       renderRedGuide: boolean,
-      forceMode?: StudioMode
+      forceMode?: StudioMode,
+      forceColorCode?: string
     ) => {
       const effectiveMode = forceMode ?? studioMode;
       const editorialPreset = getEditorialModelPreset(selectedEditorialModelId);
-      const editorialColorKey = editorialPreset.photos[previewColor.code]
-        ? previewColor.code
+      const targetColorCode = forceColorCode || previewColor.code;
+      const editorialColorKey = editorialPreset.photos[targetColorCode]
+        ? targetColorCode
         : 'CHM';
       const editorialAsset =
         effectiveMode === 'artistic' && modelSpec.garmentSilhouette === 'tshirt'
@@ -3308,7 +3310,8 @@ export default function AvaMockupStudio({
     colorHex: string,
     side: 'front' | 'back',
     mode: 'technical' | 'artistic',
-    aspect: '9:16' | '1:1'
+    aspect: '9:16' | '1:1',
+    colorCode?: string
   ): string => {
     const baseCanvas = document.createElement('canvas');
     baseCanvas.width = CANVAS_W * 2;
@@ -3316,7 +3319,7 @@ export default function AvaMockupStudio({
     const baseCtx = baseCanvas.getContext('2d');
     if (!baseCtx) return '';
     baseCtx.scale(2, 2);
-    drawScene(baseCtx, colorHex, side, false, mode);
+    drawScene(baseCtx, colorHex, side, false, mode, colorCode);
 
     const outCanvas = document.createElement('canvas');
     if (aspect === '1:1') {
@@ -3469,18 +3472,50 @@ export default function AvaMockupStudio({
         // opcional
       }
 
+      // Garante pré-carregamento das fotos editoriais de TODAS as cores selecionadas antes de renderizar a Grade
+      const ensureEditorialAssetLoaded = (colorCode: string, side: 'front' | 'back'): Promise<void> =>
+        new Promise((resolve) => {
+          const preset = getEditorialModelPreset(selectedEditorialModelId);
+          const resolvedColor = preset.photos[colorCode] ? colorCode : 'CHM';
+          const key = `${preset.id}_${resolvedColor}_${side}`;
+          if (editorialAssetsCacheRef.current.has(key)) {
+            resolve();
+            return;
+          }
+          const srcUrl = preset.photos[resolvedColor]?.[side];
+          if (!srcUrl) {
+            resolve();
+            return;
+          }
+          const img = new Image();
+          img.crossOrigin = 'anonymous';
+          img.onload = () => {
+            const asset = prepareEditorialPhotoAssets(img);
+            if (asset) {
+              editorialAssetsCacheRef.current.set(key, asset);
+            }
+            resolve();
+          };
+          img.onerror = () => resolve();
+          img.src = srcUrl;
+        });
+
       const chosenColors = modelSpec.colors.filter((c) => selectedColorCodes.includes(c.code));
       const newGridItems: ProductGridItem[] = [];
       const now = new Date().toISOString();
 
       for (const color of chosenColors) {
+        await ensureEditorialAssetLoaded(color.code, 'front');
+        if (hasBackAnything) {
+          await ensureEditorialAssetLoaded(color.code, 'back');
+        }
         const profile = resolveProfileForColor(color.hex);
         const designs = await getUploadedDesignsForProfile(profile, color.hex);
 
-        const mockFront9x16 = renderStandardMockupDataUrl(color.hex, 'front', 'technical', '9:16');
-        const mockFront1x1 = renderStandardMockupDataUrl(color.hex, 'front', 'technical', '1:1');
-        const artFront9x16 = renderStandardMockupDataUrl(color.hex, 'front', 'artistic', '9:16');
-        const artFront1x1 = renderStandardMockupDataUrl(color.hex, 'front', 'artistic', '1:1');
+        const mockFront9x16 = renderStandardMockupDataUrl(color.hex, 'front', 'technical', '9:16', color.code);
+        const mockFront1x1 = renderStandardMockupDataUrl(color.hex, 'front', 'technical', '1:1', color.code);
+        const artFront9x16 = renderStandardMockupDataUrl(color.hex, 'front', 'artistic', '9:16', color.code);
+        const artFront1x1 = renderStandardMockupDataUrl(color.hex, 'front', 'artistic', '1:1', color.code);
 
         const [mockupFrontUrl, mockupFront1x1Url, artisticFront9x16Url, artisticFront1x1Url] =
           await Promise.all([
@@ -3495,10 +3530,10 @@ export default function AvaMockupStudio({
         let artisticBack9x16Url: string | undefined;
         let artisticBack1x1Url: string | undefined;
         if (hasBackAnything) {
-          const mockBack9x16 = renderStandardMockupDataUrl(color.hex, 'back', 'technical', '9:16');
-          const mockBack1x1 = renderStandardMockupDataUrl(color.hex, 'back', 'technical', '1:1');
-          const artBack9x16 = renderStandardMockupDataUrl(color.hex, 'back', 'artistic', '9:16');
-          const artBack1x1 = renderStandardMockupDataUrl(color.hex, 'back', 'artistic', '1:1');
+          const mockBack9x16 = renderStandardMockupDataUrl(color.hex, 'back', 'technical', '9:16', color.code);
+          const mockBack1x1 = renderStandardMockupDataUrl(color.hex, 'back', 'technical', '1:1', color.code);
+          const artBack9x16 = renderStandardMockupDataUrl(color.hex, 'back', 'artistic', '9:16', color.code);
+          const artBack1x1 = renderStandardMockupDataUrl(color.hex, 'back', 'artistic', '1:1', color.code);
           [mockupBackUrl, mockupBack1x1Url, artisticBack9x16Url, artisticBack1x1Url] =
             await Promise.all([
               uploadMediaPng(mockBack9x16, `mock_back_9x16_${artworkCode}_${color.code}`),
