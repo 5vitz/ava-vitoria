@@ -4,17 +4,17 @@ Este documento é a nossa âncora de persistência para as sessões de planejame
 
 ---
 
-## 🧭 0. CONSTRUCTOR — Direcionador Arquitetural de Médio Prazo (Holding Multi-Lojas)
+## 🧭 0. CONSTRUCTOR — Direcionador Arquitetural de Médio Prazo (`StarINK` SaaS · Hub Multi-Lojas PoD)
 
-> **Visão Estratégica do Genera:** A **AVA Sem Limites** é a **Loja #1 (Case Modelo)** de uma futura **Holding de Marcas Digitais Próprias** (inicialmente **5 lojas**, depois **10+ lojas**, cada uma atendendo a um nicho específico), todas conectadas via API ao mesmo Cockpit central — com potencial de, no futuro, abrir também para marcas externas.
+> **Visão Estratégica do Genera (Atualizado em 25/12/2026):** Todo desenvolvimento doravante leva em conta que o destino final da tecnologia é virar o **`StarINK`** — um **SaaS / Hub de Hospedagem de Lojas PoD *White-Label*** (propriedade exclusiva do Genera, marca já publicada no INPI). A **AVA Sem Limites** (empresa dos 4 sócios) é o **Cliente Fundador / Loja #1 (Case Modelo)** operando sobre o motor do `StarINK` com painel personalizado (nome, logo e identidade própria).
 
 **Regras de Construção (Zero Overengineering Hoje · Preparado para Escalar Amanhã):**
-1. **Nada chumbado em código novo:** Nome da marca, identidade, filosofia, Base de Conhecimento, fontes e tema devem sempre vir de configuração/PostgreSQL (nunca hardcoded na lógica de negócio).
-2. **Desacoplamento via API (`/api/...`):** Manter o frontend (Vitrine) consumindo dados limpos via API, facilitando que futuros frontends/domínios de outras lojas pluguem no mesmo motor central (arquitetura *Headless*).
-3. **Separação clara entre Camada da Holding e Camada da Marca:**
-   - **Holding (compartilhada entre as lojas):** Cockpit Admin, Bling ERP/NF-e, Mercado Pago, Dimona PoD, Cofre, Financeiro/`Dr. Counter`, Jurídico/`Dr. Lex`, Motor de Criação IA & `AvaMockupStudio`.
-   - **Marca / Loja (isolável por `storeId`/`storeSlug` no futuro):** Vitrine/Domínio, Design System/Fontes, Coleções/Produtos, Base de Conhecimento do Agente Tipográfico e `Eva` SAC.
-4. **Foco do Presente:** Validar 100% a **Loja #1 (AVA Sem Limites)** vendendo e operando redonda antes de ativar a chave Multi-Tenant.
+1. **Nada chumbado em código novo (White-Label Nativo):** Nome da marca, logo, favicon, cor de destaque, filosofia, Base de Conhecimento, fontes e tema devem sempre vir de configuração/PostgreSQL (`Store` / `brandConfig`, nunca hardcoded na lógica de negócio).
+2. **Desacoplamento via API (`/api/...`):** Manter o frontend (Vitrine) e o Cockpit consumindo dados limpos via API, facilitando que futuras lojas/domínios pluguem no mesmo motor central (arquitetura *Headless* Multi-Tenant na mesma VPS Contabo via Nginx/Caddy + Middleware `Host`).
+3. **Separação clara entre Camada da Plataforma (`StarINK`) e Camada da Loja (`Tenant`):**
+   - **Plataforma `StarINK` (compartilhada entre todas as lojas):** Motor Multi-Tenant, Cockpit Admin *White-Label*, `AvaMockupStudio`, Motor de Criação IA & Créditos, conectores de Bling ERP/NF-e, Mercado Pago e Dimona PoD, Cofre, `Dr. Counter` e `Dr. Lex`.
+   - **Loja / Tenant (isolável por `store_id` / `store_slug`):** Domínio próprio, Logo/Tema visual do Painel e da Vitrine, Coleções/Produtos, Artes/Prompts, Pedidos, Credenciais próprias (MP/Bling/Dimona), Base de Conhecimento do Agente Tipográfico e `Eva` SAC.
+4. **Foco do Presente:** Prioridade #1 absoluta continua sendo validar 100% o **Painel e o Frontend da AVA Sem Limites** vendendo e operando redondos antes de virar a chave Multi-Tenant para a Loja #2.
 
 ### 🧠 0.1 Blueprint Futuro (Depto 06 & Depto 08 / Holding): `AVA Agency Engine` (Referência: Engenharia Reversa *Agency Machine*)
 > **Contexto (21/12/2026):** Mapeado para implementação futura (pós-estabilização e primeiras vendas da Loja #1), aproveitando a infraestrutura já existente no Cockpit (PostgreSQL + Next.js + Gemini API + `AvaMockupStudio` + `Agente Tipográfico`) sem dependência de SaaS externo ou assinatura extra de Claude.
@@ -33,7 +33,72 @@ Este documento é a nossa âncora de persistência para as sessões de planejame
 
 ---
 
-## 1. O que realizamos nesta sessão (Estado Atual — 22–23/12/2026 · Tarde/Noite/Madrugada · Sessão com Tripoint)
+## 1. O que realizamos nesta sessão (Estado Atual — 25–26/12/2026 · Noite/Madrugada · Nascimento do `StarINK` SaaS)
+
+*   **🚀 DEFINIÇÃO SOCIETÁRIA & PROTOCOLO OFICIAL DO `STARINK` SAAS NO INPI (CLASSE 42) ✅:**
+    *   **Separação Societária Soberana:** **`StarINK`** (SaaS / Hub Multi-Lojas PoD *White-Label*) é **100% do Genera** (Armando Sinkovitz); **`AVA Sem Limites`** (4 sócios) opera como **Cliente Fundador / Loja #1 (`store_id = 'ava'`)**. Como o `StarINK` virou o nome oficial do SaaS, uma nova marca própria futura será criada para servir de Loja #2 (`store_id #2`).
+    *   **Domínio confirmado:** `star-ink.com.br` (com reserva vinculada de `starink.com.br`) ativo em nome de Armando Sinkovitz no Registro.br e já hospedado na Contabo.
+    *   **Logo Oficial `STARINK` (100% `BraveEmber` — fonte extraída do `LOGO.psd`):** geradas as artes definitivas mantendo o `S` deitado grandão + barra horizontal + `STAR` (preto/branco) + `INK` (vermelho `#FF0000`) em `BraveEmber`:
+        *   **Fundo Branco (INPI `945×945 · 300 DPI · JPG`):** [`LOGO_STARINK_CLASSICA_BRAVE_INPI_945x945_300DPI.jpg`](file:///home/artz/Documentos/Antigravity/Star-Ink/public/LOGO/ARTE_FINAL/LOGO_STARINK_CLASSICA_BRAVE_INPI_945x945_300DPI.jpg) + matriz PNG `1080×1080`.
+        *   **Fundo Preto (`PNG 1080×1080` + `JPG 945×945 · 300 DPI`):** [`LOGO_STARINK_CLASSICA_BRAVE_FUNDO_PRETO.png`](file:///home/artz/Documentos/Antigravity/Star-Ink/public/LOGO/ARTE_FINAL/LOGO_STARINK_CLASSICA_BRAVE_FUNDO_PRETO.png).
+    *   **Protocolo Oficial INPI — Classe `NCL(13) 42` (Mista · `STARINK`) CONCLUÍDO ✅:**
+        *   **Nº do Pedido (Processo):** **`946421552`** · **Protocolo:** **`850260684230`** (`26/12/2026 às 04:41:20`) · **Titular:** Armando Sinkovitz (CPF — pronto para transferir à `STAR INK LTDA` após inclusão dos CNAEs de SaaS `6311-9/00` e `6203-1/00`).
+        *   **GRU PIX Paga:** **`29409172369959111`** (`R$ 440,00` — taxa unificada já cobrindo depósito + concessão + 10 anos).
+        *   **8 Serviços reivindicados (`NCL(13) 42`):** `Software como serviço [saas]`, `Plataforma computacional como serviço [paas]`, `Inteligência artificial como serviço [AIaaS]`, `Hospedagem de websites`, `Hospedagem de servidores`, `Programação de computador [informática]`, `Desenvolvimento de software no âmbito de publicação de software` e `Manutenção de software de computador`.
+        *   **PDF Oficial Assinado pelo INPI salvo em:** [`Star-Ink/docs/INPI/29409172369959111.pdf`](file:///home/artz/Documentos/Antigravity/Star-Ink/docs/INPI/29409172369959111.pdf).
+*   **🧭 DECISÕES DE FIM DE ANO & MODELO PILOTO:**
+    *   **Retorno do Tripoint (`Moça 01` piloto):** não gostou da estética da *japinha* para a AVA; Genera guardou o piloto de 7 fotos para uma futura marca própria. Tripoint viajou com a família para **Regência** até a virada do ano.
+    *   **Magnific Web (`sinkando@gmail.com`):** Genera cancelando a assinatura teste pessoal agora antes do vencimento (`27/12/2026`).
+    *   **Mapeamento Financeiro & Fomento ES:** estudados múltiplos de valuation SaaS Brasil (`4×–10× ARR`), modelo de 4 motores de receita (Assinatura + Créditos IA ~90% margem + Ativos/White-Label + Rebate PoD) e linhas de fomento capixabas (**FAPES Centelha / Nova Economia Capixaba**, **Finep**, **FUNSES** e **Lei do Bem**).
+*   **🗺️ PLANO APROVADO DE FIM DE ANO — DEGRAU 1 (`STARINK` MULTI-TENANT + PAINEL *WHITE-LABEL*):**
+    > **Por que agora (recesso até a virada do ano):** com a AVA ainda fechada em fase de validação interna e o Tripoint em Regência, implantar `Store` + `store_id` + *White-Label* agora permite validar a **AVA Sem Limites** e o **Motor `StarINK`** numa única passada — com zero impacto perceptível para os sócios da AVA (`store_id = 'ava'`).
+    *   **Pré-requisito obrigatório:** Backup completo do PostgreSQL local e VPS antes de alterar o schema.
+    *   **Fase 1 — Banco & `Store` (`Prisma`):** criar tabela `Store` (`id`, `slug`, `domain`, `name`, `brandConfig` JSON) e adicionar `store_id` (default `'ava'`) nas tabelas principais (`Product`, `Collection`, `Artwork`, `Order`, `MediaAsset`, `SiteSettings`, `CategoryMarginRule`), preservando 100% dos dados atuais da AVA.
+    *   **Fase 2 — Motor de Isolamento (`resolveStore`):** helper central que identifica a loja pelo domínio (`Host`) na Vitrine e pela sessão no `/admin`, aplicando o filtro `where: { store_id }` nas APIs.
+    *   **Fase 3 — Painel *White-Label* + Chave Super-Admin:** `/admin` passa a renderizar **Logo, Nome e Cor de Destaque** vindos do `brandConfig` da loja logada; sócios da AVA veem exclusivamente a **AVA**; Genera (Super-Admin) ganha seletor discreto no topo para alternar entre `AVA Sem Limites` e futura `Loja #2 (Teste)`.
+    *   **Fase 4 — Validação Dual-Store:** validar na mesma instância (`AVA` 100% intacta + `Loja #2` de demonstração isolada). *(Escopo estrito: NÃO abrir ainda cadastro self-service, cobrança recorrente nem Cloudflare R2 nesta etapa.)*
+*   **🎯 PRÓXIMAS TAREFAS:**
+    1. **Detalhar e executar a Fase 1 do Plano Multi-Tenant (`StarINK` Degrau 1)** — começar pelo backup do banco e mapeamento arquivo por arquivo antes de editar código.
+    2. **Cadastrar processo INPI `946421552` (`STARINK` Classe 42)** em *"Meus Pedidos"* no BuscaWeb do INPI (para receber alertas semanais da RPI) + copiar `29409172369959111.pdf` para a pasta `02_JURIDICO_E_COMPLIANCE/INPI/` quando reorganizar os arquivos da `Star-Ink`.
+    3. **Consultar o `Dr. Lex` (com o PDF atualizado da Receita Federal)** sobre os CNAEs de SaaS (`6311-9/00`, `6203-1/00`) antes do novo protocolo da Alteração Contratual da `STAR INK LTDA` na JUCEES *(lembrar do prazo rígido de 30 dias após eventual exigência na JUCEES!)*.
+    4. **Deploy local ➔ VPS Contabo** *(ato soberano do Genera)* levando a blindagem do Snapshot (`AvaMockupStudio.tsx`) + ajustes seguintes.
+    5. **Ativar Chave PIX na conta PJ do Mercado Pago** (*Área Pix ➔ Minhas chaves*) ➔ **1ª Compra Real E2E** (PIX ➔ Webhook ➔ `Depto 02` ➔ NF-e Bling ➔ Conferência Dimona).
+    6. **Reta final AVA (pós-virada com Tripoint):** ajuste Costas `1:1` na Biblioteca de Mídias + Kit de Etiqueta Interna Dimona (`8×8 cm`) + amostras (`Oversized 220g`, `Estonada Baby Look`, `Regata Masculina Quality`) + Google 2FA no Cofre ➔ Virada do Bling (`Homologação ➔ Produção`).
+
+---
+
+## 1.0-AAAAAAAAAAAAAAAAAAAAAAAAAAA. Histórico da Sessão Anterior (25/12/2026 · Natal · Tarde/Noite)
+
+*   **🛡️ BLINDAGEM DO SNAPSHOT `UNIFICAR / DESUNIFICAR` CAMADAS ([`AvaMockupStudio.tsx`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/admin/marketing/AvaMockupStudio.tsx)) ✅:**
+    *   Fluxo principal (`Unificar Camadas` ➔ `Desunificar`) validado ao vivo pelo Genera sem erros; corrigidas 3 brechas cirúrgicas de transição:
+        1. `preFlattenSnapshotBySide` agora é zerado automaticamente quando chega nova Arte Inicial (`artworkImageUrl` / `backArtworkImageUrl`);
+        2. `handleRestoreAppliedMockup` (`Carregar no Palco`) limpa qualquer snapshot antigo para nunca vazar `Desunificar` de outra arte;
+        3. `handleUnflattenActiveSideLayers` recarrega `logoImgRefs.current[activeSide]` caso o snapshot contenha 2ª Camada (`logoLayer`).
+    *   Validado com `npx tsc --noEmit` (**0 erros**).
+*   **📄 DOCUMENTAÇÃO OFICIAL DA ÁRVORE DE PASTAS & FORMATOS ([`MAPA_PASTAS_FORMATOS_AVA.pdf`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/docs/ROTAS%20%26%20PASTAS/MAPA_PASTAS_FORMATOS_AVA.pdf)) ✅:**
+    *   Auditada a arquitetura viva (`productGrid.ts`, `product-grid/route.ts`, `AvaMockupStudio.tsx`) das **3 subpastas de links** (`1 · Produção (Dimona)`, `2 · Vitrine (Card)` com `cardData`, `3 · Atelier (Mídias)`) e a matriz completa dos **9 formatos/slots** (`A3 300 DPI`, `9:16`, `1:1`, Quadro A3, Lookbook).
+    *   Gerado PDF editorial A4 salvo em [`docs/ROTAS & PASTAS/MAPA_PASTAS_FORMATOS_AVA.pdf`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/docs/ROTAS%20%26%20PASTAS/MAPA_PASTAS_FORMATOS_AVA.pdf) ao lado de [`MAPA_ROTAS_API_AVA.pdf`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/docs/ROTAS%20%26%20PASTAS/MAPA_ROTAS_API_AVA.pdf).
+    *   Mapeado ajuste futuro: incluir `mockupBack1x1Url` e `artisticBack1x1Url` (Costas `1:1`) no agregador `buildMediaLibraryEntriesFromGrid` da subpasta `Vitrine (Card)`.
+*   **🔍 AUDITORIA DO CATÁLOGO DIMONA (`SILK DIGITAL HD` VS. `DTF`) ✅:**
+    *   Confirmado no [`Catalogo_Oficial_Dropsimples_Dimona.pdf`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/docs/Fornecedores/Dimona/Catalogo_Oficial_Dropsimples_Dimona.pdf) que as Regatas Dry-Fit (Págs. 34–35) são **DTF** por serem `92% poliéster` (DTG só fixa em 100% algodão).
+    *   Confirmados os modelos **100% Algodão em `Silk Digital HD` (zero DTF)**: **Estonada Masculina/Feminina (170g · Págs. 24–25)**, **Oversized Unissex (220g · Pág. 27 · R$ 83,90)**, **Regata Masculina Quality (165g · Pág. 13)**, **Cropped Feminino (Pág. 12)** e **Infantil (2–14 anos)**. Regata Feminina 100% algodão não existe na Dimona Dropsimples.
+*   **📸 PILOTO DE MODELOS PROPRIETÁRIOS AVA (`Moça 01` · 7 FOTOS `3:4`) + DECISÃO SOCIETÁRIA COM TRIPOINT ✅:**
+    *   Definida taxonomia oficial de modelos sem ambiguidade: **6 Blocos** (`Menino` · `Menina` · `Moço` · `Moça` · `Senhor` · `Senhora`) + cor mestre **Cinza Claro Estonado (`#C4C4C4`)** sobre fundo `#FEFCF5` (recoloração limpa tanto para tons escuros quanto claros) + regra do cabelo (curto acima dos ombros ou coque alto, 100% livre da estampa) + óculos escuros *slim* Balenciaga + calça cargo preta lavada.
+    *   Geradas **7 fotos piloto de altíssima consistência** da `Moça 01` (`Frente Neutro`, `Costas Neutro`, `Frente Mão no Bolso`, `Costas Mão no Bolso 180°`, `Frente Mão nos Óculos`) via Magnific Web (`Google Nano Banana 3` + `Retouch with prompt` + `Change camera 180°`) gastando apenas **380 créditos** (provando que 180–240 fotos cabem em 1 assinatura mensal de R$ 86,00), salvas em [`public/imagens/AvaNovaEra/MODELOS/Moça01`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/public/imagens/AvaNovaEra/MODELOS/Moça01).
+    *   **Governança (Decisão do Genera):** enviou as 7 imagens piloto ao **Tripoint** (responsável pelos Deptos 07/08) para ele avaliar se a AVA assina 1 mês de Magnific para produzir o elenco completo ou se prefere produzir via GPT. Genera cancela sua assinatura teste pessoal (`sinkando@gmail.com`) antes do vencimento em **27/12/2026**.
+*   **🧭 CURADORIA DE `antigravity-skills` (GITHUB) ✅:**
+    *   Alinhada a diferença entre `SKILL.md` local (curado e auditável) vs. `npx` (instalador ou MCP/CLI executável). Decisão: não instalar packs gigantes genéricos (que conflitam com CSS Modules / zero Tailwind); criar skills proprietárias sob medida quando chegarmos na fase dos Agentes.
+*   **🎯 PRÓXIMAS TAREFAS:**
+    1. **Cancelar assinatura teste pessoal do Magnific Web (`sinkando@gmail.com`)** até **26/12/2026** (vence `27/12/2026`, R$ 86/mês).
+    2. **Deploy local ➔ VPS Contabo** *(ato soberano do Genera)* levando a blindagem do Snapshot (`AvaMockupStudio.tsx`).
+    3. **Ajuste fino na Grade / Biblioteca de Mídias:** incluir Costas `1:1` (`mockupBack1x1Url` / `artisticBack1x1Url`) na subpasta `Vitrine (Card)` + avaliar navegador visual das 3 subpastas no `Depto 08`.
+    4. **Ativar Chave PIX na conta PJ do Mercado Pago** (*Área Pix ➔ Minhas chaves*) para liberar o botão PIX no Checkout Pro e realizar a **1ª Compra Real E2E** (PIX ➔ Webhook ➔ `Depto 02` ➔ NF-e Bling ➔ Conferência Dimona).
+    5. **Retorno do Tripoint sobre o Elenco de Modelos (`Moça 01` piloto)** + **Kit de Etiqueta Interna Dimona (`8×8 cm`)** + amostras de **`Oversized 220g`**, **`Estonada Baby Look`** e **`Regata Masculina Quality`**.
+    6. **Reta final de produção:** Google 2FA (`avasemlimites@gmail.com`) no Cofre ➔ Virada do Bling (`Homologação ➔ Produção`) ➔ Política de Carrinho Abandonado (`Depto 05 SAC` / `Depto 06 Vendas`).
+
+---
+
+## 1.0-AAAAAAAAAAAAAAAAAAAAAAAAAA. Histórico da Sessão Anterior (22–23/12/2026 · Tarde/Noite/Madrugada · Sessão com Tripoint)
 
 *   **🔥 FASE 1 & FASE 2 CONCLUÍDAS (MADRUGADA 23/12/2026 · `npx tsc --noEmit` + `npm run build` — 0 ERROS) ✅:**
     *   **Renomear em Cascata (`1 Código = 1 Nome` em 100% do ecossistema — [`product-grid/route.ts`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/api/admin/product-grid/route.ts), [`ProductBuilderCard.tsx`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/admin/marketing/ProductBuilderCard.tsx), [`AvaMockupStudio.tsx`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/admin/marketing/AvaMockupStudio.tsx)):** ao confirmar **`Renomear`** no topo (ex.: `A002` `meninos` ➔ `Amigos... para sempre!`), o backend propaga automaticamente para Registro Mestre, Artes Iniciais, Artes Intermediárias e Finais do Palco, Grade de Produtos, Prompts de Escrita, Biblioteca de Mídias e Vitrine Pública (`prisma.product`) — e atualiza a bandeja do Palco instantaneamente via evento `ava:artwork-renamed` sem precisar de F5.
@@ -42,7 +107,8 @@ Este documento é a nossa âncora de persistência para as sessões de planejame
         2. **`2 · Camadas`** (`LayerPanel` estilo Photoshop com pilha unificada e `↑ ↓` incluindo `BASE`);
         3. **`3 · Aparência da Camada`** com selo **`Editando: [Camada]`** — Cor, Opacidade, Moldura & Degradê das Bordas e Modo de Mesclagem atuam **exclusivamente** na camada selecionada (removido comportamento global indesejado);
         4. **`4 · Física do Tecido (Global)`** (exclusivo Modo Artístico: Dobra/Relevo, Luz & Sombra, Absorção da Tinta).
-    *   **`Unificar Camadas` / `Desunificar` 100% Reversível ([`LayerPanel.tsx`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/admin/marketing/studio/LayerPanel.tsx) & [`AvaMockupStudio.tsx`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/admin/marketing/AvaMockupStudio.tsx)):** guarda snapshot por lado antes de unificar; ao clicar em **`Desunificar`**, restaura todas as camadas separadas originais e **deleta o snapshot automaticamente** (zero lixo residual).
+    *   **`Unificar Camadas` / `Desunificar` Reversível (com auto-exclusão do snapshot — [`LayerPanel.tsx`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/admin/marketing/studio/LayerPanel.tsx) & [`AvaMockupStudio.tsx`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/admin/marketing/AvaMockupStudio.tsx)):** guarda snapshot por lado antes de unificar; ao clicar em **`Desunificar`**, restaura as camadas separadas e deleta o snapshot automaticamente *(⚠️ Genera reportou problema no Snapshot ao testar às 02:55 — pendente diagnosticar e corrigir como prioridade #1 amanhã)*.
+    *   **Fixes pós-teste ao vivo da madrugada ([`AvaMockupStudio.tsx`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/admin/marketing/AvaMockupStudio.tsx)):** reativação automática de `placement.front.enabled` quando nova Arte Inicial chega do Tratamento; Bloco 3 (`Cor`, `Opacidade`, `Moldura & Degradê`) **sempre visível** tanto no Técnico quanto no Artístico; pré-carregamento paralelo dos Modelos Editoriais + `lastEditorialAssetRef` eliminando o flash do Técnico ao entrar no Artístico ou trocar de modelo.
     *   **Subpastas Automáticas na Biblioteca de Mídias + Preço Automático Indexado ao Custo Dimona ([`productGrid.ts`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/lib/productGrid.ts), [`product-grid/route.ts`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/api/admin/product-grid/route.ts) & [`ProductGridGallery.tsx`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/admin/marketing/ProductGridGallery.tsx)):**
         *   Fórmula pura `calculateAutoRetailPriceBrl(cost, 2.5)` = `Math.round((cost * 2.5) / 10) * 10` (múltiplo de R$ 10,00 sem finais `x,99`: `R$ 55 ➔ R$ 140,00`; `R$ 73 ➔ R$ 180,00`), exibida na Grade e pronta para a Calculadora do Financeiro.
         *   Ao gerar a Grade (`UPSERT_GRID_ITEMS`), cataloga automaticamente em `ava_collection_media_library_v1` as **3 subpastas de links** dentro de `Coleção ➔ Código · Nome` (**`Produção (Dimona)`**, **`Vitrine (Card)`** com Nome/Código/Preço/Cores/Tamanhos/SKUs e **`Atelier (Mídias)`**) — **zero arquivo duplicado em disco**.
@@ -64,7 +130,8 @@ Este documento é a nossa âncora de persistência para as sessões de planejame
     *   **Diagnóstico PIX no Checkout Pro:** confirmado que o código não bloqueia PIX — para o botão PIX aparecer no Checkout Pro, basta cadastrar **1 Chave PIX** (CNPJ ou aleatória) na conta PJ da AVA no app/site do Mercado Pago (*Área Pix ➔ Minhas chaves*).
     *   Validado em todas as etapas com `npx tsc --noEmit` (**0 erros**).
 *   **🎯 PRÓXIMAS TAREFAS:**
-    1. **Ativar Chave PIX na conta PJ do Mercado Pago** (*Área Pix ➔ Minhas chaves*) para liberar o botão PIX no Checkout Pro e realizar a **1ª Compra Real E2E** (PIX ➔ Webhook ➔ `Depto 02` ➔ NF-e Bling ➔ Conferência Dimona).
+    1. **Investigar e corrigir o problema no Snapshot (`Unificar / Desunificar` Camadas)** reportado pelo Genera no teste da madrugada.
+    2. **Ativar Chave PIX na conta PJ do Mercado Pago** (*Área Pix ➔ Minhas chaves*) para liberar o botão PIX no Checkout Pro e realizar a **1ª Compra Real E2E** (PIX ➔ Webhook ➔ `Depto 02` ➔ NF-e Bling ➔ Conferência Dimona).
     2. **Novos Modelos Editoriais com o Tripoint:** gerar kits 3:4 meio-corpo Off-White (`5 cores Estonada · Frente + Costas`) a partir dos personagens em `public/referencias/Personagens/` (`Homem`, `Mulher`, `Moça`) e plugar em `EDITORIAL_MODEL_PRESETS`.
     3. **Catalogação Automática na Biblioteca de Mídias (sem duplicar arquivos — apenas links):** ao gerar a Grade no `Depto 07`, vincular automaticamente os links dos Mockups Técnicos (Frente/Costas), Artísticos e Quadro na pasta `Coleção ➔ Código + Nome da Arte` da Biblioteca de Mídias (`Depto 08 · Atelier`).
     4. **Lembrete financeiro (até 25/12):** cancelar assinatura teste do **Magnific Web** (`R$ 80/mês`, vence `27/12/2026`).

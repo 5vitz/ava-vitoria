@@ -4,6 +4,7 @@ import fs from 'fs/promises';
 import path from 'path';
 import { authOptions } from '@/app/api/auth/[...nextauth]/route';
 import { prisma } from '@/lib/db';
+import { deleteMediaFromStorage } from '@/lib/storage';
 
 export const dynamic = 'force-dynamic';
 
@@ -52,6 +53,8 @@ export async function DELETE(req: NextRequest) {
         // Ignora se já não existir no disco
       }
     }
+
+    await deleteMediaFromStorage(asset.file_url);
 
     await prisma.mediaAsset.delete({ where: { id } });
 

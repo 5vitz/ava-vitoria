@@ -1176,6 +1176,11 @@ export default function AvaMockupStudio({
     }
   }, [artworkImageUrl, backArtworkImageUrl, activeSide]);
 
+  // Nova Arte Inicial chegando invalida qualquer snapshot de unificação anterior
+  useEffect(() => {
+    setPreFlattenSnapshotBySide({ front: null, back: null });
+  }, [artworkImageUrl, backArtworkImageUrl]);
+
   useEffect(() => {
     if (backArtworkImageUrl) {
       setPlacement((prev) => ({
@@ -2040,6 +2045,18 @@ export default function AvaMockupStudio({
       ...prev,
       [activeSide]: snap.logoLayer ? { ...snap.logoLayer } : null,
     }));
+    if (snap.logoLayer?.src) {
+      const logoImg = new Image();
+      logoImg.crossOrigin = 'anonymous';
+      logoImg.onload = () => {
+        logoImgRefs.current[activeSide] = logoImg;
+        setLogoTick((t) => t + 1);
+      };
+      logoImg.src = snap.logoLayer.src;
+    } else {
+      logoImgRefs.current[activeSide] = null;
+      setLogoTick((t) => t + 1);
+    }
     setArtColorTint(snap.artColorTint);
     setArtOpacity(snap.artOpacity);
     setArtEdgeFrameCm(snap.artEdgeFrameCm);
@@ -2903,6 +2920,7 @@ export default function AvaMockupStudio({
         : { front: 0, back: 0 }
     );
     setSelectedExtraLayerId(null);
+    setPreFlattenSnapshotBySide({ front: null, back: null });
     ([...restoredExtras.front, ...restoredExtras.back]).forEach((layer) => {
       if (layer.kind === 'image' && layer.src && !extraLayerImgsRef.current.has(layer.src)) {
         const img = new Image();

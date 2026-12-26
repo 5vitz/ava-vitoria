@@ -3,6 +3,7 @@ import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
 import { requireAdminSession } from '@/lib/adminAuth';
+import { uploadMediaToStorage } from '@/lib/storage';
 
 export const dynamic = 'force-dynamic';
 
@@ -37,21 +38,23 @@ export async function POST(req: Request) {
       );
     }
 
-    const mediaDir = path.join(process.cwd(), 'data', 'media-uploads');
-    if (!fs.existsSync(mediaDir)) {
-      fs.mkdirSync(mediaDir, { recursive: true });
-    }
-
     const filename = `typo_${slugRaw || 'ava'}_${side}_${Date.now()}.png`;
-    const fullPath = path.join(mediaDir, filename);
-    fs.writeFileSync(fullPath, buffer);
+    const uploaded = await uploadMediaToStorage({
+      storeId: 'ava',
+      folder: 'studio',
+      filename,
+      buffer,
+      contentType: 'image/png',
+      visibility: 'public',
+    });
 
     const sha256 = crypto.createHash('sha256').update(buffer).digest('hex');
 
     return NextResponse.json({
       success: true,
       filename,
-      imageUrl: `/api/media/${filename}`,
+      imageUrl: uploaded.url,
+      storage: uploaded.storage,
       sha256,
       bytes: buffer.length,
     });

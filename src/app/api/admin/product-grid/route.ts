@@ -11,6 +11,7 @@ import {
 } from '@/lib/productGrid';
 import type { StudioLayersBySide } from '@/lib/studio/layerTypes';
 import { requireAdminSession } from '@/lib/adminAuth';
+import { uploadMediaToStorage, guessContentTypeFromFilename } from '@/lib/storage';
 
 export const dynamic = 'force-dynamic';
 
@@ -805,23 +806,32 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ success: false, error: 'Informe dataUrl ou URL válida.' }, { status: 400 });
       }
 
-      ensureMediaDir();
       const sha256 = crypto.createHash('sha256').update(buffer).digest('hex');
       const shortHash = sha256.slice(0, 10);
       const filename = `${prefix || 'ava'}_${Date.now()}_${shortHash}.${ext}`;
-      fs.writeFileSync(path.join(MEDIA_DIR, filename), buffer);
+      const isInitialArt = /^(art|art300dpi)_/i.test(filename);
+      const uploaded = await uploadMediaToStorage({
+        storeId: 'ava',
+        folder: 'studio',
+        filename,
+        buffer,
+        contentType: guessContentTypeFromFilename(filename),
+        visibility: 'public',
+        keepLocalCopy: isInitialArt,
+      });
 
       let metaMap = await readSavedArtsMeta();
       if (label || artworkCode) {
         metaMap = await saveSavedArtMetaEntry(filename, { label, artworkCode });
       }
-      if (/^(art|art300dpi)_/i.test(filename)) {
+      if (isInitialArt) {
         await rotateOverflowSavedArtsToArchive(metaMap);
       }
 
       return NextResponse.json({
         success: true,
-        url: `/api/media/${filename}`,
+        url: uploaded.url,
+        storage: uploaded.storage,
         filename,
         sha256,
         bytes: buffer.length,
@@ -1128,7 +1138,6 @@ export async function POST(req: NextRequest) {
       if (thumbDataUrl.startsWith('data:image/')) {
         const match = thumbDataUrl.match(/^data:image\/([a-zA-Z0-9+.-]+);base64,(.+)$/);
         if (match) {
-          ensureMediaDir();
           const buf = Buffer.from(match[2], 'base64');
           const shortHash = crypto.createHash('sha256').update(buf).digest('hex').slice(0, 10);
           const codeSlug = String(preset.artworkCode || 'AVA')
@@ -1136,8 +1145,15 @@ export async function POST(req: NextRequest) {
             .replace(/[^a-z0-9_-]/g, '')
             .slice(0, 16);
           const filename = `applied_${codeSlug}_${Date.now()}_${shortHash}.png`;
-          fs.writeFileSync(path.join(MEDIA_DIR, filename), buf);
-          previewThumbUrl = `/api/media/${encodeURIComponent(filename)}`;
+          const uploadedThumb = await uploadMediaToStorage({
+            storeId: 'ava',
+            folder: 'applied',
+            filename,
+            buffer: buf,
+            contentType: 'image/png',
+            visibility: 'public',
+          });
+          previewThumbUrl = uploadedThumb.url;
         }
       }
 

@@ -6,6 +6,7 @@ import { prisma } from "@/lib/db";
 import { revalidatePath } from "next/cache";
 import fs from "fs/promises";
 import path from "path";
+import { uploadMediaToStorage, guessContentTypeFromFilename } from "@/lib/storage";
 
 // Auxiliar para verificar autenticação
 async function requireAuth() {
@@ -415,9 +416,6 @@ export async function uploadMediaAction(collectionId: string, formData: FormData
     throw new Error("Nenhum arquivo enviado.");
   }
 
-  const uploadDir = path.join(process.cwd(), "data", "media-uploads");
-  await fs.mkdir(uploadDir, { recursive: true });
-
   const savedAssets = [];
 
   for (const file of files) {
@@ -431,13 +429,18 @@ export async function uploadMediaAction(collectionId: string, formData: FormData
     const ext = path.extname(sanitizeFilename);
     const base = path.basename(sanitizeFilename, ext);
     const uniqueFilename = `${base}_${Date.now()}${ext}`;
-    const filePath = path.join(uploadDir, uniqueFilename);
 
-    // Escrever arquivo no disco local
     const buffer = Buffer.from(await file.arrayBuffer());
-    await fs.writeFile(filePath, buffer);
+    const uploaded = await uploadMediaToStorage({
+      storeId: "ava",
+      folder: "library",
+      filename: uniqueFilename,
+      buffer,
+      contentType: file.type || guessContentTypeFromFilename(uniqueFilename),
+      visibility: "public",
+    });
 
-    const fileUrl = `/api/media/${encodeURIComponent(uniqueFilename)}`;
+    const fileUrl = uploaded.url;
 
     // Registrar na tabela do banco
     const asset = await prisma.mediaAsset.create({
