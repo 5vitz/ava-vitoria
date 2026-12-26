@@ -508,8 +508,34 @@ export default function ProducaoPage() {
                               </a>
                               <button
                                 type="button"
-                                onClick={() => setInspectJsonItem(it)}
+                                onClick={() => {
+                                  setInspectJsonItem(it);
+                                  const payload = buildDimonaOrderPayload({
+                                    orderId: 'AVA-PEDIDO-EXEMPLO',
+                                    customerName: 'Cliente AVA Sem Limites',
+                                    customerDocument: '00000000000',
+                                    customerEmail: 'cliente@exemplo.com.br',
+                                    address: {
+                                      name: 'Cliente AVA',
+                                      street: 'Rua Sete de Setembro',
+                                      number: '474',
+                                      neighborhood: 'Centro',
+                                      city: 'Vitória',
+                                      state: 'ES',
+                                      zipcode: '29015000',
+                                      phone: '27999725757',
+                                    },
+                                    items: [{ gridItem: it, qty: 1 }],
+                                  });
+                                  const blob = new Blob([JSON.stringify(payload, null, 2)], {
+                                    type: 'application/json;charset=utf-8',
+                                  });
+                                  const blobUrl = URL.createObjectURL(blob);
+                                  window.open(blobUrl, '_blank', 'noopener,noreferrer');
+                                  window.setTimeout(() => URL.revokeObjectURL(blobUrl), 60000);
+                                }}
                                 className={styles.executiveHeaderBtn}
+                                title="Abre o JSON oficial da Dimona formatado em uma nova guia"
                               >
                                 JSON Dimona
                               </button>

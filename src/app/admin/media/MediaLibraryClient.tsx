@@ -4,6 +4,7 @@ import React, { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { useRouter, usePathname } from "next/navigation";
 import { uploadMediaAction, getMediaAssets } from "../grid-manager/actions";
+import type { CollectionMediaFolderEntry } from "@/lib/productGrid";
 import styles from "./media-library.module.css";
 
 interface MediaAsset {
@@ -30,6 +31,7 @@ interface MediaLibraryClientProps {
   selectingForProduct?: string | null;
   targetProductName?: string | null;
   activeStoreCollectionId?: string | null;
+  collectionFolders?: CollectionMediaFolderEntry[];
 }
 
 export default function MediaLibraryClient({
@@ -39,6 +41,7 @@ export default function MediaLibraryClient({
   selectingForProduct = null,
   targetProductName = null,
   activeStoreCollectionId = null,
+  collectionFolders = [],
 }: MediaLibraryClientProps) {
   const router = useRouter();
   const pathname = usePathname();
@@ -50,6 +53,7 @@ export default function MediaLibraryClient({
   const [uploading, setUploading] = useState(false);
   const [publishing, setPublishing] = useState(false);
   const [zoomedAsset, setZoomedAsset] = useState<MediaAsset | null>(null);
+  const [folderSubtabById, setFolderSubtabById] = useState<Record<string, "atelier" | "vitrine" | "producao">>({});
   const [feedback, setFeedback] = useState<{ type: "success" | "error" | null; message: string }>({
     type: null,
     message: "",
@@ -357,11 +361,145 @@ export default function MediaLibraryClient({
         </div>
       </section>
 
+      {/* Pastas Automáticas da Grade (Depto 07 -> Depto 08: Atelier Artístico · Vitrine · Produção) */}
+      {(() => {
+        const selectedCol = collectionsList.find((c) => c.id === filterCollectionId) || null;
+        const visibleFolders =
+          selectedCol && filterCollectionId !== "Todos"
+            ? collectionFolders.filter(
+                (f) =>
+                  f.collectionName.trim().toLowerCase() === selectedCol.name.trim().toLowerCase()
+              )
+            : collectionFolders;
+
+        if (visibleFolders.length === 0) return null;
+
+        return (
+          <section className={styles.gallerySection} style={{ marginBottom: "18px" }}>
+            <div className={styles.galleryHeader}>
+              <h2 className={styles.galleryTitle}>
+                Pastas da Coleção · Grade do Studio ({visibleFolders.length} arte{visibleFolders.length === 1 ? "" : "s"})
+              </h2>
+              <p className={styles.gallerySubtitle}>
+                Links automáticos gerados ao criar a Grade no Depto 07 — Mockups Artísticos, Vitrine e Produção organizados sem duplicar arquivos.
+              </p>
+            </div>
+
+            <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
+              {visibleFolders.map((folder) => {
+                const subtab = folderSubtabById[folder.id] || "atelier";
+                const atelierAssets = folder.subfolders.atelier.assets || [];
+                const vitrineAssets = folder.subfolders.vitrine.assets || [];
+                const producaoAssets = folder.subfolders.producao.assets || [];
+                const activeAssets =
+                  subtab === "atelier"
+                    ? atelierAssets
+                    : subtab === "vitrine"
+                      ? vitrineAssets
+                      : producaoAssets;
+
+                return (
+                  <div
+                    key={folder.id}
+                    style={{
+                      background: "#F5F5F8",
+                      border: "1px solid rgba(0,0,0,0.14)",
+                      padding: "12px 14px",
+                      display: "flex",
+                      flexDirection: "column",
+                      gap: "10px",
+                    }}
+                  >
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "8px" }}>
+                      <div>
+                        <strong style={{ fontSize: "13px", textTransform: "uppercase", letterSpacing: "0.04em", color: "#111114" }}>
+                          📁 {folder.collectionName} / {folder.folderName}
+                        </strong>
+                        <div style={{ fontSize: "11px", color: "#52525B", marginTop: "2px" }}>
+                          Preço Vitrine: R$ {folder.subfolders.vitrine.cardData.suggestedPriceBrl.toFixed(2)} ·{" "}
+                          {folder.subfolders.vitrine.cardData.colors.length} cor(es) ·{" "}
+                          {folder.subfolders.producao.skus.length} SKUs Dimona
+                        </div>
+                      </div>
+
+                      <div style={{ display: "inline-flex", gap: "6px", flexWrap: "wrap" }}>
+                        {(
+                          [
+                            { key: "atelier", label: `Atelier · Artístico (${atelierAssets.length})` },
+                            { key: "vitrine", label: `Vitrine · Card (${vitrineAssets.length})` },
+                            { key: "producao", label: `Produção · Dimona (${producaoAssets.length})` },
+                          ] as const
+                        ).map((t) => {
+                          const isActive = subtab === t.key;
+                          return (
+                            <button
+                              key={t.key}
+                              type="button"
+                              onClick={() =>
+                                setFolderSubtabById((prev) => ({ ...prev, [folder.id]: t.key }))
+                              }
+                              style={{
+                                padding: "5px 10px",
+                                fontSize: "11px",
+                                fontWeight: 700,
+                                cursor: "pointer",
+                                border: isActive
+                                  ? "1px solid rgba(220, 38, 38, 0.55)"
+                                  : "1px solid rgba(0, 0, 0, 0.16)",
+                                background: isActive ? "rgba(220, 38, 38, 0.14)" : "#FFFFFF",
+                                color: isActive ? "#991B1B" : "#18181B",
+                              }}
+                            >
+                              {t.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    {activeAssets.length === 0 ? (
+                      <div style={{ fontSize: "12px", color: "#71717A", padding: "8px 0" }}>
+                        Nenhum arquivo nesta subpasta ainda.
+                      </div>
+                    ) : (
+                      <div className={styles.mediaGrid}>
+                        {activeAssets.map((asset, idx) => (
+                          <div key={`${folder.id}-${subtab}-${idx}`} className={styles.mediaCard}>
+                            <a
+                              href={asset.url}
+                              target="_blank"
+                              rel="noreferrer"
+                              className={styles.mediaThumbWrapper}
+                              title="Clique para abrir a imagem em tamanho real em uma nova guia"
+                              style={{ display: "block" }}
+                            >
+                              <img
+                                src={asset.url}
+                                alt={`${asset.label} — ${asset.colorName}`}
+                                className={styles.mediaThumb}
+                              />
+                            </a>
+                            <div style={{ padding: "8px", display: "flex", flexDirection: "column", gap: "2px" }}>
+                              <strong style={{ fontSize: "11px", color: "#18181B" }}>{asset.label}</strong>
+                              <span style={{ fontSize: "10.5px", color: "#52525B" }}>{asset.colorName}</span>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+        );
+      })()}
+
       {/* Grid de Mídias Cadastradas */}
       <section className={styles.gallerySection}>
         <div className={styles.galleryHeader}>
           <h2 className={styles.galleryTitle}>Mídias Cadastradas ({mediaList.length} arquivos)</h2>
-          <p className={styles.gallerySubtitle}>Todas as mídias salvas localmente em /public/uploads/ prontas para vinculação.</p>
+          <p className={styles.gallerySubtitle}>Uploads manuais da Biblioteca (Cloudflare R2 / local) prontos para vinculação.</p>
         </div>
 
         <div className={styles.mediaGrid}>

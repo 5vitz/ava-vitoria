@@ -2,6 +2,7 @@ import React from "react";
 import { prisma } from "@/lib/db";
 import { getMediaAssets, getActiveStoreCollectionId } from "../grid-manager/actions";
 import MediaLibraryClient from "./MediaLibraryClient";
+import type { CollectionMediaFolderEntry } from "@/lib/productGrid";
 import AdminHeader from "../AdminHeader";
 import adminStyles from "../admin-cockpit.module.css";
 import styles from "./media-library.module.css";
@@ -17,14 +18,21 @@ export default async function MediaLibraryPage({ searchParams }: PageProps) {
   const collectionId = (resolvedSearchParams.collection as string) || "Todos";
   const selectingForProduct = (resolvedSearchParams.selectingForProduct as string) || null;
 
-  // 1. Buscar todas as mídias da coleção selecionada (ou todas) e a vitrine ativa
-  const [rawMedia, rawCollections, activeStoreCollectionId] = await Promise.all([
+  // 1. Buscar todas as mídias da coleção selecionada (ou todas), a vitrine ativa e as pastas automáticas da Grade
+  const [rawMedia, rawCollections, activeStoreCollectionId, mediaLibRow] = await Promise.all([
     getMediaAssets(collectionId),
     prisma.collection.findMany({
       orderBy: { created_at: "desc" },
     }),
     getActiveStoreCollectionId(),
+    prisma.siteSettings.findUnique({
+      where: { config_key: "ava_collection_media_library_v1" },
+    }),
   ]);
+
+  const collectionFolders: CollectionMediaFolderEntry[] = Array.isArray(mediaLibRow?.config_value)
+    ? (mediaLibRow.config_value as unknown as CollectionMediaFolderEntry[])
+    : [];
 
   // 2. Buscar nome do produto alvo se estiver em modo de seleção
   let targetProductName: string | null = null;
@@ -69,6 +77,7 @@ export default async function MediaLibraryPage({ searchParams }: PageProps) {
           selectingForProduct={selectingForProduct}
           targetProductName={targetProductName}
           activeStoreCollectionId={activeStoreCollectionId}
+          collectionFolders={collectionFolders}
         />
       </main>
     </div>
