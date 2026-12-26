@@ -11,7 +11,7 @@ import {
 } from '@/lib/productGrid';
 import type { StudioLayersBySide } from '@/lib/studio/layerTypes';
 import { requireAdminSession } from '@/lib/adminAuth';
-import { uploadMediaToStorage, guessContentTypeFromFilename } from '@/lib/storage';
+import { uploadMediaToStorage, deleteMediaFromStorage, guessContentTypeFromFilename } from '@/lib/storage';
 
 export const dynamic = 'force-dynamic';
 
@@ -221,6 +221,7 @@ interface SavedArtMeta {
   artworkCode?: string;
   updatedAt?: string;
   archived?: boolean;
+  r2Url?: string;
 }
 
 export interface SavedAppliedMockup {
@@ -413,7 +414,7 @@ function listSavedArtsFromDisk(metaMap: Record<string, SavedArtMeta>) {
     const fallbackCode = codeMatch ? codeMatch[1].toUpperCase() : 'ART';
     savedArts.push({
       filename: f.filename,
-      url: `/api/media/${f.filename}`,
+      url: meta?.r2Url || `/api/media/${f.filename}`,
       sha256,
       createdAt: new Date(f.mtimeMs).toISOString(),
       label: (meta?.label || '').trim(),
@@ -810,9 +811,17 @@ export async function POST(req: NextRequest) {
       const shortHash = sha256.slice(0, 10);
       const filename = `${prefix || 'ava'}_${Date.now()}_${shortHash}.${ext}`;
       const isInitialArt = /^(art|art300dpi)_/i.test(filename);
+      const r2Folder = /^(art|art300dpi|typo)_/i.test(filename)
+        ? '01-inicial'
+        : /^(blockchain|factory|final)_/i.test(filename)
+          ? '03-final'
+          : /^(mockup|artistic|quadro|lookbook)_/i.test(filename)
+            ? '04-grade'
+            : 'studio';
+
       const uploaded = await uploadMediaToStorage({
         storeId: 'ava',
-        folder: 'studio',
+        folder: r2Folder,
         filename,
         buffer,
         contentType: guessContentTypeFromFilename(filename),
@@ -821,8 +830,12 @@ export async function POST(req: NextRequest) {
       });
 
       let metaMap = await readSavedArtsMeta();
-      if (label || artworkCode) {
-        metaMap = await saveSavedArtMetaEntry(filename, { label, artworkCode });
+      if (label || artworkCode || (isInitialArt && uploaded.storage === 'r2')) {
+        metaMap = await saveSavedArtMetaEntry(filename, {
+          ...(label ? { label } : {}),
+          ...(artworkCode ? { artworkCode } : {}),
+          ...(uploaded.storage === 'r2' ? { r2Url: uploaded.url } : {}),
+        });
       }
       if (isInitialArt) {
         await rotateOverflowSavedArtsToArchive(metaMap);
@@ -832,6 +845,7 @@ export async function POST(req: NextRequest) {
         success: true,
         url: uploaded.url,
         storage: uploaded.storage,
+        folder: r2Folder,
         filename,
         sha256,
         bytes: buffer.length,
@@ -873,6 +887,10 @@ export async function POST(req: NextRequest) {
         fs.unlinkSync(fullPath);
       }
       const currentMeta = await readSavedArtsMeta();
+      const targetMeta = currentMeta[safeName];
+      if (targetMeta?.r2Url) {
+        await deleteMediaFromStorage(targetMeta.r2Url);
+      }
       delete currentMeta[safeName];
       await writeSavedArtsMeta(currentMeta);
       const savedArts = listSavedArtsFromDisk(currentMeta);
@@ -1131,6 +1149,9 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ success: false, error: 'Dados da Arte Aplicada inválidos.' }, { status: 400 });
       }
 
+      const stage: 'intermediate' | 'final' =
+        preset.stage === 'intermediate' ? 'intermediate' : 'final';
+
       let previewThumbUrl: string | undefined =
         typeof preset.previewThumbUrl === 'string' ? preset.previewThumbUrl : undefined;
 
@@ -1144,10 +1165,12 @@ export async function POST(req: NextRequest) {
             .toLowerCase()
             .replace(/[^a-z0-9_-]/g, '')
             .slice(0, 16);
-          const filename = `applied_${codeSlug}_${Date.now()}_${shortHash}.png`;
+          const stageFolder = stage === 'intermediate' ? '02-intermediaria' : '03-final';
+          const stagePrefix = stage === 'intermediate' ? 'intermediaria' : 'final';
+          const filename = `${stagePrefix}_${codeSlug}_${Date.now()}_${shortHash}.png`;
           const uploadedThumb = await uploadMediaToStorage({
             storeId: 'ava',
-            folder: 'applied',
+            folder: stageFolder,
             filename,
             buffer: buf,
             contentType: 'image/png',
@@ -1156,9 +1179,6 @@ export async function POST(req: NextRequest) {
           previewThumbUrl = uploadedThumb.url;
         }
       }
-
-      const stage: 'intermediate' | 'final' =
-        preset.stage === 'intermediate' ? 'intermediate' : 'final';
 
       const now = new Date().toISOString();
       const newEntry: SavedAppliedMockup = {

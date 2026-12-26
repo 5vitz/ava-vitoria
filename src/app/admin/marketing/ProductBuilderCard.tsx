@@ -1786,9 +1786,9 @@ export default function ProductBuilderCard({
                         alignItems: 'center',
                         gap: '6px',
                       }}
-                      title="Recuperar ou excluir uma Arte Inicial salva"
+                      title="Recuperar ou excluir uma Arte Inicial salva (pasta 01-inicial)"
                     >
-                      <span>Recuperar Arte Inicial ({savedArts.length})</span>
+                      <span>Artes Iniciais Salvas ({savedArts.length})</span>
                       <span style={{ fontSize: '9px' }}>{showSavedArtsPicker ? '▴' : '▾'}</span>
                     </button>
 

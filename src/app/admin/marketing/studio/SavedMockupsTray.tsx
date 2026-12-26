@@ -33,7 +33,16 @@ export default function SavedMockupsTray({
   const finals = savedMockups.filter((m) => m.stage !== 'intermediate');
   const activeApprovedFinal = finals.find((m) => m.id === selectedSavedMockupId) || null;
 
-  // Se não houver Arte Intermediária mas já existir Arte Final salva, abre direto na aba Aprovadas · Arte Final
+  // Foca automaticamente na aba correspondente ao item selecionado/recém-salvo
+  useEffect(() => {
+    if (!selectedSavedMockupId) return;
+    const found = savedMockups.find((m) => m.id === selectedSavedMockupId);
+    if (!found) return;
+    const targetTab: 'intermediate' | 'final' = found.stage === 'intermediate' ? 'intermediate' : 'final';
+    setActiveTab(targetTab);
+  }, [selectedSavedMockupId, savedMockups]);
+
+  // Se não houver Arte Intermediária mas já existir Arte Final salva, abre direto na aba Artes Finais Salvas
   useEffect(() => {
     if (!userPickedTab && intermediates.length === 0 && finals.length > 0) {
       setActiveTab('final');
@@ -77,7 +86,7 @@ export default function SavedMockupsTray({
             className={activeTab === 'intermediate' ? styles.btnPrimary : styles.btnSecondary}
             style={{ padding: '5px 10px', fontSize: '11.5px' }}
           >
-            No Palco · Arte Intermediária ({intermediates.length}/10)
+            Artes Intermediárias Salvas ({intermediates.length}/10)
           </button>
           <button
             type="button"
@@ -88,7 +97,7 @@ export default function SavedMockupsTray({
             className={activeTab === 'final' ? styles.btnPrimary : styles.btnSecondary}
             style={{ padding: '5px 10px', fontSize: '11.5px' }}
           >
-            Aprovadas · Arte Final ({finals.length}/10)
+            Artes Finais Salvas ({finals.length}/10)
           </button>
           {onGenerateGrid && finals.length > 0 && (
             <button

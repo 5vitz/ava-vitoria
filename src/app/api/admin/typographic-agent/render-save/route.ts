@@ -41,7 +41,7 @@ export async function POST(req: Request) {
     const filename = `typo_${slugRaw || 'ava'}_${side}_${Date.now()}.png`;
     const uploaded = await uploadMediaToStorage({
       storeId: 'ava',
-      folder: 'studio',
+      folder: '01-inicial',
       filename,
       buffer,
       contentType: 'image/png',
