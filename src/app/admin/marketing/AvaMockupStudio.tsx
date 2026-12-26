@@ -3008,7 +3008,207 @@ export default function AvaMockupStudio({
       // Silencioso
     }
     setStatusMsg('Mockup limpo! Selecione uma arte, recupere uma Camisa Salva ou aplique a Logo.');
+    resetUndoHistory();
   };
+
+  // ======================== HISTÓRICO UNDO / REDO (ATÉ 15 PASSOS) ========================
+  const MAX_UNDO_STEPS = 15;
+  type StudioUndoSnapshot = {
+    placement: StudioPlacementConfig;
+    extraLayersBySide: StudioLayersBySide;
+    baseLayerIndexBySide: { front: number; back: number };
+    logoLayers: { front: LogoLayerState | null; back: LogoLayerState | null };
+    artColorTint: LayerColorTint;
+    artOpacity: number;
+    artEdgeFrameCm: number;
+    artEdgeFeather: number;
+    artBlendMode: BlendModeOption;
+    logoBlendMode: BlendModeOption;
+    artVariantMode: 'AUTO' | 'LIGHT_BG' | 'DARK_BG' | 'SPECIAL';
+    displacementStrength: number;
+    fabricShading: number;
+    inkOpacity: number;
+    effectiveArtworkImageUrl: string;
+  };
+
+  const undoHistoryRef = useRef<{ stack: StudioUndoSnapshot[]; index: number; lastKey: string }>({
+    stack: [],
+    index: -1,
+    lastKey: '',
+  });
+  const isApplyingHistoryRef = useRef<boolean>(false);
+  const [undoCounts, setUndoCounts] = useState<{ undo: number; redo: number }>({ undo: 0, redo: 0 });
+
+  const syncUndoCounts = useCallback(() => {
+    const h = undoHistoryRef.current;
+    setUndoCounts({
+      undo: Math.max(0, h.index),
+      redo: Math.max(0, h.stack.length - 1 - h.index),
+    });
+  }, []);
+
+  const resetUndoHistory = useCallback(() => {
+    undoHistoryRef.current = { stack: [], index: -1, lastKey: '' };
+    setUndoCounts({ undo: 0, redo: 0 });
+  }, []);
+
+  const buildCurrentSnapshot = useCallback((): StudioUndoSnapshot => ({
+    placement: {
+      front: { ...placement.front },
+      back: { ...placement.back },
+    },
+    extraLayersBySide: {
+      front: extraLayersBySide.front.map((l) => ({ ...l })),
+      back: extraLayersBySide.back.map((l) => ({ ...l })),
+    },
+    baseLayerIndexBySide: { ...baseLayerIndexBySide },
+    logoLayers: {
+      front: logoLayers.front ? { ...logoLayers.front } : null,
+      back: logoLayers.back ? { ...logoLayers.back } : null,
+    },
+    artColorTint,
+    artOpacity,
+    artEdgeFrameCm,
+    artEdgeFeather,
+    artBlendMode,
+    logoBlendMode,
+    artVariantMode,
+    displacementStrength,
+    fabricShading,
+    inkOpacity,
+    effectiveArtworkImageUrl,
+  }), [
+    placement,
+    extraLayersBySide,
+    baseLayerIndexBySide,
+    logoLayers,
+    artColorTint,
+    artOpacity,
+    artEdgeFrameCm,
+    artEdgeFeather,
+    artBlendMode,
+    logoBlendMode,
+    artVariantMode,
+    displacementStrength,
+    fabricShading,
+    inkOpacity,
+    effectiveArtworkImageUrl,
+  ]);
+
+  // Grava snapshot automaticamente com debounce curto (350ms) para agrupar arrastes/sliders em 1 único passo
+  useEffect(() => {
+    if (isApplyingHistoryRef.current) {
+      isApplyingHistoryRef.current = false;
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      const snap = buildCurrentSnapshot();
+      const key = JSON.stringify(snap);
+      const h = undoHistoryRef.current;
+      if (key === h.lastKey) return;
+
+      const nextStack = h.stack.slice(0, h.index + 1);
+      nextStack.push(snap);
+      if (nextStack.length > MAX_UNDO_STEPS + 1) {
+        nextStack.shift();
+      }
+      undoHistoryRef.current = {
+        stack: nextStack,
+        index: nextStack.length - 1,
+        lastKey: key,
+      };
+      syncUndoCounts();
+    }, 350);
+    return () => window.clearTimeout(timer);
+  }, [buildCurrentSnapshot, syncUndoCounts]);
+
+  const applyHistorySnapshot = useCallback((snap: StudioUndoSnapshot) => {
+    isApplyingHistoryRef.current = true;
+    edgeFadeArtCacheRef.current = null;
+    tintedArtCacheRef.current = null;
+    extraLayerCacheRef.current.clear();
+
+    setPlacement({
+      front: { ...snap.placement.front },
+      back: { ...snap.placement.back },
+    });
+    setExtraLayersBySide({
+      front: snap.extraLayersBySide.front.map((l) => ({ ...l })),
+      back: snap.extraLayersBySide.back.map((l) => ({ ...l })),
+    });
+    setBaseLayerIndexBySide({ ...snap.baseLayerIndexBySide });
+    setLogoLayers({
+      front: snap.logoLayers.front ? { ...snap.logoLayers.front } : null,
+      back: snap.logoLayers.back ? { ...snap.logoLayers.back } : null,
+    });
+    setArtColorTint(snap.artColorTint);
+    setArtOpacity(snap.artOpacity);
+    setArtEdgeFrameCm(snap.artEdgeFrameCm);
+    setArtEdgeFeather(snap.artEdgeFeather);
+    setArtBlendMode(snap.artBlendMode);
+    setLogoBlendMode(snap.logoBlendMode);
+    setArtVariantMode(snap.artVariantMode);
+    setDisplacementStrength(snap.displacementStrength);
+    setFabricShading(snap.fabricShading);
+    setInkOpacity(snap.inkOpacity);
+    setEffectiveArtworkImageUrl(snap.effectiveArtworkImageUrl);
+    setExtraLayersTick((t) => t + 1);
+    setLogoTick((t) => t + 1);
+    setArtLoadedTick((t) => t + 1);
+  }, []);
+
+  const handleUndo = useCallback(() => {
+    const h = undoHistoryRef.current;
+    if (h.index <= 0) return;
+    const targetIdx = h.index - 1;
+    const snap = h.stack[targetIdx];
+    if (!snap) return;
+    h.index = targetIdx;
+    h.lastKey = JSON.stringify(snap);
+    applyHistorySnapshot(snap);
+    syncUndoCounts();
+    setStatusMsg(`↶ Desfeito (${targetIdx}/${h.stack.length - 1})`);
+  }, [applyHistorySnapshot, syncUndoCounts]);
+
+  const handleRedo = useCallback(() => {
+    const h = undoHistoryRef.current;
+    if (h.index >= h.stack.length - 1) return;
+    const targetIdx = h.index + 1;
+    const snap = h.stack[targetIdx];
+    if (!snap) return;
+    h.index = targetIdx;
+    h.lastKey = JSON.stringify(snap);
+    applyHistorySnapshot(snap);
+    syncUndoCounts();
+    setStatusMsg(`↷ Refeito (${targetIdx}/${h.stack.length - 1})`);
+  }, [applyHistorySnapshot, syncUndoCounts]);
+
+  // Atalhos globais Ctrl+Z (Desfazer) e Ctrl+Shift+Z / Ctrl+Y (Refazer)
+  useEffect(() => {
+    const onGlobalKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName?.toLowerCase();
+      if (tag === 'input' || tag === 'textarea' || target?.isContentEditable) {
+        return;
+      }
+      const mod = e.ctrlKey || e.metaKey;
+      if (!mod) return;
+      const key = e.key.toLowerCase();
+      if (key === 'z' && !e.shiftKey) {
+        if (undoHistoryRef.current.index > 0) {
+          e.preventDefault();
+          handleUndo();
+        }
+      } else if ((key === 'z' && e.shiftKey) || key === 'y') {
+        if (undoHistoryRef.current.index < undoHistoryRef.current.stack.length - 1) {
+          e.preventDefault();
+          handleRedo();
+        }
+      }
+    };
+    window.addEventListener('keydown', onGlobalKeyDown);
+    return () => window.removeEventListener('keydown', onGlobalKeyDown);
+  }, [handleUndo, handleRedo]);
 
   const toggleSizeSelection = (size: string) => {
     setSelectedSizes((prev) =>
@@ -3443,6 +3643,41 @@ export default function AvaMockupStudio({
             title="Formato quadrado 1:1 justo na camiseta para a galeria da Página de Compra"
           >
             1:1 · Compra
+          </button>
+
+          <span style={{ width: '1px', height: '18px', background: 'rgba(0,0,0,0.16)', margin: '0 4px' }} />
+
+          <button
+            type="button"
+            onClick={handleUndo}
+            disabled={undoCounts.undo === 0}
+            className={studioStyles.artTypeBtn}
+            style={{
+              padding: '4px 10px',
+              fontSize: '11.5px',
+              fontWeight: 700,
+              opacity: undoCounts.undo === 0 ? 0.42 : 1,
+              cursor: undoCounts.undo === 0 ? 'not-allowed' : 'pointer',
+            }}
+            title={`Desfazer última alteração (Ctrl+Z) · ${undoCounts.undo} passo(s) disponível(is)`}
+          >
+            ↶ Desfazer{undoCounts.undo > 0 ? ` (${undoCounts.undo})` : ''}
+          </button>
+          <button
+            type="button"
+            onClick={handleRedo}
+            disabled={undoCounts.redo === 0}
+            className={studioStyles.artTypeBtn}
+            style={{
+              padding: '4px 10px',
+              fontSize: '11.5px',
+              fontWeight: 700,
+              opacity: undoCounts.redo === 0 ? 0.42 : 1,
+              cursor: undoCounts.redo === 0 ? 'not-allowed' : 'pointer',
+            }}
+            title={`Refazer alteração (Ctrl+Shift+Z ou Ctrl+Y) · ${undoCounts.redo} passo(s)`}
+          >
+            ↷ Refazer{undoCounts.redo > 0 ? ` (${undoCounts.redo})` : ''}
           </button>
         </div>
         <span className={studioStyles.stepMeta}>
