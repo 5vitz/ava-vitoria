@@ -1459,9 +1459,9 @@ export default function AvaMockupStudio({
           const labelImg = neckLabelImgRef.current;
           if (labelImg && labelImg.naturalWidth > 0) {
             const labelCx = CANVAS_W / 2;
-            const logoW = 48; // ~7 cm na escala real da Estonada G (dentro do limite oficial Dimona 8×8 cm)
+            const logoW = 44; // ~6.5 cm na escala real da Estonada G (dentro do limite oficial Dimona 8×8 cm)
             const logoH = logoW * (labelImg.naturalHeight / labelImg.naturalWidth);
-            const labelTopY = 98;
+            const labelTopY = 104;
 
             targetCtx.save();
             targetCtx.globalAlpha = isHexDark(colorHex) ? 0.86 : 0.72;

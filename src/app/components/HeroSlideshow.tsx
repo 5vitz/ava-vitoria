@@ -22,6 +22,10 @@ const HERO_SLIDES: HeroSlide[] = [
     src: '/imagens/HERO/Skate_Help.PNG',
     alt: 'AVA Sem Limites — Good Goes On (Skate)',
   },
+  {
+    src: '/imagens/HERO/hero-gola-ava-estonada.jpg',
+    alt: 'AVA Sem Limites — Detalhe Gola Estonada Prime',
+  },
 ];
 
 const AUTOPLAY_INTERVAL_MS = 6000;

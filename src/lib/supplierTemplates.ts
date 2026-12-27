@@ -37,10 +37,10 @@ export const SUPPLIER_STUDIO_TEMPLATES: SupplierStudioTemplate[] = [
     label: 'Dimona A3 · 29×42 cm · 300 DPI (3508×4961 px)',
     boxes: {
       tshirt: {
-        // Calibrado na escala real da Estonada Prime Tamanho G (55×72 cm · caimento alongado +8%):
-        // Prancha A3 29×42 cm -> 196×284 px (razão 0.6901), +2 dedos abaixo da gola e ~19 cm (26.5%) de folga até a barra — 100% gêmeo ao Artístico.
-        front: { x: 202, y: 170, w: 196, h: 284 },
-        back: { x: 202, y: 146, w: 196, h: 284 },
+        // Calibrado na escala real da Estonada Prime Tamanho G (55×72 cm) na nova Camiseta Mestre 4K (ribana 2 cm):
+        // Prancha A3 29×42 cm -> 196×284 px (razão 0.6901), exatamente 4 dedos (~46px) abaixo da ribana da gola — 100% gêmeo ao Artístico e regra Dimona.
+        front: { x: 202, y: 194, w: 196, h: 284 },
+        back: { x: 202, y: 164, w: 196, h: 284 },
       },
       cropped: {
         front: { x: 190, y: 185, w: 220, h: 225 },
