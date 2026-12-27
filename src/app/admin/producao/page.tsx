@@ -435,6 +435,44 @@ export default function ProducaoPage() {
               >
                 Abrir Depto 07 ↗
               </Link>
+              {gridItems.length > 0 && (
+                <button
+                  type="button"
+                  onClick={async (e) => {
+                    e.stopPropagation();
+                    if (
+                      !window.confirm(
+                        `Excluir todos os ${gridItems.length} SKUs da Grade Técnica (e limpar arquivos vinculados no Cloudflare R2)?`
+                      )
+                    ) {
+                      return;
+                    }
+                    try {
+                      const res = await fetch('/api/admin/product-grid', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ action: 'CLEAR_GRID_ITEMS' }),
+                      });
+                      const data = await res.json();
+                      if (res.ok && data.success) {
+                        setGridItems([]);
+                        setInspectJsonItem(null);
+                      }
+                    } catch {
+                      // Silencioso
+                    }
+                  }}
+                  className={styles.executiveHeaderBtn}
+                  style={{
+                    color: '#991B1B',
+                    borderColor: 'rgba(185, 28, 28, 0.35)',
+                    background: '#FEF2F2',
+                  }}
+                  title="Apaga todos os SKUs da Grade Técnica para refazer o teste do zero"
+                >
+                  Limpar Grade ×
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => setOpenGrade(!openGrade)}

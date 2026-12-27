@@ -1392,6 +1392,52 @@ export async function POST(req: NextRequest) {
       });
     }
 
+    // 10. Limpar toda a Grade Técnica (SKUs + Pastas espelho + arquivos R2 vinculados)
+    if (action === 'CLEAR_GRID_ITEMS') {
+      const current = await readGridItems();
+      const urls = new Set<string>();
+      for (const it of current) {
+        for (const u of [
+          it.designFrontUrl,
+          it.designBackUrl,
+          it.mockupFrontUrl,
+          it.mockupBackUrl,
+          it.mockupFront1x1Url,
+          it.mockupBack1x1Url,
+          it.artisticFront9x16Url,
+          it.artisticFront1x1Url,
+          it.artisticBack9x16Url,
+          it.artisticBack1x1Url,
+          it.quadro1x1Url,
+          it.vitrineMockupUrl,
+          it.lookbookUrl,
+          it.lookbook1x1Url,
+        ]) {
+          if (u) urls.add(u);
+        }
+      }
+      for (const u of urls) {
+        await deleteMediaFromStorage(u);
+      }
+
+      await prisma.siteSettings.upsert({
+        where: { config_key: PRODUCT_GRID_KEY },
+        update: { config_value: [] as any },
+        create: { config_key: PRODUCT_GRID_KEY, config_value: [] as any },
+      });
+      await prisma.siteSettings.upsert({
+        where: { config_key: MEDIA_LIBRARY_KEY },
+        update: { config_value: [] as any },
+        create: { config_key: MEDIA_LIBRARY_KEY, config_value: [] as any },
+      });
+
+      return NextResponse.json({
+        success: true,
+        items: [],
+        message: `Grade limpa (${current.length} SKUs removidos).`,
+      });
+    }
+
     return NextResponse.json({ success: false, error: 'Ação desconhecida.' }, { status: 400 });
   } catch (err: any) {
     return NextResponse.json(
