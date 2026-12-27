@@ -24,7 +24,7 @@ const HERO_SLIDES: HeroSlide[] = [
     alt: 'AVA Sem Limites — Good Goes On (Skate)',
   },
   {
-    src: '/imagens/HERO/hero-gola-ava-natural.jpg',
+    src: '/imagens/HERO/hero-gola-ava-prata.jpg',
     alt: 'AVA Sem Limites — Detalhe Gola Algodão Fio 30.1',
     noHalftone: true,
   },
