@@ -7,6 +7,7 @@ import styles from './HeroSlideshow.module.css';
 interface HeroSlide {
   src: string;
   alt: string;
+  noHalftone?: boolean;
 }
 
 const HERO_SLIDES: HeroSlide[] = [
@@ -25,6 +26,7 @@ const HERO_SLIDES: HeroSlide[] = [
   {
     src: '/imagens/HERO/hero-gola-ava-estonada.jpg',
     alt: 'AVA Sem Limites — Detalhe Gola Estonada Prime',
+    noHalftone: true,
   },
 ];
 
@@ -63,7 +65,7 @@ export default function HeroSlideshow() {
         return (
           <div
             key={slide.src}
-            className={`${styles.slide} ${isActive ? styles.slideActive : ''}`}
+            className={`${styles.slide} ${isActive ? styles.slideActive : ''} ${isActive && slide.noHalftone ? styles.slideActiveNoHalftone : ''}`}
             aria-hidden={!isActive}
           >
             <Image

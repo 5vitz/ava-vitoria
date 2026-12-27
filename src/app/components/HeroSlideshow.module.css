@@ -20,6 +20,10 @@
   z-index: 1;
 }
 
+.slideActiveNoHalftone {
+  z-index: 3;
+}
+
 .slideImage {
   width: 100%;
   height: 100%;
