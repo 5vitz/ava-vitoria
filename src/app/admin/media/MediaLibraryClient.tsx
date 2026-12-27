@@ -405,6 +405,37 @@ export default function MediaLibraryClient({
           }
         };
 
+        const handleDeleteFolderAsset = async (
+          folder: CollectionMediaFolderEntry,
+          subtab: "atelier" | "vitrine" | "producao",
+          assetUrl: string,
+          assetLabel: string
+        ) => {
+          if (!window.confirm(`Excluir "${assetLabel}" desta subpasta?`)) return;
+          try {
+            const res = await fetch("/api/admin/product-grid", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                action: "DELETE_MEDIA_LIBRARY_ASSET",
+                folderId: folder.id,
+                subtab,
+                assetUrl,
+              }),
+            });
+            const data = await res.json();
+            if (!res.ok || !data.success) {
+              throw new Error(data.error || "Erro ao excluir imagem.");
+            }
+            if (Array.isArray(data.folders)) {
+              setFoldersList(data.folders);
+            }
+            triggerFeedback("success", `"${assetLabel}" excluída.`);
+          } catch (err: any) {
+            triggerFeedback("error", err?.message || "Erro ao excluir imagem.");
+          }
+        };
+
         if (visibleFolders.length === 0) return null;
 
         return (
@@ -529,9 +560,26 @@ export default function MediaLibraryClient({
                                 className={styles.mediaThumb}
                               />
                             </a>
-                            <div style={{ padding: "8px", display: "flex", flexDirection: "column", gap: "2px" }}>
+                            <div style={{ padding: "8px", display: "flex", flexDirection: "column", gap: "4px" }}>
                               <strong style={{ fontSize: "11px", color: "#18181B" }}>{asset.label}</strong>
-                              <span style={{ fontSize: "10.5px", color: "#52525B" }}>{asset.colorName}</span>
+                              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "6px" }}>
+                                <span style={{ fontSize: "10.5px", color: "#52525B" }}>{asset.colorName}</span>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    void handleDeleteFolderAsset(
+                                      folder,
+                                      subtab,
+                                      asset.url,
+                                      `${asset.label} · ${asset.colorName}`
+                                    )
+                                  }
+                                  className={styles.deleteBtn}
+                                  title="Excluir apenas esta imagem"
+                                >
+                                  EXCLUIR
+                                </button>
+                              </div>
                             </div>
                           </div>
                         ))}

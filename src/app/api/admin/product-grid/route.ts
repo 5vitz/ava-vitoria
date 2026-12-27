@@ -1338,6 +1338,60 @@ export async function POST(req: NextRequest) {
       });
     }
 
+    // 9B. Excluir 1 imagem individual dentro de uma subpasta da Biblioteca de Mídias
+    if (action === 'DELETE_MEDIA_LIBRARY_ASSET') {
+      const folderId = String(body?.folderId || '').trim();
+      const subtab = String(body?.subtab || '').trim() as 'atelier' | 'vitrine' | 'producao';
+      const assetUrl = String(body?.assetUrl || '').trim();
+      if (!folderId || !assetUrl || !['atelier', 'vitrine', 'producao'].includes(subtab)) {
+        return NextResponse.json({ success: false, error: 'Parâmetros inválidos para exclusão.' }, { status: 400 });
+      }
+
+      const row = await prisma.siteSettings.findUnique({
+        where: { config_key: MEDIA_LIBRARY_KEY },
+      });
+      const current: CollectionMediaFolderEntry[] = Array.isArray(row?.config_value)
+        ? (row.config_value as unknown as CollectionMediaFolderEntry[])
+        : [];
+
+      const next = current.map((f) => {
+        if (f.id !== folderId) return f;
+        return {
+          ...f,
+          subfolders: {
+            ...f.subfolders,
+            [subtab]: {
+              ...f.subfolders[subtab],
+              assets: (f.subfolders[subtab].assets || []).filter((a: any) => a.url !== assetUrl),
+            },
+          },
+        };
+      });
+
+      // Só apaga do Cloudflare R2 se nenhuma outra subpasta/pasta ainda referenciar essa mesma URL
+      const stillReferenced = next.some(
+        (f) =>
+          (f.subfolders.atelier.assets || []).some((a) => a.url === assetUrl) ||
+          (f.subfolders.vitrine.assets || []).some((a) => a.url === assetUrl) ||
+          (f.subfolders.producao.assets || []).some((a) => a.url === assetUrl)
+      );
+      if (!stillReferenced) {
+        await deleteMediaFromStorage(assetUrl);
+      }
+
+      await prisma.siteSettings.upsert({
+        where: { config_key: MEDIA_LIBRARY_KEY },
+        update: { config_value: next as any },
+        create: { config_key: MEDIA_LIBRARY_KEY, config_value: next as any },
+      });
+
+      return NextResponse.json({
+        success: true,
+        folders: next,
+        message: 'Imagem excluída da subpasta.',
+      });
+    }
+
     return NextResponse.json({ success: false, error: 'Ação desconhecida.' }, { status: 400 });
   } catch (err: any) {
     return NextResponse.json(
