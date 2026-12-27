@@ -53,6 +53,8 @@ export default function MediaLibraryClient({
   const [uploading, setUploading] = useState(false);
   const [publishing, setPublishing] = useState(false);
   const [zoomedAsset, setZoomedAsset] = useState<MediaAsset | null>(null);
+  const [foldersList, setFoldersList] = useState<CollectionMediaFolderEntry[]>(collectionFolders);
+  const [deletingFolderId, setDeletingFolderId] = useState<string | null>(null);
   const [folderSubtabById, setFolderSubtabById] = useState<Record<string, "atelier" | "vitrine" | "producao">>({});
   const [feedback, setFeedback] = useState<{ type: "success" | "error" | null; message: string }>({
     type: null,
@@ -366,11 +368,42 @@ export default function MediaLibraryClient({
         const selectedCol = collectionsList.find((c) => c.id === filterCollectionId) || null;
         const visibleFolders =
           selectedCol && filterCollectionId !== "Todos"
-            ? collectionFolders.filter(
+            ? foldersList.filter(
                 (f) =>
                   f.collectionName.trim().toLowerCase() === selectedCol.name.trim().toLowerCase()
               )
-            : collectionFolders;
+            : foldersList;
+
+        const handleDeleteFolder = async (folder: CollectionMediaFolderEntry) => {
+          if (
+            !window.confirm(
+              `Excluir a pasta "${folder.folderName}" da Biblioteca de Mídias (e remover arquivos vinculados no Cloudflare R2)?`
+            )
+          ) {
+            return;
+          }
+          setDeletingFolderId(folder.id);
+          try {
+            const res = await fetch("/api/admin/product-grid", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                action: "DELETE_MEDIA_LIBRARY_FOLDER",
+                folderId: folder.id,
+              }),
+            });
+            const data = await res.json();
+            if (!res.ok || !data.success) {
+              throw new Error(data.error || "Erro ao excluir pasta.");
+            }
+            setFoldersList(Array.isArray(data.folders) ? data.folders : foldersList.filter((f) => f.id !== folder.id));
+            triggerFeedback("success", data.message || `Pasta "${folder.folderName}" excluída.`);
+          } catch (err: any) {
+            triggerFeedback("error", err?.message || "Erro ao excluir pasta.");
+          } finally {
+            setDeletingFolderId(null);
+          }
+        };
 
         if (visibleFolders.length === 0) return null;
 
@@ -454,6 +487,23 @@ export default function MediaLibraryClient({
                             </button>
                           );
                         })}
+                        <button
+                          type="button"
+                          disabled={deletingFolderId === folder.id}
+                          onClick={() => void handleDeleteFolder(folder)}
+                          style={{
+                            padding: "5px 10px",
+                            fontSize: "11px",
+                            fontWeight: 700,
+                            cursor: deletingFolderId === folder.id ? "wait" : "pointer",
+                            border: "1px solid rgba(185, 28, 28, 0.35)",
+                            background: "#FEF2F2",
+                            color: "#991B1B",
+                          }}
+                          title="Excluir esta pasta da Biblioteca de Mídias e limpar arquivos no Cloudflare R2"
+                        >
+                          {deletingFolderId === folder.id ? "Excluindo..." : "Excluir Pasta ×"}
+                        </button>
                       </div>
                     </div>
 

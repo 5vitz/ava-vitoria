@@ -1288,11 +1288,53 @@ export async function POST(req: NextRequest) {
       const current = await readSavedMockups();
       const target = current.find((m) => m.id === id);
       const next = current.filter((m) => m.id !== id);
+      if (target?.previewThumbUrl) {
+        await deleteMediaFromStorage(target.previewThumbUrl);
+      }
       await writeSavedMockups(next);
       return NextResponse.json({
         success: true,
         savedMockups: next,
-        message: target ? `Camisa "${target.name}" removida da lista.` : 'Item removido.',
+        message: target ? `Camisa "${target.name}" excluída.` : 'Camisa excluída.',
+      });
+    }
+
+    // 9. Excluir Pasta Automática da Biblioteca de Mídias (e limpar links R2 vinculados)
+    if (action === 'DELETE_MEDIA_LIBRARY_FOLDER') {
+      const folderId = String(body?.folderId || '').trim();
+      if (!folderId) {
+        return NextResponse.json({ success: false, error: 'folderId obrigatório.' }, { status: 400 });
+      }
+      const row = await prisma.siteSettings.findUnique({
+        where: { config_key: MEDIA_LIBRARY_KEY },
+      });
+      const current: CollectionMediaFolderEntry[] = Array.isArray(row?.config_value)
+        ? (row.config_value as unknown as CollectionMediaFolderEntry[])
+        : [];
+      const target = current.find((f) => f.id === folderId);
+      const next = current.filter((f) => f.id !== folderId);
+
+      if (target) {
+        const urls = new Set<string>([
+          ...(target.subfolders.atelier.assets || []).map((a) => a.url),
+          ...(target.subfolders.vitrine.assets || []).map((a) => a.url),
+          ...(target.subfolders.producao.assets || []).map((a) => a.url),
+        ]);
+        for (const u of urls) {
+          await deleteMediaFromStorage(u);
+        }
+      }
+
+      await prisma.siteSettings.upsert({
+        where: { config_key: MEDIA_LIBRARY_KEY },
+        update: { config_value: next as any },
+        create: { config_key: MEDIA_LIBRARY_KEY, config_value: next as any },
+      });
+
+      return NextResponse.json({
+        success: true,
+        folders: next,
+        message: target ? `Pasta "${target.folderName}" excluída da Biblioteca.` : 'Pasta excluída.',
       });
     }
 
