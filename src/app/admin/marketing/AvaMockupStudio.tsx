@@ -992,7 +992,7 @@ export default function AvaMockupStudio({
         setBaseLoadedTick((t) => t + 1);
       }
     };
-    frontImg.src = '/imagens/AvaNovaEra/AVA_Mockup_Mestre_Branca_Frente_4K_clean.png';
+    frontImg.src = '/imagens/AvaNovaEra/AVA_Mockup_Mestre_4K_Frente_RGBA.png';
 
     const backImg = new Image();
     backImg.crossOrigin = 'anonymous';
@@ -1005,7 +1005,7 @@ export default function AvaMockupStudio({
         setBaseLoadedTick((t) => t + 1);
       }
     };
-    backImg.src = '/imagens/AvaNovaEra/AVA_Mockup_Mestre_Branca_Costas_9x16.png';
+    backImg.src = '/imagens/AvaNovaEra/AVA_Mockup_Mestre_4K_Costas_RGBA.png';
 
     const labelImg = new Image();
     labelImg.crossOrigin = 'anonymous';
