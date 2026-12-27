@@ -37,8 +37,10 @@ export const SUPPLIER_STUDIO_TEMPLATES: SupplierStudioTemplate[] = [
     label: 'Dimona A3 · 29×42 cm · 300 DPI (3508×4961 px)',
     boxes: {
       tshirt: {
-        front: { x: 185, y: 180, w: 230, h: 325 },
-        back: { x: 185, y: 155, w: 230, h: 325 },
+        // Calibrado na escala real da Estonada Prime Tamanho G (55×72 cm · altura silhueta ~490px = 6.80 px/cm):
+        // Prancha A3 29×42 cm -> 196×284 px (razão 0.6901), ~4 dedos abaixo da gola e ~18.5 cm (26%) de folga até a barra — 100% gêmeo ao Modo Artístico.
+        front: { x: 202, y: 144, w: 196, h: 284 },
+        back: { x: 202, y: 124, w: 196, h: 284 },
       },
       cropped: {
         front: { x: 190, y: 185, w: 220, h: 225 },
