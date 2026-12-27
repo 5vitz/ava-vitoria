@@ -992,7 +992,7 @@ export default function AvaMockupStudio({
         setBaseLoadedTick((t) => t + 1);
       }
     };
-    frontImg.src = '/imagens/AvaNovaEra/AVA_Mockup_Mestre_Branca_Frente_9x16.png';
+    frontImg.src = '/imagens/AvaNovaEra/AVA_Mockup_Mestre_Branca_Frente_4K_clean.png';
 
     const backImg = new Image();
     backImg.crossOrigin = 'anonymous';
@@ -1013,7 +1013,7 @@ export default function AvaMockupStudio({
       neckLabelImgRef.current = labelImg;
       setBaseLoadedTick((t) => t + 1);
     };
-    labelImg.src = OFFICIAL_AVA_LOGO_URL;
+    labelImg.src = '/imagens/AMOSTRAS/LOGOS/ETIQUETA_GOLA_AVA_PRATA_300DPI.png';
   }, []);
 
   // Pré-carrega e mantém em cache as fotos editoriais dos modelos disponíveis para a cor/lado ativos (troca instantânea sem flash do técnico)
@@ -1454,40 +1454,20 @@ export default function AvaMockupStudio({
         }
         targetCtx.drawImage(tinted || cutoutBase, 0, 0, CANVAS_W, CANVAS_H);
 
-        // Etiqueta Interna Silkada na Gola (visível na frente do Modo Artístico, encaixada na meia-lua interna)
-        if (effectiveMode === 'artistic' && side === 'front' && showNeckLabel) {
-          const darkGarment = isHexDark(colorHex);
-          const inkColor = darkGarment ? '#F4F4F5' : '#27272A';
-          const labelCx = CANVAS_W / 2;
-          const labelTopY = 80;
-
-          targetCtx.save();
-          targetCtx.globalAlpha = darkGarment ? 0.44 : 0.42;
-
+        // Etiqueta Interna Silkada na Gola (Kit único Dimona ≤ 8×8 cm em Cinza Prata #BDBDBD — visível no escuro e sutil no claro)
+        if (side === 'front' && showNeckLabel && modelSpec.garmentSilhouette === 'tshirt' && !artisticAsset?.isEditorialPhoto) {
           const labelImg = neckLabelImgRef.current;
           if (labelImg && labelImg.naturalWidth > 0) {
-            const logoW = 28;
+            const labelCx = CANVAS_W / 2;
+            const logoW = 48; // ~7 cm na escala real da Estonada G (dentro do limite oficial Dimona 8×8 cm)
             const logoH = logoW * (labelImg.naturalHeight / labelImg.naturalWidth);
-            const tintCanvas = document.createElement('canvas');
-            tintCanvas.width = Math.max(1, Math.round(logoW * CANVAS_DPR));
-            tintCanvas.height = Math.max(1, Math.round(logoH * CANVAS_DPR));
-            const tCtx = tintCanvas.getContext('2d');
-            if (tCtx) {
-              tCtx.drawImage(labelImg, 0, 0, tintCanvas.width, tintCanvas.height);
-              tCtx.globalCompositeOperation = 'source-in';
-              tCtx.fillStyle = inkColor;
-              tCtx.fillRect(0, 0, tintCanvas.width, tintCanvas.height);
-              targetCtx.drawImage(tintCanvas, labelCx - logoW / 2, labelTopY, logoW, logoH);
-            }
-          }
+            const labelTopY = 98;
 
-          targetCtx.fillStyle = inkColor;
-          targetCtx.textAlign = 'center';
-          targetCtx.font = '600 3.9px sans-serif';
-          targetCtx.fillText('100% ALGODÃO · ESTONADA', labelCx, labelTopY + 26.5);
-          targetCtx.font = '500 3.6px sans-serif';
-          targetCtx.fillText('FEITO NO BRASIL', labelCx, labelTopY + 32);
-          targetCtx.restore();
+            targetCtx.save();
+            targetCtx.globalAlpha = isHexDark(colorHex) ? 0.86 : 0.72;
+            targetCtx.drawImage(labelImg, labelCx - logoW / 2, labelTopY, logoW, logoH);
+            targetCtx.restore();
+          }
         }
 
         targetCtx.restore();

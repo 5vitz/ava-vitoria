@@ -594,12 +594,12 @@ export function prepareArtisticGarmentAssets(img: HTMLImageElement): ArtisticGar
   hiCtx.imageSmoothingEnabled = true;
   hiCtx.imageSmoothingQuality = 'high';
 
-  // Alinhamento preciso: gola no topo ~y=72, largura máxima ~544 (em coordenadas lógicas 600×740)
+  // Alinhamento preciso: gola no topo ~y=66, largura máxima ~548 e caimento alongado Estonada G (+8% vertical ≈ +2 dedos)
   const targetMaxW = 548 * ARTISTIC_GARMENT_SCALE;
   const targetMaxH = 610 * ARTISTIC_GARMENT_SCALE;
   const fitScale = Math.min(targetMaxW / trimW, targetMaxH / trimH);
   const dstW = trimW * fitScale;
-  const dstH = trimH * fitScale;
+  const dstH = Math.min(targetMaxH, trimH * fitScale * 1.08);
   const dstX = (hiW - dstW) / 2;
   const dstY = 66 * ARTISTIC_GARMENT_SCALE;
   hiCtx.drawImage(workCanvas, minX, minY, trimW, trimH, dstX, dstY, dstW, dstH);
