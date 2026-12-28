@@ -12,8 +12,8 @@ import { cookies } from "next/headers";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "AVA Vitória — Streetwear de Luxo",
-  description: "Marca conceitual de streetwear inspirada na cultura urbana de Vitória.",
+  title: "AVA Sem Limites — Streetwear Conceitual",
+  description: "AVA Sem Limites — Marca conceitual de streetwear nascida em Vitória, ES.",
 };
 
 // Fallback de configurações estéticas caso o banco esteja inacessível ou sem dados
