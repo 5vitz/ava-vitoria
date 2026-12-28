@@ -940,6 +940,7 @@ export default function AvaMockupStudio({
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const loadedImgRef = useRef<HTMLImageElement | null>(null);
+  const loadedBaseImgCacheRef = useRef<Map<string, HTMLImageElement>>(new Map());
   const baseFrontCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const baseBackCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const artisticFrontAssetRef = useRef<ArtisticGarmentAsset | null>(null);
@@ -1896,110 +1897,128 @@ export default function AvaMockupStudio({
 
   // Download direto da arte da fábrica: PNG 100% transparente no gabarito A3 300 DPI (sem camiseta)
   const handleFlattenActiveSideLayers = useCallback(() => {
-    const sheetW = 2400;
-    const sheetH = Math.round(
-      sheetW *
-        ((supplierTemplate.exportHeightPx || 4961) / (supplierTemplate.exportWidthPx || 3508))
-    );
-    const sheet = renderA3SheetCanvas(sheetW, sheetH);
-    if (!sheet) {
-      setStatusMsg('Nenhuma camada visível no Palco para unificar.');
-      return;
-    }
+    try {
+      const sheetW = 2400;
+      const sheetH = Math.round(
+        sheetW *
+          ((supplierTemplate.exportHeightPx || 4961) / (supplierTemplate.exportWidthPx || 3508))
+      );
+      const sheet = renderA3SheetCanvas(sheetW, sheetH);
+      if (!sheet) {
+        setStatusMsg('Nenhuma camada visível no Palco para unificar.');
+        return;
+      }
 
-    const sCtx = sheet.getContext('2d');
-    if (!sCtx) return;
-    const imgData = sCtx.getImageData(0, 0, sheetW, sheetH).data;
+      const sCtx = sheet.getContext('2d');
+      if (!sCtx) return;
+      const imgData = sCtx.getImageData(0, 0, sheetW, sheetH).data;
 
-    let minX = sheetW;
-    let minY = sheetH;
-    let maxX = -1;
-    let maxY = -1;
-    for (let y = 0; y < sheetH; y++) {
-      const row = y * sheetW;
-      for (let x = 0; x < sheetW; x++) {
-        if (imgData[(row + x) * 4 + 3] > 6) {
-          if (x < minX) minX = x;
-          if (x > maxX) maxX = x;
-          if (y < minY) minY = y;
-          if (y > maxY) maxY = y;
+      let minX = sheetW;
+      let minY = sheetH;
+      let maxX = -1;
+      let maxY = -1;
+      for (let y = 0; y < sheetH; y++) {
+        const row = y * sheetW;
+        for (let x = 0; x < sheetW; x++) {
+          if (imgData[(row + x) * 4 + 3] > 6) {
+            if (x < minX) minX = x;
+            if (x > maxX) maxX = x;
+            if (y < minY) minY = y;
+            if (y > maxY) maxY = y;
+          }
         }
       }
+
+      if (maxX < minX || maxY < minY) {
+        setStatusMsg('Nenhuma camada visível com conteúdo para unificar.');
+        return;
+      }
+
+      const pad = 8;
+      const cropX = Math.max(0, minX - pad);
+      const cropY = Math.max(0, minY - pad);
+      const cropW = Math.min(sheetW - cropX, maxX - minX + 1 + pad * 2);
+      const cropH = Math.min(sheetH - cropY, maxY - minY + 1 + pad * 2);
+
+      const trimmed = document.createElement('canvas');
+      trimmed.width = Math.max(1, cropW);
+      trimmed.height = Math.max(1, cropH);
+      const tCtx = trimmed.getContext('2d');
+      if (!tCtx) return;
+      tCtx.drawImage(sheet, cropX, cropY, cropW, cropH, 0, 0, cropW, cropH);
+
+      const unifiedDataUrl = trimmed.toDataURL('image/png');
+      const centerXPercent = Number((((cropX + cropW / 2) / sheetW) * 100).toFixed(1));
+      const centerYPercent = Number((((cropY + cropH / 2) / sheetH) * 100).toFixed(1));
+      const scalePercent = Math.max(
+        8,
+        Math.min(100, Number(((cropW / sheetW) * 100).toFixed(1)))
+      );
+
+      // Garante a imagem original em cache antes de trocar (restauração instantânea em 0ms ao Desunificar / Ctrl+Z)
+      if (effectiveArtworkImageUrl && loadedImgRef.current && loadedImgRef.current.naturalWidth > 0) {
+        loadedBaseImgCacheRef.current.set(effectiveArtworkImageUrl, loadedImgRef.current);
+      }
+
+      const snapshotForSide = {
+        artworkImageUrl: effectiveArtworkImageUrl,
+        placementSide: { ...placement[activeSide] },
+        extraLayers: (extraLayersBySide[activeSide] || []).map((l) => ({ ...l })),
+        baseLayerIndex: baseLayerIndexBySide[activeSide] ?? 0,
+        logoLayer: logoLayers[activeSide] ? { ...logoLayers[activeSide]! } : null,
+        artColorTint,
+        artOpacity,
+        artEdgeFrameCm,
+        artEdgeFeather,
+        artBlendMode,
+      };
+
+      // Pré-carrega a imagem unificada ANTES de limpar as camadas (impossível sumir a arte!)
+      const unifiedImg = new Image();
+      unifiedImg.onload = () => {
+        loadedBaseImgCacheRef.current.set(unifiedDataUrl, unifiedImg);
+        loadedImgRef.current = unifiedImg;
+        unifiedUrlBySideRef.current[activeSide] = unifiedDataUrl;
+        setPreFlattenSnapshotBySide((prev) => ({ ...prev, [activeSide]: snapshotForSide }));
+
+        processedArtCacheRef.current.clear();
+        tintedArtCacheRef.current = null;
+        edgeFadeArtCacheRef.current = null;
+        extraLayerCacheRef.current.clear();
+        setArtColorTint(null);
+        setArtOpacity(100);
+        setArtEdgeFrameCm(0);
+        setArtEdgeFeather(0);
+        setEffectiveArtworkImageUrl(unifiedDataUrl);
+        setPlacement((prev) => ({
+          ...prev,
+          [activeSide]: {
+            xPercent: centerXPercent,
+            yPercent: centerYPercent,
+            scalePercent,
+            enabled: true,
+          },
+        }));
+        setExtraLayersBySide((prev) => ({ ...prev, [activeSide]: [] }));
+        setBaseLayerIndexBySide((prev) => ({ ...prev, [activeSide]: 0 }));
+        setLogoLayers((prev) => ({ ...prev, [activeSide]: null }));
+        logoImgRefs.current[activeSide] = null;
+        setSelectedExtraLayerId(null);
+        setActiveLayer('art');
+        setExtraLayersTick((t) => t + 1);
+        setArtLoadedTick((t) => t + 1);
+        setStatusMsg(
+          'Camadas unificadas em 1 única Arte 300 DPI! Clique em "Desunificar" se quiser voltar às camadas separadas.'
+        );
+        canvasRef.current?.focus();
+      };
+      unifiedImg.onerror = () => {
+        setStatusMsg('Não foi possível gerar a imagem unificada. Nenhuma camada foi alterada.');
+      };
+      unifiedImg.src = unifiedDataUrl;
+    } catch {
+      setStatusMsg('Não foi possível unificar (bloqueio de leitura da imagem). Nenhuma camada foi alterada.');
     }
-
-    if (maxX < minX || maxY < minY) {
-      setStatusMsg('Nenhuma camada visível com conteúdo para unificar.');
-      return;
-    }
-
-    const pad = 8;
-    const cropX = Math.max(0, minX - pad);
-    const cropY = Math.max(0, minY - pad);
-    const cropW = Math.min(sheetW - cropX, maxX - minX + 1 + pad * 2);
-    const cropH = Math.min(sheetH - cropY, maxY - minY + 1 + pad * 2);
-
-    const trimmed = document.createElement('canvas');
-    trimmed.width = Math.max(1, cropW);
-    trimmed.height = Math.max(1, cropH);
-    const tCtx = trimmed.getContext('2d');
-    if (!tCtx) return;
-    tCtx.drawImage(sheet, cropX, cropY, cropW, cropH, 0, 0, cropW, cropH);
-
-    const unifiedDataUrl = trimmed.toDataURL('image/png');
-    const centerXPercent = Number((((cropX + cropW / 2) / sheetW) * 100).toFixed(1));
-    const centerYPercent = Number((((cropY + cropH / 2) / sheetH) * 100).toFixed(1));
-    const scalePercent = Math.max(
-      8,
-      Math.min(100, Number(((cropW / sheetW) * 100).toFixed(1)))
-    );
-
-    // Guarda snapshot reversível antes de unificar (será deletado automaticamente ao clicar em Desunificar)
-    const snapshotForSide = {
-      artworkImageUrl: effectiveArtworkImageUrl,
-      placementSide: { ...placement[activeSide] },
-      extraLayers: (extraLayersBySide[activeSide] || []).map((l) => ({ ...l })),
-      baseLayerIndex: baseLayerIndexBySide[activeSide] ?? 0,
-      logoLayer: logoLayers[activeSide] ? { ...logoLayers[activeSide]! } : null,
-      artColorTint,
-      artOpacity,
-      artEdgeFrameCm,
-      artEdgeFeather,
-      artBlendMode,
-    };
-    unifiedUrlBySideRef.current[activeSide] = unifiedDataUrl;
-    setPreFlattenSnapshotBySide((prev) => ({ ...prev, [activeSide]: snapshotForSide }));
-
-    // Promove a composição unificada para a 1ª Camada na posição exata que estava no Palco
-    loadedImgRef.current = null;
-    processedArtCacheRef.current.clear();
-    tintedArtCacheRef.current = null;
-    extraLayerCacheRef.current.clear();
-    setArtColorTint(null);
-    setArtOpacity(100);
-    setArtEdgeFrameCm(0);
-    setArtEdgeFeather(0);
-    edgeFadeArtCacheRef.current = null;
-    setEffectiveArtworkImageUrl(unifiedDataUrl);
-    setPlacement((prev) => ({
-      ...prev,
-      [activeSide]: {
-        xPercent: centerXPercent,
-        yPercent: centerYPercent,
-        scalePercent,
-        enabled: true,
-      },
-    }));
-    setExtraLayersBySide((prev) => ({ ...prev, [activeSide]: [] }));
-    setBaseLayerIndexBySide((prev) => ({ ...prev, [activeSide]: 0 }));
-    setLogoLayers((prev) => ({ ...prev, [activeSide]: null }));
-    logoImgRefs.current[activeSide] = null;
-    setSelectedExtraLayerId(null);
-    setActiveLayer('art');
-    setExtraLayersTick((t) => t + 1);
-    setStatusMsg(
-      'Camadas unificadas em 1 única Arte 300 DPI! Clique em "Desunificar" se quiser voltar às camadas separadas.'
-    );
-    canvasRef.current?.focus();
   }, [
     activeSide,
     renderA3SheetCanvas,
@@ -2021,7 +2040,10 @@ export default function AvaMockupStudio({
     if (!snap) return;
 
     unifiedUrlBySideRef.current[activeSide] = null;
-    loadedImgRef.current = null;
+    const cachedOrigImg = snap.artworkImageUrl
+      ? loadedBaseImgCacheRef.current.get(snap.artworkImageUrl) || null
+      : null;
+    loadedImgRef.current = cachedOrigImg && cachedOrigImg.naturalWidth > 0 ? cachedOrigImg : null;
     processedArtCacheRef.current.clear();
     tintedArtCacheRef.current = null;
     edgeFadeArtCacheRef.current = null;
@@ -2174,7 +2196,7 @@ export default function AvaMockupStudio({
     effectiveArtworkImageUrl,
   ]);
 
-  // Carrega a imagem da arte para o Canvas (com proteção contra race condition e limpeza total de caches)
+  // Carrega a imagem da arte para o Canvas (cache em memória 0ms + blindagem CORS para URLs R2)
   useEffect(() => {
     let cancelled = false;
     if (!effectiveArtworkImageUrl) {
@@ -2186,22 +2208,59 @@ export default function AvaMockupStudio({
       return;
     }
 
-    const img = new Image();
-    img.crossOrigin = 'anonymous';
-    img.onload = () => {
+    const cached = loadedBaseImgCacheRef.current.get(effectiveArtworkImageUrl);
+    if (cached && cached.complete && cached.naturalWidth > 0) {
+      loadedImgRef.current = cached;
+      processedArtCacheRef.current.clear();
+      tintedArtCacheRef.current = null;
+      edgeFadeArtCacheRef.current = null;
+      setArtLoadedTick((t) => t + 1);
+      return;
+    }
+
+    const isInline =
+      effectiveArtworkImageUrl.startsWith('data:') || effectiveArtworkImageUrl.startsWith('blob:');
+    const isRemote =
+      effectiveArtworkImageUrl.startsWith('http://') || effectiveArtworkImageUrl.startsWith('https://');
+
+    const commitLoaded = (img: HTMLImageElement) => {
       if (cancelled) return;
+      loadedBaseImgCacheRef.current.set(effectiveArtworkImageUrl, img);
       loadedImgRef.current = img;
       processedArtCacheRef.current.clear();
       tintedArtCacheRef.current = null;
       edgeFadeArtCacheRef.current = null;
       setArtLoadedTick((t) => t + 1);
     };
-    img.onerror = () => {
-      if (cancelled) return;
-      loadedImgRef.current = null;
-      setArtLoadedTick((t) => t + 1);
+
+    const loadAttempt = (src: string, useCors: boolean, onFail?: () => void) => {
+      const img = new Image();
+      if (useCors) img.crossOrigin = 'anonymous';
+      img.onload = () => commitLoaded(img);
+      img.onerror = () => {
+        if (cancelled) return;
+        if (onFail) {
+          onFail();
+        } else {
+          loadedImgRef.current = null;
+          setArtLoadedTick((t) => t + 1);
+        }
+      };
+      img.src = src;
     };
-    img.src = effectiveArtworkImageUrl;
+
+    if (isInline) {
+      loadAttempt(effectiveArtworkImageUrl, false);
+    } else if (isRemote) {
+      // 1) Tenta CORS direto; 2) Se falhar por cache HTTP sem CORS de miniatura <img>, fura cache com ?_cors=1; 3) Fallback visual sem CORS
+      const bustUrl = `${effectiveArtworkImageUrl}${effectiveArtworkImageUrl.includes('?') ? '&' : '?'}_cors=1`;
+      loadAttempt(effectiveArtworkImageUrl, true, () =>
+        loadAttempt(bustUrl, true, () => loadAttempt(effectiveArtworkImageUrl, false))
+      );
+    } else {
+      loadAttempt(effectiveArtworkImageUrl, true, () => loadAttempt(effectiveArtworkImageUrl, false));
+    }
+
     return () => {
       cancelled = true;
     };
@@ -3183,7 +3242,10 @@ export default function AvaMockupStudio({
       front: snap.preFlattenSnapshotBySide.front ? { ...snap.preFlattenSnapshotBySide.front } : null,
       back: snap.preFlattenSnapshotBySide.back ? { ...snap.preFlattenSnapshotBySide.back } : null,
     });
-    loadedImgRef.current = null;
+    const cachedUndoImg = snap.effectiveArtworkImageUrl
+      ? loadedBaseImgCacheRef.current.get(snap.effectiveArtworkImageUrl) || null
+      : null;
+    loadedImgRef.current = cachedUndoImg && cachedUndoImg.naturalWidth > 0 ? cachedUndoImg : null;
     processedArtCacheRef.current.clear();
     setEffectiveArtworkImageUrl(snap.effectiveArtworkImageUrl);
     setExtraLayersTick((t) => t + 1);
