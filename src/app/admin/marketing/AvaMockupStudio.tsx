@@ -199,32 +199,26 @@ export default function AvaMockupStudio({
     back: 0,
   });
   // Snapshot reversível de Unificar Camadas por lado (deletado automaticamente ao clicar em Desunificar)
+  type PreFlattenSideSnapshot = {
+    artworkImageUrl: string;
+    placementSide: { xPercent: number; yPercent: number; scalePercent: number; enabled: boolean };
+    extraLayers: StudioLayer[];
+    baseLayerIndex: number;
+    logoLayer: LogoLayerState | null;
+    artColorTint: LayerColorTint;
+    artOpacity: number;
+    artEdgeFrameCm: number;
+    artEdgeFeather: number;
+    artBlendMode: BlendModeOption;
+  };
   const [preFlattenSnapshotBySide, setPreFlattenSnapshotBySide] = useState<{
-    front: {
-      artworkImageUrl: string;
-      placementSide: { xPercent: number; yPercent: number; scalePercent: number; enabled: boolean };
-      extraLayers: StudioLayer[];
-      baseLayerIndex: number;
-      logoLayer: LogoLayerState | null;
-      artColorTint: LayerColorTint;
-      artOpacity: number;
-      artEdgeFrameCm: number;
-      artEdgeFeather: number;
-      artBlendMode: BlendModeOption;
-    } | null;
-    back: {
-      artworkImageUrl: string;
-      placementSide: { xPercent: number; yPercent: number; scalePercent: number; enabled: boolean };
-      extraLayers: StudioLayer[];
-      baseLayerIndex: number;
-      logoLayer: LogoLayerState | null;
-      artColorTint: LayerColorTint;
-      artOpacity: number;
-      artEdgeFrameCm: number;
-      artEdgeFeather: number;
-      artBlendMode: BlendModeOption;
-    } | null;
+    front: PreFlattenSideSnapshot | null;
+    back: PreFlattenSideSnapshot | null;
   }>({ front: null, back: null });
+  const unifiedUrlBySideRef = useRef<{ front: string | null; back: string | null }>({
+    front: null,
+    back: null,
+  });
   const [selectedExtraLayerId, setSelectedExtraLayerId] = useState<string | null>(null);
   const extraLayerImgsRef = useRef<Map<string, HTMLImageElement>>(new Map());
   const extraLayerCacheRef = useRef<Map<string, HTMLCanvasElement | HTMLImageElement>>(new Map());
@@ -1171,16 +1165,18 @@ export default function AvaMockupStudio({
   const lastAppliedOverlayIdRef = useRef<string | null>(null);
 
   useEffect(() => {
+    const unifiedForSide = unifiedUrlBySideRef.current[activeSide];
     const sideUrl =
-      activeSide === 'back' && backArtworkImageUrl
+      unifiedForSide ||
+      (activeSide === 'back' && backArtworkImageUrl
         ? backArtworkImageUrl
-        : artworkImageUrl || backArtworkImageUrl || '';
+        : artworkImageUrl || backArtworkImageUrl || '');
     processedArtCacheRef.current.clear();
     tintedArtCacheRef.current = null;
     edgeFadeArtCacheRef.current = null;
     setEffectiveArtworkImageUrl(sideUrl);
     // Sempre que uma nova Arte Inicial chega do Tratamento/Origem, garante que ela fique visível e ativa no Palco
-    if (artworkImageUrl) {
+    if (artworkImageUrl && !unifiedForSide) {
       setPlacement((prev) =>
         prev.front.enabled
           ? prev
@@ -1193,6 +1189,7 @@ export default function AvaMockupStudio({
 
   // Nova Arte Inicial chegando invalida qualquer snapshot de unificação anterior
   useEffect(() => {
+    unifiedUrlBySideRef.current = { front: null, back: null };
     setPreFlattenSnapshotBySide({ front: null, back: null });
   }, [artworkImageUrl, backArtworkImageUrl]);
 
@@ -1969,9 +1966,11 @@ export default function AvaMockupStudio({
       artEdgeFeather,
       artBlendMode,
     };
+    unifiedUrlBySideRef.current[activeSide] = unifiedDataUrl;
     setPreFlattenSnapshotBySide((prev) => ({ ...prev, [activeSide]: snapshotForSide }));
 
     // Promove a composição unificada para a 1ª Camada na posição exata que estava no Palco
+    loadedImgRef.current = null;
     processedArtCacheRef.current.clear();
     tintedArtCacheRef.current = null;
     extraLayerCacheRef.current.clear();
@@ -2021,6 +2020,8 @@ export default function AvaMockupStudio({
     const snap = preFlattenSnapshotBySide[activeSide];
     if (!snap) return;
 
+    unifiedUrlBySideRef.current[activeSide] = null;
+    loadedImgRef.current = null;
     processedArtCacheRef.current.clear();
     tintedArtCacheRef.current = null;
     edgeFadeArtCacheRef.current = null;
@@ -2079,6 +2080,7 @@ export default function AvaMockupStudio({
     setSelectedExtraLayerId(null);
     setActiveLayer('art');
     setExtraLayersTick((t) => t + 1);
+    setArtLoadedTick((t) => t + 1);
     setStatusMsg('Camadas desunificadas! Snapshot removido automaticamente.');
     canvasRef.current?.focus();
   }, [activeSide, preFlattenSnapshotBySide]);
@@ -2172,11 +2174,14 @@ export default function AvaMockupStudio({
     effectiveArtworkImageUrl,
   ]);
 
-  // Carrega a imagem da arte para o Canvas (suporta também restauração de Camisa Salva)
+  // Carrega a imagem da arte para o Canvas (com proteção contra race condition e limpeza total de caches)
   useEffect(() => {
+    let cancelled = false;
     if (!effectiveArtworkImageUrl) {
       loadedImgRef.current = null;
-      renderToStageCanvas();
+      processedArtCacheRef.current.clear();
+      tintedArtCacheRef.current = null;
+      edgeFadeArtCacheRef.current = null;
       setArtLoadedTick((t) => t + 1);
       return;
     }
@@ -2184,13 +2189,23 @@ export default function AvaMockupStudio({
     const img = new Image();
     img.crossOrigin = 'anonymous';
     img.onload = () => {
+      if (cancelled) return;
       loadedImgRef.current = img;
       processedArtCacheRef.current.clear();
-      renderToStageCanvas();
+      tintedArtCacheRef.current = null;
+      edgeFadeArtCacheRef.current = null;
+      setArtLoadedTick((t) => t + 1);
+    };
+    img.onerror = () => {
+      if (cancelled) return;
+      loadedImgRef.current = null;
       setArtLoadedTick((t) => t + 1);
     };
     img.src = effectiveArtworkImageUrl;
-  }, [effectiveArtworkImageUrl, renderToStageCanvas]);
+    return () => {
+      cancelled = true;
+    };
+  }, [effectiveArtworkImageUrl]);
 
   // Redesenha sempre que qualquer estado visual ou enquadramento (9:16 | 1:1) mudar
   useEffect(() => {
@@ -2918,6 +2933,7 @@ export default function AvaMockupStudio({
         : { front: 0, back: 0 }
     );
     setSelectedExtraLayerId(null);
+    unifiedUrlBySideRef.current = { front: null, back: null };
     setPreFlattenSnapshotBySide({ front: null, back: null });
     ([...restoredExtras.front, ...restoredExtras.back]).forEach((layer) => {
       if (layer.kind === 'image' && layer.src && !extraLayerImgsRef.current.has(layer.src)) {
@@ -2991,6 +3007,7 @@ export default function AvaMockupStudio({
     extraLayerCacheRef.current.clear();
     setExtraLayersBySide(createEmptyLayersBySide());
     setBaseLayerIndexBySide({ front: 0, back: 0 });
+    unifiedUrlBySideRef.current = { front: null, back: null };
     setPreFlattenSnapshotBySide({ front: null, back: null });
     setSelectedExtraLayerId(null);
     setExtraLayersTick((t) => t + 1);
@@ -3027,6 +3044,10 @@ export default function AvaMockupStudio({
     fabricShading: number;
     inkOpacity: number;
     effectiveArtworkImageUrl: string;
+    preFlattenSnapshotBySide: {
+      front: PreFlattenSideSnapshot | null;
+      back: PreFlattenSideSnapshot | null;
+    };
   };
 
   const undoHistoryRef = useRef<{ stack: StudioUndoSnapshot[]; index: number; lastKey: string }>({
@@ -3075,6 +3096,10 @@ export default function AvaMockupStudio({
     fabricShading,
     inkOpacity,
     effectiveArtworkImageUrl,
+    preFlattenSnapshotBySide: {
+      front: preFlattenSnapshotBySide.front ? { ...preFlattenSnapshotBySide.front } : null,
+      back: preFlattenSnapshotBySide.back ? { ...preFlattenSnapshotBySide.back } : null,
+    },
   }), [
     placement,
     extraLayersBySide,
@@ -3091,6 +3116,7 @@ export default function AvaMockupStudio({
     fabricShading,
     inkOpacity,
     effectiveArtworkImageUrl,
+    preFlattenSnapshotBySide,
   ]);
 
   // Grava snapshot automaticamente com debounce curto (350ms) para agrupar arrastes/sliders em 1 único passo
@@ -3149,6 +3175,16 @@ export default function AvaMockupStudio({
     setDisplacementStrength(snap.displacementStrength);
     setFabricShading(snap.fabricShading);
     setInkOpacity(snap.inkOpacity);
+    unifiedUrlBySideRef.current = {
+      front: snap.preFlattenSnapshotBySide.front ? snap.effectiveArtworkImageUrl : null,
+      back: snap.preFlattenSnapshotBySide.back ? snap.effectiveArtworkImageUrl : null,
+    };
+    setPreFlattenSnapshotBySide({
+      front: snap.preFlattenSnapshotBySide.front ? { ...snap.preFlattenSnapshotBySide.front } : null,
+      back: snap.preFlattenSnapshotBySide.back ? { ...snap.preFlattenSnapshotBySide.back } : null,
+    });
+    loadedImgRef.current = null;
+    processedArtCacheRef.current.clear();
     setEffectiveArtworkImageUrl(snap.effectiveArtworkImageUrl);
     setExtraLayersTick((t) => t + 1);
     setLogoTick((t) => t + 1);
