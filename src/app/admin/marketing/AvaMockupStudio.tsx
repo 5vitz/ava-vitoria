@@ -3984,36 +3984,7 @@ export default function AvaMockupStudio({
 
             {expandedCards.piece && (
               <div className={studioStyles.studioAccordionBody}>
-                {/* Lado (Frente / Costas) */}
-                <div className={styles.flexRowBetween} style={{ gap: '6px' }}>
-                  <label className={styles.formLabel} style={{ margin: 0 }}>
-                    Lado da Estampa
-                  </label>
-                  <div style={{ display: 'inline-flex', gap: '4px' }}>
-                    <button
-                      type="button"
-                      onClick={() => setActiveSide('front')}
-                      className={`${studioStyles.artTypeBtn} ${
-                        activeSide === 'front' ? studioStyles.artTypeBtnActive : ''
-                      }`}
-                      style={{ padding: '2px 9px', fontSize: '11px' }}
-                    >
-                      Frente {placement.front.enabled || logoLayers.front || extraLayersBySide.front.length > 0 ? '✓' : ''}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setActiveSide('back')}
-                      className={`${studioStyles.artTypeBtn} ${
-                        activeSide === 'back' ? studioStyles.artTypeBtnActive : ''
-                      }`}
-                      style={{ padding: '2px 9px', fontSize: '11px' }}
-                    >
-                      Costas {placement.back.enabled || logoLayers.back || extraLayersBySide.back.length > 0 ? '✓' : ''}
-                    </button>
-                  </div>
-                </div>
-
-                {/* Fornecedor & Modelo da Peça (sempre visível nos dois modos) */}
+                {/* 1 · Fornecedor & Modelo da Peça (topo da lista) */}
                 <div className={styles.autoGridSmall}>
                   <div>
                     <label className={styles.formLabel}>Fornecedor</label>
@@ -4046,57 +4017,72 @@ export default function AvaMockupStudio({
                   </div>
                 </div>
 
-                {/* Modelo Editorial (sempre visível nos dois modos) */}
-                <div>
-                  <label className={styles.formLabel}>
-                    Modelo Editorial ({EDITORIAL_MODEL_PRESETS.length} disponíveis)
-                  </label>
-                  <div className={studioStyles.artTypeBar} style={{ gap: '6px', flexWrap: 'wrap' }}>
-                    {EDITORIAL_MODEL_PRESETS.map((preset) => {
-                      const isActive = selectedEditorialModelId === preset.id;
-                      const thumbSrc = (preset.photos[previewColor.code] || preset.photos.CHM).front;
-                      return (
-                        <button
-                          key={preset.id}
-                          type="button"
-                          onClick={() => setSelectedEditorialModelId(preset.id)}
-                          className={`${studioStyles.artTypeBtn} ${
-                            isActive ? studioStyles.artTypeBtnActive : ''
-                          }`}
-                          style={{
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: '7px',
-                            padding: '4px 10px 4px 5px',
-                            fontSize: '11.5px',
-                            fontWeight: 700,
-                          }}
-                          title={preset.subtitle}
-                        >
-                          <img
-                            src={thumbSrc}
-                            alt={preset.label}
-                            style={{
-                              width: '22px',
-                              height: '26px',
-                              objectFit: 'cover',
-                              objectPosition: 'top center',
-                              borderRadius: '2px',
-                              border: '1px solid rgba(0,0,0,0.16)',
-                            }}
-                          />
-                          <span>{preset.label}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
+                {/* 2 · Frente e Costas alinhados à esquerda (sem título) */}
+                <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                  <button
+                    type="button"
+                    onClick={() => setActiveSide('front')}
+                    className={`${studioStyles.studioChipBtn} ${
+                      activeSide === 'front' ? studioStyles.studioChipBtnActive : ''
+                    }`}
+                  >
+                    Frente {placement.front.enabled || logoLayers.front || extraLayersBySide.front.length > 0 ? '✓' : ''}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setActiveSide('back')}
+                    className={`${studioStyles.studioChipBtn} ${
+                      activeSide === 'back' ? studioStyles.studioChipBtnActive : ''
+                    }`}
+                  >
+                    Costas {placement.back.enabled || logoLayers.back || extraLayersBySide.back.length > 0 ? '✓' : ''}
+                  </button>
                 </div>
 
-                {/* Cores da Camiseta */}
+                {/* 3 · Modelo (Editorial — exclusivo do Modo Artístico) */}
+                {studioMode === 'artistic' && (
+                  <div>
+                    <label className={styles.formLabel}>Modelo</label>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+                      {EDITORIAL_MODEL_PRESETS.map((preset) => {
+                        const isActive = selectedEditorialModelId === preset.id;
+                        const thumbSrc = (preset.photos[previewColor.code] || preset.photos.CHM).front;
+                        return (
+                          <button
+                            key={preset.id}
+                            type="button"
+                            onClick={() => setSelectedEditorialModelId(preset.id)}
+                            className={`${studioStyles.studioChipBtn} ${
+                              isActive ? studioStyles.studioChipBtnActive : ''
+                            }`}
+                            style={{ paddingLeft: '5px' }}
+                            title={preset.subtitle}
+                          >
+                            <img
+                              src={thumbSrc}
+                              alt={preset.label}
+                              style={{
+                                width: '18px',
+                                height: '20px',
+                                objectFit: 'cover',
+                                objectPosition: 'top center',
+                                borderRadius: '2px',
+                                border: '1px solid rgba(0,0,0,0.16)',
+                              }}
+                            />
+                            <span>{preset.label}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                {/* 4 · Cores */}
                 <div>
                   <div className={styles.flexRowBetween} style={{ marginBottom: '5px' }}>
                     <label className={styles.formLabel} style={{ margin: 0 }}>
-                      Cor da Camiseta: <strong>{previewColor.name}</strong> ({selectedColorCodes.length})
+                      Cores
                     </label>
                     <button
                       type="button"
@@ -4108,7 +4094,7 @@ export default function AvaMockupStudio({
                         )
                       }
                       className={styles.btnSecondary}
-                      style={{ padding: '2px 8px', fontSize: '10px' }}
+                      style={{ padding: '2px 8px', fontSize: '10.5px' }}
                     >
                       {selectedColorCodes.length === modelSpec.colors.length
                         ? 'Usar só atual'
@@ -4137,8 +4123,6 @@ export default function AvaMockupStudio({
                             className={studioStyles.colorDot}
                             style={{
                               backgroundColor: color.hex,
-                              width: '14px',
-                              height: '14px',
                               boxShadow: isActivePreview ? '0 0 0 2px #991B1B' : undefined,
                             }}
                           />
@@ -4149,11 +4133,9 @@ export default function AvaMockupStudio({
                   </div>
                 </div>
 
-                {/* Grade de Tamanhos (sempre visível nos dois modos) */}
+                {/* 5 · Tamanhos */}
                 <div>
-                  <label className={styles.formLabel}>
-                    Tamanhos ({selectedSizes.length} selecionado(s))
-                  </label>
+                  <label className={styles.formLabel}>Tamanhos</label>
                   <div className={studioStyles.sizeChipsRow}>
                     {modelSpec.sizes.map((size) => {
                       const isSelected = selectedSizes.includes(size);
@@ -4410,28 +4392,25 @@ export default function AvaMockupStudio({
                           />
                           Cor: {tintLabel}
                         </span>
-                        <div style={{ display: 'flex', gap: '4px' }}>
+                        <div style={{ display: 'flex', gap: '6px' }}>
                           <button
                             type="button"
                             onClick={() => setActiveLayerTint(null)}
-                            className={`${studioStyles.artTypeBtn} ${activeTint === null ? studioStyles.artTypeBtnActive : ''}`}
-                            style={{ padding: '2px 7px', fontSize: '10px' }}
+                            className={`${studioStyles.studioChipBtn} ${activeTint === null ? studioStyles.studioChipBtnActive : ''}`}
                           >
                             Original
                           </button>
                           <button
                             type="button"
                             onClick={() => setActiveLayerTint('WHITE')}
-                            className={`${studioStyles.artTypeBtn} ${activeTint === 'WHITE' ? studioStyles.artTypeBtnActive : ''}`}
-                            style={{ padding: '2px 7px', fontSize: '10px' }}
+                            className={`${studioStyles.studioChipBtn} ${activeTint === 'WHITE' ? studioStyles.studioChipBtnActive : ''}`}
                           >
                             Branco
                           </button>
                           <button
                             type="button"
                             onClick={() => setActiveLayerTint('BLACK')}
-                            className={`${studioStyles.artTypeBtn} ${activeTint === 'BLACK' ? studioStyles.artTypeBtnActive : ''}`}
-                            style={{ padding: '2px 7px', fontSize: '10px' }}
+                            className={`${studioStyles.studioChipBtn} ${activeTint === 'BLACK' ? studioStyles.studioChipBtnActive : ''}`}
                           >
                             Preto
                           </button>
@@ -4560,16 +4539,15 @@ export default function AvaMockupStudio({
                       <span style={{ fontSize: '11px', fontWeight: 600, color: '#27272A' }}>
                         Modo de Mesclagem: <strong>{activeBlendMeta.label}</strong>
                       </span>
-                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px' }}>
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
                         {BLEND_MODE_OPTIONS.map((opt) => (
                           <button
                             key={opt.value}
                             type="button"
                             onClick={() => setActiveBlend(opt.value)}
-                            className={`${studioStyles.artTypeBtn} ${
-                              activeBlend === opt.value ? studioStyles.artTypeBtnActive : ''
+                            className={`${studioStyles.studioChipBtn} ${
+                              activeBlend === opt.value ? studioStyles.studioChipBtnActive : ''
                             }`}
-                            style={{ padding: '2px 8px', fontSize: '10.5px' }}
                             title={opt.hint}
                           >
                             {opt.label}
