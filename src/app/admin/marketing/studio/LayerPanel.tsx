@@ -27,6 +27,7 @@ interface LayerPanelProps {
   onFlattenLayers?: () => void;
   canUnflatten?: boolean;
   onUnflattenLayers?: () => void;
+  embedded?: boolean;
 }
 
 export default function LayerPanel({
@@ -50,6 +51,7 @@ export default function LayerPanel({
   onFlattenLayers,
   canUnflatten = false,
   onUnflattenLayers,
+  embedded = false,
 }: LayerPanelProps) {
   const selectedLayer = layers.find((l) => l.id === selectedLayerId) || null;
   // Monta a pilha unificada (de baixo para cima) inserindo a BASE na sua posição Z-index real
@@ -70,15 +72,23 @@ export default function LayerPanel({
 
   return (
     <div
-      style={{
-        border: '1px solid rgba(0,0,0,0.12)',
-        borderRadius: '4px',
-        padding: '9px 10px',
-        background: '#FAFAFC',
-        display: 'flex',
-        flexDirection: 'column',
-        gap: '8px',
-      }}
+      style={
+        embedded
+          ? {
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '8px',
+            }
+          : {
+              border: '1px solid rgba(0,0,0,0.12)',
+              borderRadius: '4px',
+              padding: '9px 10px',
+              background: '#FAFAFC',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '8px',
+            }
+      }
     >
       {/* Cabeçalho do Painel de Camadas */}
       <div className={styles.flexRowBetween} style={{ gap: '6px', flexWrap: 'wrap' }}>

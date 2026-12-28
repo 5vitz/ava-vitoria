@@ -138,6 +138,21 @@ export default function AvaMockupStudio({
   const modelSpec = getDimonaModelSpec(selectedModelId);
 
   const [studioMode, setStudioMode] = useState<StudioMode>('technical');
+  // Cards expansíveis da lateral do Palco (regra geral: sempre iniciam recolhidos · abertura livre)
+  const [expandedCards, setExpandedCards] = useState<{
+    piece: boolean;
+    layers: boolean;
+    appearance: boolean;
+    physics: boolean;
+  }>({
+    piece: false,
+    layers: false,
+    appearance: false,
+    physics: false,
+  });
+  const toggleStudioCard = useCallback((cardKey: 'piece' | 'layers' | 'appearance' | 'physics') => {
+    setExpandedCards((prev) => ({ ...prev, [cardKey]: !prev[cardKey] }));
+  }, []);
   const [selectedEditorialModelId, setSelectedEditorialModelId] = useState<string>(
     EDITORIAL_MODEL_PRESETS[0].id
   );
@@ -1489,6 +1504,7 @@ export default function AvaMockupStudio({
         const layerAlpha = Math.max(0.05, Math.min(1, layerOpacityPercent / 100));
         if (!artisticAsset) {
           targetCtx.save();
+          targetCtx.globalCompositeOperation = blendMode;
           targetCtx.globalAlpha = layerAlpha;
           targetCtx.drawImage(source, rect.x, rect.y, rect.w, rect.h);
           targetCtx.restore();
@@ -3904,246 +3920,357 @@ export default function AvaMockupStudio({
           </span>
         </div>
 
-        {/* Área das Propriedades do AvaMockupStudio — Organizada em 4 Blocos por Categoria */}
+        {/* Área das Propriedades do AvaMockupStudio — 4 Cards Expansíveis (Abertura Livre · Início Recolhido) */}
         <div className={studioStyles.studioControls}>
-          {/* BLOCO 1 · PEÇA & MODELO (Fornecedor/Modelo ou Modelo Editorial + Lado + Cores + Tamanhos) */}
+          {/* CARD 1 · PEÇA & MODELO (Fornecedor + Modelo da Peça + Modelo Editorial + Lado + Cores + Tamanhos) */}
           <div
             style={{
               border: '1px solid rgba(0,0,0,0.12)',
               borderRadius: '4px',
-              padding: '9px 11px',
               background: '#FAFAFC',
               display: 'flex',
               flexDirection: 'column',
-              gap: '9px',
             }}
           >
-            <div className={styles.flexRowBetween} style={{ gap: '6px' }}>
-              <span style={{ fontSize: '11px', fontWeight: 700, letterSpacing: '0.03em', textTransform: 'uppercase', color: '#3F3F46' }}>
+            <button
+              type="button"
+              onClick={() => toggleStudioCard('piece')}
+              aria-expanded={expandedCards.piece}
+              style={{
+                width: '100%',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: '8px',
+                padding: '9px 11px',
+                background: 'transparent',
+                border: 'none',
+                cursor: 'pointer',
+                textAlign: 'left',
+              }}
+            >
+              <span
+                style={{
+                  fontSize: '11px',
+                  fontWeight: 700,
+                  letterSpacing: '0.03em',
+                  textTransform: 'uppercase',
+                  color: '#3F3F46',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                }}
+              >
+                <span style={{ fontSize: '10px', color: '#71717A' }}>
+                  {expandedCards.piece ? '▾' : '▸'}
+                </span>
                 1 · Peça &amp; Modelo
               </span>
-              <div style={{ display: 'inline-flex', gap: '4px' }}>
-                <button
-                  type="button"
-                  onClick={() => setActiveSide('front')}
-                  className={`${studioStyles.artTypeBtn} ${
-                    activeSide === 'front' ? studioStyles.artTypeBtnActive : ''
-                  }`}
-                  style={{ padding: '2px 9px', fontSize: '11px' }}
-                >
-                  Frente {placement.front.enabled || logoLayers.front || extraLayersBySide.front.length > 0 ? '✓' : ''}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setActiveSide('back')}
-                  className={`${studioStyles.artTypeBtn} ${
-                    activeSide === 'back' ? studioStyles.artTypeBtnActive : ''
-                  }`}
-                  style={{ padding: '2px 9px', fontSize: '11px' }}
-                >
-                  Costas {placement.back.enabled || logoLayers.back || extraLayersBySide.back.length > 0 ? '✓' : ''}
-                </button>
-              </div>
-            </div>
+              <span style={{ fontSize: '10.5px', fontWeight: 600, color: '#71717A' }}>
+                {activeSide === 'front' ? 'Frente' : 'Costas'} · {previewColor.name} ({selectedColorCodes.length})
+              </span>
+            </button>
 
-            {studioMode === 'technical' ? (
-              <div className={styles.autoGridSmall}>
-                <div>
-                  <label className={styles.formLabel}>Fornecedor</label>
-                  <select
-                    value={selectedSupplierId}
-                    onChange={(e) => setSelectedSupplierId(e.target.value)}
-                    className={styles.formSelect}
-                  >
-                    {SUPPLIER_STUDIO_TEMPLATES.filter((tpl) => tpl.id === 'dimona_a3').map((tpl) => (
-                      <option key={tpl.id} value={tpl.id}>
-                        Dimona
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div>
-                  <label className={styles.formLabel}>Modelo</label>
-                  <select
-                    value={selectedModelId}
-                    onChange={(e) => setSelectedModelId(e.target.value)}
-                    className={styles.formSelect}
-                  >
-                    {availableModels.map((m) => (
-                      <option key={m.id} value={m.id}>
-                        Estonada
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-            ) : (
-              <div>
-                <label className={styles.formLabel}>
-                  Modelo Editorial ({EDITORIAL_MODEL_PRESETS.length} disponíveis)
-                </label>
-                <div className={studioStyles.artTypeBar} style={{ gap: '6px', flexWrap: 'wrap' }}>
-                  {EDITORIAL_MODEL_PRESETS.map((preset) => {
-                    const isActive = selectedEditorialModelId === preset.id;
-                    const thumbSrc = (preset.photos[previewColor.code] || preset.photos.CHM).front;
-                    return (
-                      <button
-                        key={preset.id}
-                        type="button"
-                        onClick={() => setSelectedEditorialModelId(preset.id)}
-                        className={`${studioStyles.artTypeBtn} ${
-                          isActive ? studioStyles.artTypeBtnActive : ''
-                        }`}
-                        style={{
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: '7px',
-                          padding: '4px 10px 4px 5px',
-                          fontSize: '11.5px',
-                          fontWeight: 700,
-                        }}
-                        title={preset.subtitle}
-                      >
-                        <img
-                          src={thumbSrc}
-                          alt={preset.label}
-                          style={{
-                            width: '22px',
-                            height: '26px',
-                            objectFit: 'cover',
-                            objectPosition: 'top center',
-                            borderRadius: '2px',
-                            border: '1px solid rgba(0,0,0,0.16)',
-                          }}
-                        />
-                        <span>{preset.label}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-
-            {/* Cores da Camiseta */}
-            <div>
-              <div className={styles.flexRowBetween} style={{ marginBottom: '5px' }}>
-                <label className={styles.formLabel} style={{ margin: 0 }}>
-                  Cor da Camiseta: <strong>{previewColor.name}</strong> ({selectedColorCodes.length})
-                </label>
-                <button
-                  type="button"
-                  onClick={() =>
-                    setSelectedColorCodes(
-                      selectedColorCodes.length === modelSpec.colors.length
-                        ? [previewColor.code]
-                        : modelSpec.colors.map((c) => c.code)
-                    )
-                  }
-                  className={styles.btnSecondary}
-                  style={{ padding: '2px 8px', fontSize: '10px' }}
-                >
-                  {selectedColorCodes.length === modelSpec.colors.length
-                    ? 'Usar só atual'
-                    : `Todas (${modelSpec.colors.length})`}
-                </button>
-              </div>
-              <div className={studioStyles.colorSwatchesRow}>
-                {modelSpec.colors.map((color) => {
-                  const isSelected = selectedColorCodes.includes(color.code);
-                  const isActivePreview = previewColor.code === color.code;
-                  return (
+            {expandedCards.piece && (
+              <div
+                style={{
+                  padding: '0 11px 10px 11px',
+                  borderTop: '1px solid rgba(0,0,0,0.07)',
+                  paddingTop: '9px',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '9px',
+                }}
+              >
+                {/* Lado (Frente / Costas) */}
+                <div className={styles.flexRowBetween} style={{ gap: '6px' }}>
+                  <label className={styles.formLabel} style={{ margin: 0 }}>
+                    Lado da Estampa
+                  </label>
+                  <div style={{ display: 'inline-flex', gap: '4px' }}>
                     <button
-                      key={color.code}
                       type="button"
-                      onClick={() => selectColorSwatch(color)}
-                      className={`${studioStyles.colorSwatchBtn} ${
-                        isSelected || isActivePreview ? studioStyles.colorSwatchBtnActive : ''
+                      onClick={() => setActiveSide('front')}
+                      className={`${studioStyles.artTypeBtn} ${
+                        activeSide === 'front' ? studioStyles.artTypeBtnActive : ''
                       }`}
-                      title={
-                        isSelected
-                          ? `Clique para desmarcar ${color.name} (mantém ao menos 1 cor)`
-                          : `Clique para incluir e vestir ${color.name}`
-                      }
+                      style={{ padding: '2px 9px', fontSize: '11px' }}
                     >
-                      <span
-                        className={studioStyles.colorDot}
-                        style={{
-                          backgroundColor: color.hex,
-                          width: '14px',
-                          height: '14px',
-                          boxShadow: isActivePreview ? '0 0 0 2px #991B1B' : undefined,
-                        }}
-                      />
-                      {color.name}
+                      Frente {placement.front.enabled || logoLayers.front || extraLayersBySide.front.length > 0 ? '✓' : ''}
                     </button>
-                  );
-                })}
-              </div>
-            </div>
+                    <button
+                      type="button"
+                      onClick={() => setActiveSide('back')}
+                      className={`${studioStyles.artTypeBtn} ${
+                        activeSide === 'back' ? studioStyles.artTypeBtnActive : ''
+                      }`}
+                      style={{ padding: '2px 9px', fontSize: '11px' }}
+                    >
+                      Costas {placement.back.enabled || logoLayers.back || extraLayersBySide.back.length > 0 ? '✓' : ''}
+                    </button>
+                  </div>
+                </div>
 
-            {/* Grade de Tamanhos (exclusivo do Modo Técnico) */}
-            {studioMode === 'technical' && (
-              <div>
-                <label className={styles.formLabel}>
-                  Tamanhos ({selectedSizes.length} selecionado(s))
-                </label>
-                <div className={studioStyles.sizeChipsRow}>
-                  {modelSpec.sizes.map((size) => {
-                    const isSelected = selectedSizes.includes(size);
-                    return (
-                      <button
-                        key={size}
-                        type="button"
-                        onClick={() => toggleSizeSelection(size)}
-                        className={`${studioStyles.sizeChipBtn} ${
-                          isSelected ? studioStyles.sizeChipBtnActive : ''
-                        }`}
-                      >
-                        {size}
-                      </button>
-                    );
-                  })}
+                {/* Fornecedor & Modelo da Peça (sempre visível nos dois modos) */}
+                <div className={styles.autoGridSmall}>
+                  <div>
+                    <label className={styles.formLabel}>Fornecedor</label>
+                    <select
+                      value={selectedSupplierId}
+                      onChange={(e) => setSelectedSupplierId(e.target.value)}
+                      className={styles.formSelect}
+                    >
+                      {SUPPLIER_STUDIO_TEMPLATES.filter((tpl) => tpl.id === 'dimona_a3').map((tpl) => (
+                        <option key={tpl.id} value={tpl.id}>
+                          Dimona
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className={styles.formLabel}>Modelo</label>
+                    <select
+                      value={selectedModelId}
+                      onChange={(e) => setSelectedModelId(e.target.value)}
+                      className={styles.formSelect}
+                    >
+                      {availableModels.map((m) => (
+                        <option key={m.id} value={m.id}>
+                          Estonada
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                {/* Modelo Editorial (sempre visível nos dois modos) */}
+                <div>
+                  <label className={styles.formLabel}>
+                    Modelo Editorial ({EDITORIAL_MODEL_PRESETS.length} disponíveis)
+                  </label>
+                  <div className={studioStyles.artTypeBar} style={{ gap: '6px', flexWrap: 'wrap' }}>
+                    {EDITORIAL_MODEL_PRESETS.map((preset) => {
+                      const isActive = selectedEditorialModelId === preset.id;
+                      const thumbSrc = (preset.photos[previewColor.code] || preset.photos.CHM).front;
+                      return (
+                        <button
+                          key={preset.id}
+                          type="button"
+                          onClick={() => setSelectedEditorialModelId(preset.id)}
+                          className={`${studioStyles.artTypeBtn} ${
+                            isActive ? studioStyles.artTypeBtnActive : ''
+                          }`}
+                          style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '7px',
+                            padding: '4px 10px 4px 5px',
+                            fontSize: '11.5px',
+                            fontWeight: 700,
+                          }}
+                          title={preset.subtitle}
+                        >
+                          <img
+                            src={thumbSrc}
+                            alt={preset.label}
+                            style={{
+                              width: '22px',
+                              height: '26px',
+                              objectFit: 'cover',
+                              objectPosition: 'top center',
+                              borderRadius: '2px',
+                              border: '1px solid rgba(0,0,0,0.16)',
+                            }}
+                          />
+                          <span>{preset.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Cores da Camiseta */}
+                <div>
+                  <div className={styles.flexRowBetween} style={{ marginBottom: '5px' }}>
+                    <label className={styles.formLabel} style={{ margin: 0 }}>
+                      Cor da Camiseta: <strong>{previewColor.name}</strong> ({selectedColorCodes.length})
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setSelectedColorCodes(
+                          selectedColorCodes.length === modelSpec.colors.length
+                            ? [previewColor.code]
+                            : modelSpec.colors.map((c) => c.code)
+                        )
+                      }
+                      className={styles.btnSecondary}
+                      style={{ padding: '2px 8px', fontSize: '10px' }}
+                    >
+                      {selectedColorCodes.length === modelSpec.colors.length
+                        ? 'Usar só atual'
+                        : `Todas (${modelSpec.colors.length})`}
+                    </button>
+                  </div>
+                  <div className={studioStyles.colorSwatchesRow}>
+                    {modelSpec.colors.map((color) => {
+                      const isSelected = selectedColorCodes.includes(color.code);
+                      const isActivePreview = previewColor.code === color.code;
+                      return (
+                        <button
+                          key={color.code}
+                          type="button"
+                          onClick={() => selectColorSwatch(color)}
+                          className={`${studioStyles.colorSwatchBtn} ${
+                            isSelected || isActivePreview ? studioStyles.colorSwatchBtnActive : ''
+                          }`}
+                          title={
+                            isSelected
+                              ? `Clique para desmarcar ${color.name} (mantém ao menos 1 cor)`
+                              : `Clique para incluir e vestir ${color.name}`
+                          }
+                        >
+                          <span
+                            className={studioStyles.colorDot}
+                            style={{
+                              backgroundColor: color.hex,
+                              width: '14px',
+                              height: '14px',
+                              boxShadow: isActivePreview ? '0 0 0 2px #991B1B' : undefined,
+                            }}
+                          />
+                          {color.name}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Grade de Tamanhos (sempre visível nos dois modos) */}
+                <div>
+                  <label className={styles.formLabel}>
+                    Tamanhos ({selectedSizes.length} selecionado(s))
+                  </label>
+                  <div className={studioStyles.sizeChipsRow}>
+                    {modelSpec.sizes.map((size) => {
+                      const isSelected = selectedSizes.includes(size);
+                      return (
+                        <button
+                          key={size}
+                          type="button"
+                          onClick={() => toggleSizeSelection(size)}
+                          className={`${studioStyles.sizeChipBtn} ${
+                            isSelected ? studioStyles.sizeChipBtnActive : ''
+                          }`}
+                        >
+                          {size}
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
               </div>
             )}
           </div>
 
-          {/* BLOCO 2 · CAMADAS (Pilha Photoshop + Unificar / Desunificar + Inspetor de Texto) */}
-          <LayerPanel
-            side={activeSide}
-            layers={extraLayersBySide[activeSide] || []}
-            selectedLayerId={selectedExtraLayerId}
-            hasBaseArt={Boolean(effectiveArtworkImageUrl && placement[activeSide].enabled)}
-            isBaseArtSelected={!selectedExtraLayerId && activeLayer === 'art'}
-            baseLayerIndex={baseLayerIndexBySide[activeSide] ?? 0}
-            onSelectBaseArt={() => {
-              setSelectedExtraLayerId(null);
-              setActiveLayer('art');
-              canvasRef.current?.focus();
+          {/* CARD 2 · CAMADAS (Pilha Photoshop + Unificar / Desunificar + Inspetor de Texto) */}
+          <div
+            style={{
+              border: '1px solid rgba(0,0,0,0.12)',
+              borderRadius: '4px',
+              background: '#FAFAFC',
+              display: 'flex',
+              flexDirection: 'column',
             }}
-            onMoveBaseLayerOrder={handleMoveBaseLayerOrder}
-            onSelectLayer={(id) => {
-              setSelectedExtraLayerId(id);
-              canvasRef.current?.focus();
-            }}
-            onAddImageFiles={handleAddExtraImageFiles}
-            onAddTextLayer={handleAddExtraTextLayer}
-            onUpdateLayer={handleUpdateExtraLayer}
-            onMoveLayerOrder={handleMoveExtraLayerOrder}
-            onDuplicateLayer={handleDuplicateExtraLayer}
-            onDeleteLayer={handleDeleteExtraLayer}
-            onCenterLayer={handleCenterExtraLayer}
-            canFlatten={
-              (extraLayersBySide[activeSide] || []).length > 0 ||
-              Boolean(effectiveArtworkImageUrl && placement[activeSide].enabled && currentLogoCfg)
-            }
-            onFlattenLayers={handleFlattenActiveSideLayers}
-            canUnflatten={Boolean(preFlattenSnapshotBySide[activeSide])}
-            onUnflattenLayers={handleUnflattenActiveSideLayers}
-          />
+          >
+            <button
+              type="button"
+              onClick={() => toggleStudioCard('layers')}
+              aria-expanded={expandedCards.layers}
+              style={{
+                width: '100%',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: '8px',
+                padding: '9px 11px',
+                background: 'transparent',
+                border: 'none',
+                cursor: 'pointer',
+                textAlign: 'left',
+              }}
+            >
+              <span
+                style={{
+                  fontSize: '11px',
+                  fontWeight: 700,
+                  letterSpacing: '0.03em',
+                  textTransform: 'uppercase',
+                  color: '#3F3F46',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                }}
+              >
+                <span style={{ fontSize: '10px', color: '#71717A' }}>
+                  {expandedCards.layers ? '▾' : '▸'}
+                </span>
+                2 · Camadas
+              </span>
+              <span style={{ fontSize: '10.5px', fontWeight: 600, color: '#71717A' }}>
+                {activeSide === 'front' ? 'Frente' : 'Costas'} ·{' '}
+                {(extraLayersBySide[activeSide] || []).length +
+                  (effectiveArtworkImageUrl && placement[activeSide].enabled ? 1 : 0)}{' '}
+                camada(s)
+              </span>
+            </button>
 
-          {/* BLOCO 3 · APARÊNCIA DA CAMADA SELECIONADA (Atua EXCLUSIVAMENTE na camada ativa) */}
+            {expandedCards.layers && (
+              <div
+                style={{
+                  padding: '9px 11px 10px 11px',
+                  borderTop: '1px solid rgba(0,0,0,0.07)',
+                }}
+              >
+                <LayerPanel
+                  embedded
+                  side={activeSide}
+                  layers={extraLayersBySide[activeSide] || []}
+                  selectedLayerId={selectedExtraLayerId}
+                  hasBaseArt={Boolean(effectiveArtworkImageUrl && placement[activeSide].enabled)}
+                  isBaseArtSelected={!selectedExtraLayerId && activeLayer === 'art'}
+                  baseLayerIndex={baseLayerIndexBySide[activeSide] ?? 0}
+                  onSelectBaseArt={() => {
+                    setSelectedExtraLayerId(null);
+                    setActiveLayer('art');
+                    canvasRef.current?.focus();
+                  }}
+                  onMoveBaseLayerOrder={handleMoveBaseLayerOrder}
+                  onSelectLayer={(id) => {
+                    setSelectedExtraLayerId(id);
+                    canvasRef.current?.focus();
+                  }}
+                  onAddImageFiles={handleAddExtraImageFiles}
+                  onAddTextLayer={handleAddExtraTextLayer}
+                  onUpdateLayer={handleUpdateExtraLayer}
+                  onMoveLayerOrder={handleMoveExtraLayerOrder}
+                  onDuplicateLayer={handleDuplicateExtraLayer}
+                  onDeleteLayer={handleDeleteExtraLayer}
+                  onCenterLayer={handleCenterExtraLayer}
+                  canFlatten={
+                    (extraLayersBySide[activeSide] || []).length > 0 ||
+                    Boolean(effectiveArtworkImageUrl && placement[activeSide].enabled && currentLogoCfg)
+                  }
+                  onFlattenLayers={handleFlattenActiveSideLayers}
+                  canUnflatten={Boolean(preFlattenSnapshotBySide[activeSide])}
+                  onUnflattenLayers={handleUnflattenActiveSideLayers}
+                />
+              </div>
+            )}
+          </div>
+
+          {/* CARD 3 · APARÊNCIA DA CAMADA SELECIONADA (Atua EXCLUSIVAMENTE na camada ativa · Igual nos 2 modos) */}
           {(() => {
             const hasBaseOnSide = Boolean(effectiveArtworkImageUrl && placement[activeSide].enabled);
             const hasActiveTarget = Boolean(selectedExtraLayer || isEditingLogo || hasBaseOnSide);
@@ -4265,16 +4392,45 @@ export default function AvaMockupStudio({
                 style={{
                   border: '1px solid rgba(0,0,0,0.12)',
                   borderRadius: '4px',
-                  padding: '9px 11px',
                   background: '#FAFAFC',
                   display: 'flex',
                   flexDirection: 'column',
-                  gap: '8px',
                   opacity: hasActiveTarget ? 1 : 0.62,
                 }}
               >
-                <div className={styles.flexRowBetween} style={{ gap: '6px', flexWrap: 'wrap' }}>
-                  <span style={{ fontSize: '11px', fontWeight: 700, letterSpacing: '0.03em', textTransform: 'uppercase', color: '#3F3F46' }}>
+                <button
+                  type="button"
+                  onClick={() => toggleStudioCard('appearance')}
+                  aria-expanded={expandedCards.appearance}
+                  style={{
+                    width: '100%',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: '6px',
+                    flexWrap: 'wrap',
+                    padding: '9px 11px',
+                    background: 'transparent',
+                    border: 'none',
+                    cursor: 'pointer',
+                    textAlign: 'left',
+                  }}
+                >
+                  <span
+                    style={{
+                      fontSize: '11px',
+                      fontWeight: 700,
+                      letterSpacing: '0.03em',
+                      textTransform: 'uppercase',
+                      color: '#3F3F46',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '6px',
+                    }}
+                  >
+                    <span style={{ fontSize: '10px', color: '#71717A' }}>
+                      {expandedCards.appearance ? '▾' : '▸'}
+                    </span>
                     3 · Aparência da Camada
                   </span>
                   <span
@@ -4288,192 +4444,202 @@ export default function AvaMockupStudio({
                       borderRadius: '3px',
                     }}
                   >
-                    Editando: {targetLayerLabel}
+                    {targetLayerLabel}
                   </span>
-                </div>
+                </button>
 
-                {/* Cor */}
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '5px' }}>
-                  <div className={styles.flexRowBetween} style={{ gap: '6px', flexWrap: 'wrap' }}>
-                    <span style={{ fontSize: '11px', fontWeight: 600, color: '#1D1D1F', display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
-                      <span
-                        style={{
-                          width: '12px',
-                          height: '12px',
-                          borderRadius: '50%',
-                          border: '1px solid rgba(0,0,0,0.28)',
-                          background: swatchBg,
-                          display: 'inline-block',
-                        }}
-                      />
-                      Cor: {tintLabel}
-                    </span>
-                    <div style={{ display: 'flex', gap: '4px' }}>
-                      <button
-                        type="button"
-                        onClick={() => setActiveLayerTint(null)}
-                        className={`${studioStyles.artTypeBtn} ${activeTint === null ? studioStyles.artTypeBtnActive : ''}`}
-                        style={{ padding: '2px 7px', fontSize: '10px' }}
-                      >
-                        Original
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setActiveLayerTint('WHITE')}
-                        className={`${studioStyles.artTypeBtn} ${activeTint === 'WHITE' ? studioStyles.artTypeBtnActive : ''}`}
-                        style={{ padding: '2px 7px', fontSize: '10px' }}
-                      >
-                        Branco
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setActiveLayerTint('BLACK')}
-                        className={`${studioStyles.artTypeBtn} ${activeTint === 'BLACK' ? studioStyles.artTypeBtnActive : ''}`}
-                        style={{ padding: '2px 7px', fontSize: '10px' }}
-                      >
-                        Preto
-                      </button>
-                    </div>
-                  </div>
-                  <input
-                    type="range"
-                    min={0}
-                    max={360}
-                    step={1}
-                    value={sliderHue}
-                    onChange={(e) => setActiveLayerTint(Number(e.target.value))}
+                {expandedCards.appearance && (
+                  <div
                     style={{
-                      width: '100%',
-                      height: '6px',
-                      borderRadius: '999px',
-                      appearance: 'none',
-                      WebkitAppearance: 'none',
-                      cursor: 'pointer',
-                      border: '1px solid rgba(0,0,0,0.20)',
-                      background:
-                        'linear-gradient(90deg, #FF0000 0%, #FFFF00 16.67%, #00E040 33.33%, #00D4FF 50%, #245BFF 66.67%, #D400FF 83.33%, #FF0000 100%)',
+                      padding: '9px 11px 10px 11px',
+                      borderTop: '1px solid rgba(0,0,0,0.07)',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: '8px',
                     }}
-                    title="Recolore exclusivamente a camada selecionada"
-                  />
-                </div>
-
-                {/* Opacidade */}
-                {!isEditingLogo && (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', paddingTop: '5px', borderTop: '1px solid rgba(0,0,0,0.07)' }}>
-                    <div className={styles.flexRowBetween} style={{ gap: '6px' }}>
-                      <span style={{ fontSize: '11px', fontWeight: 600, color: '#27272A' }}>
-                        Opacidade: <strong>{activeOpacity}%</strong>
-                      </span>
-                      {activeOpacity < 100 && (
-                        <button
-                          type="button"
-                          onClick={() => setActiveOpacity(100)}
-                          className={styles.btnSecondary}
-                          style={{ padding: '1px 6px', fontSize: '10px' }}
-                        >
-                          100%
-                        </button>
-                      )}
-                    </div>
-                    <input
-                      type="range"
-                      min={5}
-                      max={100}
-                      step={1}
-                      value={activeOpacity}
-                      onChange={(e) => setActiveOpacity(Number(e.target.value))}
-                      style={{
-                        width: '100%',
-                        height: '6px',
-                        borderRadius: '999px',
-                        appearance: 'none',
-                        WebkitAppearance: 'none',
-                        cursor: 'pointer',
-                        border: '1px solid rgba(0,0,0,0.20)',
-                        background: `linear-gradient(90deg, rgba(255,255,255,0.15) 0%, ${solidColorForOpacityBar} 100%)`,
-                      }}
-                    />
-                  </div>
-                )}
-
-                {/* Moldura & Degradê das Bordas (somente para BASE ou IMG selecionada) */}
-                {canEditEdgeFade && (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '5px', paddingTop: '5px', borderTop: '1px solid rgba(0,0,0,0.07)' }}>
-                    <div className={styles.flexRowBetween} style={{ gap: '6px' }}>
-                      <span style={{ fontSize: '11px', fontWeight: 600, color: '#27272A' }}>
-                        Moldura &amp; Degradê das Bordas (4 lados)
-                      </span>
-                      {(activeFrameCm > 0 || activeFeather > 0) && (
-                        <button
-                          type="button"
-                          onClick={() => setEdgeValues(0, 0)}
-                          className={styles.btnSecondary}
-                          style={{ padding: '1px 6px', fontSize: '10px' }}
-                        >
-                          Zerar
-                        </button>
-                      )}
-                    </div>
-                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
-                      <div>
-                        <div className={styles.flexRowBetween} style={{ marginBottom: '2px' }}>
-                          <span style={{ fontSize: '10.5px', color: '#3F3F46' }}>Largura</span>
-                          <span style={{ fontSize: '10.5px', fontWeight: 600, color: '#52525B' }}>
-                            {activeFrameCm.toFixed(1)} cm
-                          </span>
+                  >
+                    {/* Cor */}
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '5px' }}>
+                      <div className={styles.flexRowBetween} style={{ gap: '6px', flexWrap: 'wrap' }}>
+                        <span style={{ fontSize: '11px', fontWeight: 600, color: '#1D1D1F', display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                          <span
+                            style={{
+                              width: '12px',
+                              height: '12px',
+                              borderRadius: '50%',
+                              border: '1px solid rgba(0,0,0,0.28)',
+                              background: swatchBg,
+                              display: 'inline-block',
+                            }}
+                          />
+                          Cor: {tintLabel}
+                        </span>
+                        <div style={{ display: 'flex', gap: '4px' }}>
+                          <button
+                            type="button"
+                            onClick={() => setActiveLayerTint(null)}
+                            className={`${studioStyles.artTypeBtn} ${activeTint === null ? studioStyles.artTypeBtnActive : ''}`}
+                            style={{ padding: '2px 7px', fontSize: '10px' }}
+                          >
+                            Original
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setActiveLayerTint('WHITE')}
+                            className={`${studioStyles.artTypeBtn} ${activeTint === 'WHITE' ? studioStyles.artTypeBtnActive : ''}`}
+                            style={{ padding: '2px 7px', fontSize: '10px' }}
+                          >
+                            Branco
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setActiveLayerTint('BLACK')}
+                            className={`${studioStyles.artTypeBtn} ${activeTint === 'BLACK' ? studioStyles.artTypeBtnActive : ''}`}
+                            style={{ padding: '2px 7px', fontSize: '10px' }}
+                          >
+                            Preto
+                          </button>
                         </div>
-                        <input
-                          type="range"
-                          min={0}
-                          max={4}
-                          step={0.1}
-                          value={activeFrameCm}
-                          onChange={(e) => setEdgeValues(Number(e.target.value), activeFeather)}
-                          className={styles.rangeSlider}
-                        />
                       </div>
-                      <div>
-                        <div className={styles.flexRowBetween} style={{ marginBottom: '2px' }}>
-                          <span style={{ fontSize: '10.5px', color: '#3F3F46' }}>Degradê</span>
-                          <span style={{ fontSize: '10.5px', fontWeight: 600, color: '#52525B' }}>
-                            {activeFeather}%
+                      <input
+                        type="range"
+                        min={0}
+                        max={360}
+                        step={1}
+                        value={sliderHue}
+                        onChange={(e) => setActiveLayerTint(Number(e.target.value))}
+                        style={{
+                          width: '100%',
+                          height: '6px',
+                          borderRadius: '999px',
+                          appearance: 'none',
+                          WebkitAppearance: 'none',
+                          cursor: 'pointer',
+                          border: '1px solid rgba(0,0,0,0.20)',
+                          background:
+                            'linear-gradient(90deg, #FF0000 0%, #FFFF00 16.67%, #00E040 33.33%, #00D4FF 50%, #245BFF 66.67%, #D400FF 83.33%, #FF0000 100%)',
+                        }}
+                        title="Recolore exclusivamente a camada selecionada"
+                      />
+                    </div>
+
+                    {/* Opacidade */}
+                    {!isEditingLogo && (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', paddingTop: '5px', borderTop: '1px solid rgba(0,0,0,0.07)' }}>
+                        <div className={styles.flexRowBetween} style={{ gap: '6px' }}>
+                          <span style={{ fontSize: '11px', fontWeight: 600, color: '#27272A' }}>
+                            Opacidade: <strong>{activeOpacity}%</strong>
                           </span>
+                          {activeOpacity < 100 && (
+                            <button
+                              type="button"
+                              onClick={() => setActiveOpacity(100)}
+                              className={styles.btnSecondary}
+                              style={{ padding: '1px 6px', fontSize: '10px' }}
+                            >
+                              100%
+                            </button>
+                          )}
                         </div>
                         <input
                           type="range"
-                          min={0}
+                          min={5}
                           max={100}
                           step={1}
-                          value={activeFeather}
-                          onChange={(e) => setEdgeValues(activeFrameCm, Number(e.target.value))}
-                          className={styles.rangeSlider}
+                          value={activeOpacity}
+                          onChange={(e) => setActiveOpacity(Number(e.target.value))}
+                          style={{
+                            width: '100%',
+                            height: '6px',
+                            borderRadius: '999px',
+                            appearance: 'none',
+                            WebkitAppearance: 'none',
+                            cursor: 'pointer',
+                            border: '1px solid rgba(0,0,0,0.20)',
+                            background: `linear-gradient(90deg, rgba(255,255,255,0.15) 0%, ${solidColorForOpacityBar} 100%)`,
+                          }}
                         />
                       </div>
-                    </div>
-                  </div>
-                )}
+                    )}
 
-                {/* Modo de Mesclagem da Camada (exclusivo do Modo Artístico) */}
-                {studioMode === 'artistic' && (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', paddingTop: '5px', borderTop: '1px solid rgba(0,0,0,0.07)' }}>
-                    <span style={{ fontSize: '11px', fontWeight: 600, color: '#27272A' }}>
-                      Modo de Mesclagem: <strong>{activeBlendMeta.label}</strong>
-                    </span>
-                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px' }}>
-                      {BLEND_MODE_OPTIONS.map((opt) => (
-                        <button
-                          key={opt.value}
-                          type="button"
-                          onClick={() => setActiveBlend(opt.value)}
-                          className={`${studioStyles.artTypeBtn} ${
-                            activeBlend === opt.value ? studioStyles.artTypeBtnActive : ''
-                          }`}
-                          style={{ padding: '2px 8px', fontSize: '10.5px' }}
-                          title={opt.hint}
-                        >
-                          {opt.label}
-                        </button>
-                      ))}
+                    {/* Moldura & Degradê das Bordas (somente para BASE ou IMG selecionada) */}
+                    {canEditEdgeFade && (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '5px', paddingTop: '5px', borderTop: '1px solid rgba(0,0,0,0.07)' }}>
+                        <div className={styles.flexRowBetween} style={{ gap: '6px' }}>
+                          <span style={{ fontSize: '11px', fontWeight: 600, color: '#27272A' }}>
+                            Moldura &amp; Degradê das Bordas (4 lados)
+                          </span>
+                          {(activeFrameCm > 0 || activeFeather > 0) && (
+                            <button
+                              type="button"
+                              onClick={() => setEdgeValues(0, 0)}
+                              className={styles.btnSecondary}
+                              style={{ padding: '1px 6px', fontSize: '10px' }}
+                            >
+                              Zerar
+                            </button>
+                          )}
+                        </div>
+                        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
+                          <div>
+                            <div className={styles.flexRowBetween} style={{ marginBottom: '2px' }}>
+                              <span style={{ fontSize: '10.5px', color: '#3F3F46' }}>Largura</span>
+                              <span style={{ fontSize: '10.5px', fontWeight: 600, color: '#52525B' }}>
+                                {activeFrameCm.toFixed(1)} cm
+                              </span>
+                            </div>
+                            <input
+                              type="range"
+                              min={0}
+                              max={4}
+                              step={0.1}
+                              value={activeFrameCm}
+                              onChange={(e) => setEdgeValues(Number(e.target.value), activeFeather)}
+                              className={styles.rangeSlider}
+                            />
+                          </div>
+                          <div>
+                            <div className={styles.flexRowBetween} style={{ marginBottom: '2px' }}>
+                              <span style={{ fontSize: '10.5px', color: '#3F3F46' }}>Degradê</span>
+                              <span style={{ fontSize: '10.5px', fontWeight: 600, color: '#52525B' }}>
+                                {activeFeather}%
+                              </span>
+                            </div>
+                            <input
+                              type="range"
+                              min={0}
+                              max={100}
+                              step={1}
+                              value={activeFeather}
+                              onChange={(e) => setEdgeValues(activeFrameCm, Number(e.target.value))}
+                              className={styles.rangeSlider}
+                            />
+                          </div>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Modo de Mesclagem da Camada (sempre visível e ativo nos dois modos: Técnico & Artístico) */}
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', paddingTop: '5px', borderTop: '1px solid rgba(0,0,0,0.07)' }}>
+                      <span style={{ fontSize: '11px', fontWeight: 600, color: '#27272A' }}>
+                        Modo de Mesclagem: <strong>{activeBlendMeta.label}</strong>
+                      </span>
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px' }}>
+                        {BLEND_MODE_OPTIONS.map((opt) => (
+                          <button
+                            key={opt.value}
+                            type="button"
+                            onClick={() => setActiveBlend(opt.value)}
+                            className={`${studioStyles.artTypeBtn} ${
+                              activeBlend === opt.value ? studioStyles.artTypeBtnActive : ''
+                            }`}
+                            style={{ padding: '2px 8px', fontSize: '10.5px' }}
+                            title={opt.hint}
+                          >
+                            {opt.label}
+                          </button>
+                        ))}
+                      </div>
                     </div>
                   </div>
                 )}
@@ -4481,69 +4647,113 @@ export default function AvaMockupStudio({
             );
           })()}
 
-          {/* BLOCO 4 · FÍSICA DO TECIDO (Global da malha — exclusivo do Modo Artístico) */}
-          {studioMode === 'artistic' && (
-            <div
+          {/* CARD 4 · FÍSICA DO TECIDO (Global da malha — visível nos dois modos; atua no Artístico mantendo o Técnico limpo) */}
+          <div
+            style={{
+              border: '1px solid rgba(0,0,0,0.12)',
+              borderRadius: '4px',
+              background: '#FAFAFC',
+              display: 'flex',
+              flexDirection: 'column',
+            }}
+          >
+            <button
+              type="button"
+              onClick={() => toggleStudioCard('physics')}
+              aria-expanded={expandedCards.physics}
               style={{
-                border: '1px solid rgba(0,0,0,0.12)',
-                borderRadius: '4px',
-                padding: '9px 11px',
-                background: '#FAFAFC',
+                width: '100%',
                 display: 'flex',
-                flexDirection: 'column',
-                gap: '7px',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: '8px',
+                padding: '9px 11px',
+                background: 'transparent',
+                border: 'none',
+                cursor: 'pointer',
+                textAlign: 'left',
               }}
             >
-              <span style={{ fontSize: '11px', fontWeight: 700, letterSpacing: '0.03em', textTransform: 'uppercase', color: '#3F3F46' }}>
-                4 · Física do Tecido (Global)
+              <span
+                style={{
+                  fontSize: '11px',
+                  fontWeight: 700,
+                  letterSpacing: '0.03em',
+                  textTransform: 'uppercase',
+                  color: '#3F3F46',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                }}
+              >
+                <span style={{ fontSize: '10px', color: '#71717A' }}>
+                  {expandedCards.physics ? '▾' : '▸'}
+                </span>
+                4 · Física do Tecido
               </span>
-              <div>
-                <div className={styles.flexRowBetween} style={{ marginBottom: '2px' }}>
-                  <span style={{ fontSize: '10.5px', fontWeight: 600, color: '#27272A' }}>Dobra / Relevo</span>
-                  <span style={{ fontSize: '10.5px', fontWeight: 600, color: '#52525B' }}>{displacementStrength}%</span>
+              <span style={{ fontSize: '10px', fontWeight: 600, color: '#71717A' }}>
+                {studioMode === 'artistic' ? 'Ativa' : 'Atua no Artístico'}
+              </span>
+            </button>
+
+            {expandedCards.physics && (
+              <div
+                style={{
+                  padding: '9px 11px 10px 11px',
+                  borderTop: '1px solid rgba(0,0,0,0.07)',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '7px',
+                }}
+              >
+                <div>
+                  <div className={styles.flexRowBetween} style={{ marginBottom: '2px' }}>
+                    <span style={{ fontSize: '10.5px', fontWeight: 600, color: '#27272A' }}>Dobra / Relevo</span>
+                    <span style={{ fontSize: '10.5px', fontWeight: 600, color: '#52525B' }}>{displacementStrength}%</span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={100}
+                    step={1}
+                    value={displacementStrength}
+                    onChange={(e) => setDisplacementStrength(Number(e.target.value))}
+                    className={styles.rangeSlider}
+                  />
                 </div>
-                <input
-                  type="range"
-                  min={0}
-                  max={100}
-                  step={1}
-                  value={displacementStrength}
-                  onChange={(e) => setDisplacementStrength(Number(e.target.value))}
-                  className={styles.rangeSlider}
-                />
-              </div>
-              <div>
-                <div className={styles.flexRowBetween} style={{ marginBottom: '2px' }}>
-                  <span style={{ fontSize: '10.5px', fontWeight: 600, color: '#27272A' }}>Luz &amp; Sombra do Tecido</span>
-                  <span style={{ fontSize: '10.5px', fontWeight: 600, color: '#52525B' }}>{fabricShading}%</span>
+                <div>
+                  <div className={styles.flexRowBetween} style={{ marginBottom: '2px' }}>
+                    <span style={{ fontSize: '10.5px', fontWeight: 600, color: '#27272A' }}>Luz &amp; Sombra do Tecido</span>
+                    <span style={{ fontSize: '10.5px', fontWeight: 600, color: '#52525B' }}>{fabricShading}%</span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={100}
+                    step={1}
+                    value={fabricShading}
+                    onChange={(e) => setFabricShading(Number(e.target.value))}
+                    className={styles.rangeSlider}
+                  />
                 </div>
-                <input
-                  type="range"
-                  min={0}
-                  max={100}
-                  step={1}
-                  value={fabricShading}
-                  onChange={(e) => setFabricShading(Number(e.target.value))}
-                  className={styles.rangeSlider}
-                />
-              </div>
-              <div>
-                <div className={styles.flexRowBetween} style={{ marginBottom: '2px' }}>
-                  <span style={{ fontSize: '10.5px', fontWeight: 600, color: '#27272A' }}>Absorção da Tinta</span>
-                  <span style={{ fontSize: '10.5px', fontWeight: 600, color: '#52525B' }}>{inkOpacity}%</span>
+                <div>
+                  <div className={styles.flexRowBetween} style={{ marginBottom: '2px' }}>
+                    <span style={{ fontSize: '10.5px', fontWeight: 600, color: '#27272A' }}>Absorção da Tinta</span>
+                    <span style={{ fontSize: '10.5px', fontWeight: 600, color: '#52525B' }}>{inkOpacity}%</span>
+                  </div>
+                  <input
+                    type="range"
+                    min={70}
+                    max={100}
+                    step={1}
+                    value={inkOpacity}
+                    onChange={(e) => setInkOpacity(Number(e.target.value))}
+                    className={styles.rangeSlider}
+                  />
                 </div>
-                <input
-                  type="range"
-                  min={70}
-                  max={100}
-                  step={1}
-                  value={inkOpacity}
-                  onChange={(e) => setInkOpacity(Number(e.target.value))}
-                  className={styles.rangeSlider}
-                />
               </div>
-            </div>
-          )}
+            )}
+          </div>
 
           {/* Barra Padronizada de Ações da Fase (2 linhas alinhadas; Gerar Grade exclusivo em Aprovadas · Arte Final) */}
           <div style={{ marginTop: 'auto' }}>
