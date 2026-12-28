@@ -419,8 +419,88 @@
 .studioControls {
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: 16px;
   height: 100%;
+}
+
+/* Pilha de Cards Expansíveis do Palco (centralizada verticalmente ao lado da camiseta) */
+.studioAccordionStack {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 12px;
+}
+
+/* Card Expansível seguindo rigorosamente o padrão de Bandejas em Alumínio Anodizado do Cockpit */
+.studioAccordionCard {
+  background: var(--admin-surface-container, linear-gradient(180deg, #ECECF0 0%, #D6D6DE 100%));
+  border: 1px solid rgba(0, 0, 0, 0.16);
+  border-radius: var(--admin-radius-container, 0px);
+  box-shadow: var(--admin-shadow-container, inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 4px 14px rgba(0, 0, 0, 0.10));
+  display: flex;
+  flex-direction: column;
+  transition: box-shadow 0.18s ease, border-color 0.18s ease;
+}
+
+.studioAccordionCardOpen {
+  border-color: rgba(0, 0, 0, 0.28);
+}
+
+.studioAccordionHeader {
+  width: 100%;
+  min-height: 50px;
+  padding: 12px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  text-align: left;
+  transition: background 0.15s ease;
+}
+
+.studioAccordionHeader:hover {
+  background: rgba(255, 255, 255, 0.28);
+}
+
+.studioAccordionTitle {
+  font-family: var(--font-title), -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: var(--admin-container-title-color, #1D1D1F);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.studioAccordionChevron {
+  font-size: 11px;
+  color: var(--admin-text-secondary, #424245);
+  width: 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.studioAccordionMeta {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--admin-container-subtitle-color, #3A3A3C);
+}
+
+.studioAccordionBody {
+  background: var(--admin-surface-card, #F5F5F8);
+  border-top: 1px solid rgba(0, 0, 0, 0.12);
+  padding: 12px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
 }
 
 .colorSwatchesRow {

@@ -3920,68 +3920,34 @@ export default function AvaMockupStudio({
           </span>
         </div>
 
-        {/* Área das Propriedades do AvaMockupStudio — 4 Cards Expansíveis (Abertura Livre · Início Recolhido) */}
+        {/* Área das Propriedades do AvaMockupStudio — 4 Cards Expansíveis (Estilo Cockpit · Centralizados · Início Recolhido) */}
         <div className={studioStyles.studioControls}>
+          <div className={studioStyles.studioAccordionStack}>
           {/* CARD 1 · PEÇA & MODELO (Fornecedor + Modelo da Peça + Modelo Editorial + Lado + Cores + Tamanhos) */}
           <div
-            style={{
-              border: '1px solid rgba(0,0,0,0.12)',
-              borderRadius: '4px',
-              background: '#FAFAFC',
-              display: 'flex',
-              flexDirection: 'column',
-            }}
+            className={`${studioStyles.studioAccordionCard} ${
+              expandedCards.piece ? studioStyles.studioAccordionCardOpen : ''
+            }`}
           >
             <button
               type="button"
               onClick={() => toggleStudioCard('piece')}
               aria-expanded={expandedCards.piece}
-              style={{
-                width: '100%',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: '8px',
-                padding: '9px 11px',
-                background: 'transparent',
-                border: 'none',
-                cursor: 'pointer',
-                textAlign: 'left',
-              }}
+              className={studioStyles.studioAccordionHeader}
             >
-              <span
-                style={{
-                  fontSize: '11px',
-                  fontWeight: 700,
-                  letterSpacing: '0.03em',
-                  textTransform: 'uppercase',
-                  color: '#3F3F46',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '6px',
-                }}
-              >
-                <span style={{ fontSize: '10px', color: '#71717A' }}>
+              <span className={studioStyles.studioAccordionTitle}>
+                <span className={studioStyles.studioAccordionChevron}>
                   {expandedCards.piece ? '▾' : '▸'}
                 </span>
                 1 · Peça &amp; Modelo
               </span>
-              <span style={{ fontSize: '10.5px', fontWeight: 600, color: '#71717A' }}>
+              <span className={studioStyles.studioAccordionMeta}>
                 {activeSide === 'front' ? 'Frente' : 'Costas'} · {previewColor.name} ({selectedColorCodes.length})
               </span>
             </button>
 
             {expandedCards.piece && (
-              <div
-                style={{
-                  padding: '0 11px 10px 11px',
-                  borderTop: '1px solid rgba(0,0,0,0.07)',
-                  paddingTop: '9px',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: '9px',
-                }}
-              >
+              <div className={studioStyles.studioAccordionBody}>
                 {/* Lado (Frente / Costas) */}
                 <div className={styles.flexRowBetween} style={{ gap: '6px' }}>
                   <label className={styles.formLabel} style={{ margin: 0 }}>
@@ -4176,49 +4142,23 @@ export default function AvaMockupStudio({
 
           {/* CARD 2 · CAMADAS (Pilha Photoshop + Unificar / Desunificar + Inspetor de Texto) */}
           <div
-            style={{
-              border: '1px solid rgba(0,0,0,0.12)',
-              borderRadius: '4px',
-              background: '#FAFAFC',
-              display: 'flex',
-              flexDirection: 'column',
-            }}
+            className={`${studioStyles.studioAccordionCard} ${
+              expandedCards.layers ? studioStyles.studioAccordionCardOpen : ''
+            }`}
           >
             <button
               type="button"
               onClick={() => toggleStudioCard('layers')}
               aria-expanded={expandedCards.layers}
-              style={{
-                width: '100%',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: '8px',
-                padding: '9px 11px',
-                background: 'transparent',
-                border: 'none',
-                cursor: 'pointer',
-                textAlign: 'left',
-              }}
+              className={studioStyles.studioAccordionHeader}
             >
-              <span
-                style={{
-                  fontSize: '11px',
-                  fontWeight: 700,
-                  letterSpacing: '0.03em',
-                  textTransform: 'uppercase',
-                  color: '#3F3F46',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '6px',
-                }}
-              >
-                <span style={{ fontSize: '10px', color: '#71717A' }}>
+              <span className={studioStyles.studioAccordionTitle}>
+                <span className={studioStyles.studioAccordionChevron}>
                   {expandedCards.layers ? '▾' : '▸'}
                 </span>
                 2 · Camadas
               </span>
-              <span style={{ fontSize: '10.5px', fontWeight: 600, color: '#71717A' }}>
+              <span className={studioStyles.studioAccordionMeta}>
                 {activeSide === 'front' ? 'Frente' : 'Costas'} ·{' '}
                 {(extraLayersBySide[activeSide] || []).length +
                   (effectiveArtworkImageUrl && placement[activeSide].enabled ? 1 : 0)}{' '}
@@ -4227,12 +4167,7 @@ export default function AvaMockupStudio({
             </button>
 
             {expandedCards.layers && (
-              <div
-                style={{
-                  padding: '9px 11px 10px 11px',
-                  borderTop: '1px solid rgba(0,0,0,0.07)',
-                }}
-              >
+              <div className={studioStyles.studioAccordionBody}>
                 <LayerPanel
                   embedded
                   side={activeSide}
@@ -4389,46 +4324,19 @@ export default function AvaMockupStudio({
 
             return (
               <div
-                style={{
-                  border: '1px solid rgba(0,0,0,0.12)',
-                  borderRadius: '4px',
-                  background: '#FAFAFC',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  opacity: hasActiveTarget ? 1 : 0.62,
-                }}
+                className={`${studioStyles.studioAccordionCard} ${
+                  expandedCards.appearance ? studioStyles.studioAccordionCardOpen : ''
+                }`}
+                style={{ opacity: hasActiveTarget ? 1 : 0.68 }}
               >
                 <button
                   type="button"
                   onClick={() => toggleStudioCard('appearance')}
                   aria-expanded={expandedCards.appearance}
-                  style={{
-                    width: '100%',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    gap: '6px',
-                    flexWrap: 'wrap',
-                    padding: '9px 11px',
-                    background: 'transparent',
-                    border: 'none',
-                    cursor: 'pointer',
-                    textAlign: 'left',
-                  }}
+                  className={studioStyles.studioAccordionHeader}
                 >
-                  <span
-                    style={{
-                      fontSize: '11px',
-                      fontWeight: 700,
-                      letterSpacing: '0.03em',
-                      textTransform: 'uppercase',
-                      color: '#3F3F46',
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: '6px',
-                    }}
-                  >
-                    <span style={{ fontSize: '10px', color: '#71717A' }}>
+                  <span className={studioStyles.studioAccordionTitle}>
+                    <span className={studioStyles.studioAccordionChevron}>
                       {expandedCards.appearance ? '▾' : '▸'}
                     </span>
                     3 · Aparência da Camada
@@ -4438,9 +4346,9 @@ export default function AvaMockupStudio({
                       fontSize: '10.5px',
                       fontWeight: 700,
                       color: '#991B1B',
-                      background: 'rgba(220, 38, 38, 0.10)',
-                      border: '1px solid rgba(220, 38, 38, 0.35)',
-                      padding: '1px 7px',
+                      background: 'rgba(220, 38, 38, 0.12)',
+                      border: '1px solid rgba(220, 38, 38, 0.40)',
+                      padding: '2px 8px',
                       borderRadius: '3px',
                     }}
                   >
@@ -4449,15 +4357,7 @@ export default function AvaMockupStudio({
                 </button>
 
                 {expandedCards.appearance && (
-                  <div
-                    style={{
-                      padding: '9px 11px 10px 11px',
-                      borderTop: '1px solid rgba(0,0,0,0.07)',
-                      display: 'flex',
-                      flexDirection: 'column',
-                      gap: '8px',
-                    }}
-                  >
+                  <div className={studioStyles.studioAccordionBody}>
                     {/* Cor */}
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '5px' }}>
                       <div className={styles.flexRowBetween} style={{ gap: '6px', flexWrap: 'wrap' }}>
@@ -4649,63 +4549,29 @@ export default function AvaMockupStudio({
 
           {/* CARD 4 · FÍSICA DO TECIDO (Global da malha — visível nos dois modos; atua no Artístico mantendo o Técnico limpo) */}
           <div
-            style={{
-              border: '1px solid rgba(0,0,0,0.12)',
-              borderRadius: '4px',
-              background: '#FAFAFC',
-              display: 'flex',
-              flexDirection: 'column',
-            }}
+            className={`${studioStyles.studioAccordionCard} ${
+              expandedCards.physics ? studioStyles.studioAccordionCardOpen : ''
+            }`}
           >
             <button
               type="button"
               onClick={() => toggleStudioCard('physics')}
               aria-expanded={expandedCards.physics}
-              style={{
-                width: '100%',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: '8px',
-                padding: '9px 11px',
-                background: 'transparent',
-                border: 'none',
-                cursor: 'pointer',
-                textAlign: 'left',
-              }}
+              className={studioStyles.studioAccordionHeader}
             >
-              <span
-                style={{
-                  fontSize: '11px',
-                  fontWeight: 700,
-                  letterSpacing: '0.03em',
-                  textTransform: 'uppercase',
-                  color: '#3F3F46',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '6px',
-                }}
-              >
-                <span style={{ fontSize: '10px', color: '#71717A' }}>
+              <span className={studioStyles.studioAccordionTitle}>
+                <span className={studioStyles.studioAccordionChevron}>
                   {expandedCards.physics ? '▾' : '▸'}
                 </span>
                 4 · Física do Tecido
               </span>
-              <span style={{ fontSize: '10px', fontWeight: 600, color: '#71717A' }}>
+              <span className={studioStyles.studioAccordionMeta}>
                 {studioMode === 'artistic' ? 'Ativa' : 'Atua no Artístico'}
               </span>
             </button>
 
             {expandedCards.physics && (
-              <div
-                style={{
-                  padding: '9px 11px 10px 11px',
-                  borderTop: '1px solid rgba(0,0,0,0.07)',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: '7px',
-                }}
-              >
+              <div className={studioStyles.studioAccordionBody}>
                 <div>
                   <div className={styles.flexRowBetween} style={{ marginBottom: '2px' }}>
                     <span style={{ fontSize: '10.5px', fontWeight: 600, color: '#27272A' }}>Dobra / Relevo</span>
@@ -4753,6 +4619,7 @@ export default function AvaMockupStudio({
                 </div>
               </div>
             )}
+          </div>
           </div>
 
           {/* Barra Padronizada de Ações da Fase (2 linhas alinhadas; Gerar Grade exclusivo em Aprovadas · Arte Final) */}
