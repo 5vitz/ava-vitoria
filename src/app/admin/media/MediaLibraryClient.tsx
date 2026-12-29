@@ -617,7 +617,18 @@ export default function MediaLibraryClient({
                       </div>
                     ) : (
                       <div className={styles.mediaGrid}>
-                        {activeAssets.map((asset, idx) => (
+                        {activeAssets.map((asset, idx) => {
+                          const isTransparentA3 = asset.label.toLowerCase().includes("arte a3");
+                          const thumbBgStyle: React.CSSProperties = isTransparentA3
+                            ? {
+                                backgroundColor: "#52525B",
+                                backgroundImage:
+                                  "linear-gradient(45deg, #62626B 25%, transparent 25%), linear-gradient(-45deg, #62626B 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #62626B 75%), linear-gradient(-45deg, transparent 75%, #62626B 75%)",
+                                backgroundSize: "14px 14px",
+                                backgroundPosition: "0 0, 0 7px, 7px -7px, -7px 0",
+                              }
+                            : {};
+                          return (
                           <div key={`${folder.id}-${subtab}-${idx}`} className={styles.mediaCard}>
                             {selectingForProduct ? (
                               <button
@@ -633,6 +644,7 @@ export default function MediaLibraryClient({
                                   border: "none",
                                   background: "transparent",
                                   cursor: uploading ? "wait" : "pointer",
+                                  ...thumbBgStyle,
                                 }}
                               >
                                 <img
@@ -648,7 +660,7 @@ export default function MediaLibraryClient({
                                 rel="noreferrer"
                                 className={styles.mediaThumbWrapper}
                                 title="Clique para abrir a imagem em tamanho real em uma nova guia"
-                                style={{ display: "block" }}
+                                style={{ display: "block", ...thumbBgStyle }}
                               >
                                 <img
                                   src={asset.url}
@@ -699,7 +711,8 @@ export default function MediaLibraryClient({
                               </div>
                             </div>
                           </div>
-                        ))}
+                          );
+                        })}
                       </div>
                     )}
                   </div>

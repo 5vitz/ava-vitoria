@@ -3515,17 +3515,24 @@ export default function AvaMockupStudio({
     let minY = sheet.height;
     let maxX = -1;
     let maxY = -1;
+    let lumSum = 0;
+    let lumCount = 0;
     for (let y = 0; y < sheet.height; y += 2) {
       for (let x = 0; x < sheet.width; x += 2) {
-        if (imgData[(y * sheet.width + x) * 4 + 3] > 16) {
+        const idx = (y * sheet.width + x) * 4;
+        if (imgData[idx + 3] > 16) {
           if (x < minX) minX = x;
           if (x > maxX) maxX = x;
           if (y < minY) minY = y;
           if (y > maxY) maxY = y;
+          lumSum += 0.299 * imgData[idx] + 0.587 * imgData[idx + 1] + 0.114 * imgData[idx + 2];
+          lumCount++;
         }
       }
     }
     if (maxX <= minX || maxY <= minY) return null;
+    const avgLum = lumCount > 0 ? lumSum / lumCount : 0;
+    const isLightArt = avgLum >= 165;
     const cropW = maxX - minX + 2;
     const cropH = maxY - minY + 2;
     const out = document.createElement('canvas');
@@ -3533,7 +3540,8 @@ export default function AvaMockupStudio({
     out.height = 1200;
     const ctx = out.getContext('2d');
     if (!ctx) return null;
-    ctx.fillStyle = '#FFFFFF';
+    // Contraste automático: fundo escuro elegante (#18181B) para artes claras/brancas; branco puro (#FFFFFF) para artes escuras
+    ctx.fillStyle = isLightArt ? '#18181B' : '#FFFFFF';
     ctx.fillRect(0, 0, 1200, 1200);
     const maxBox = 920;
     const scale = Math.min(maxBox / cropW, maxBox / cropH);
