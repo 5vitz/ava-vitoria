@@ -2271,10 +2271,10 @@ export default function AvaMockupStudio({
     };
   }, [effectiveArtworkImageUrl]);
 
-  // Redesenha sempre que qualquer estado visual ou enquadramento (9:16 | 1:1) mudar
+  // Redesenha sempre que qualquer estado visual, imagem carregada ou enquadramento (9:16 | 1:1) mudar
   useEffect(() => {
     renderToStageCanvas();
-  }, [placement, logoLayers, activeLayer, extraLayersBySide, baseLayerIndexBySide, selectedExtraLayerId, extraLayersTick, artOpacity, stageAspect, renderToStageCanvas]);
+  }, [placement, logoLayers, activeLayer, extraLayersBySide, baseLayerIndexBySide, selectedExtraLayerId, extraLayersTick, artLoadedTick, artOpacity, stageAspect, renderToStageCanvas]);
 
   // Ao aumentar o zoom, centraliza o scroll na área do tracejado vermelho (peito)
   useEffect(() => {
