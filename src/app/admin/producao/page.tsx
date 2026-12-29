@@ -525,7 +525,7 @@ export default function ProducaoPage() {
                             <code style={{ fontSize: '11px' }}>{it.avaCode}</code>
                           </td>
                           <td style={{ whiteSpace: 'nowrap' }}>
-                            <div style={{ display: 'flex', gap: '6px' }}>
+                            <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
                               <a
                                 href={it.designFrontUrl}
                                 target="_blank"
@@ -533,8 +533,19 @@ export default function ProducaoPage() {
                                 className={styles.executiveHeaderBtn}
                                 style={{ textDecoration: 'none' }}
                               >
-                                Arte 300 DPI
+                                {it.designBackUrl ? 'Arte Frente' : 'Arte 300 DPI'}
                               </a>
+                              {it.designBackUrl && (
+                                <a
+                                  href={it.designBackUrl}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className={styles.executiveHeaderBtn}
+                                  style={{ textDecoration: 'none' }}
+                                >
+                                  Arte Costas
+                                </a>
+                              )}
                               <a
                                 href={it.mockupFrontUrl}
                                 target="_blank"
@@ -542,8 +553,19 @@ export default function ProducaoPage() {
                                 className={styles.executiveHeaderBtn}
                                 style={{ textDecoration: 'none' }}
                               >
-                                Guia Fábrica
+                                {it.mockupBackUrl ? 'Guia Frente' : 'Guia Fábrica'}
                               </a>
+                              {it.mockupBackUrl && (
+                                <a
+                                  href={it.mockupBackUrl}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className={styles.executiveHeaderBtn}
+                                  style={{ textDecoration: 'none' }}
+                                >
+                                  Guia Costas
+                                </a>
+                              )}
                               <button
                                 type="button"
                                 onClick={() => {

@@ -523,7 +523,8 @@ export default function MediaLibraryClient({
 
             <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
               {visibleFolders.map((folder) => {
-                const subtab = folderSubtabById[folder.id] || "atelier";
+                const defaultTab = selectingForProduct ? "vitrine" : "atelier";
+                const subtab = folderSubtabById[folder.id] || defaultTab;
                 const atelierAssets = folder.subfolders.atelier.assets || [];
                 const vitrineAssets = folder.subfolders.vitrine.assets || [];
                 const producaoAssets = folder.subfolders.producao.assets || [];
@@ -561,7 +562,7 @@ export default function MediaLibraryClient({
                       <div style={{ display: "inline-flex", gap: "6px", flexWrap: "wrap" }}>
                         {(
                           [
-                            { key: "atelier", label: `Atelier · Artístico (${atelierAssets.length})` },
+                            { key: "atelier", label: `Atelier · Mockups (${atelierAssets.length})` },
                             { key: "vitrine", label: `Vitrine · Card (${vitrineAssets.length})` },
                             { key: "producao", label: `Produção · Dimona (${producaoAssets.length})` },
                           ] as const
@@ -618,39 +619,83 @@ export default function MediaLibraryClient({
                       <div className={styles.mediaGrid}>
                         {activeAssets.map((asset, idx) => (
                           <div key={`${folder.id}-${subtab}-${idx}`} className={styles.mediaCard}>
-                            <a
-                              href={asset.url}
-                              target="_blank"
-                              rel="noreferrer"
-                              className={styles.mediaThumbWrapper}
-                              title="Clique para abrir a imagem em tamanho real em uma nova guia"
-                              style={{ display: "block" }}
-                            >
-                              <img
-                                src={asset.url}
-                                alt={`${asset.label} — ${asset.colorName}`}
-                                className={styles.mediaThumb}
-                              />
-                            </a>
+                            {selectingForProduct ? (
+                              <button
+                                type="button"
+                                disabled={uploading}
+                                onClick={() => void handleSelectMedia(asset.url)}
+                                className={styles.mediaThumbWrapper}
+                                title={`Clique para vincular "${asset.label} — ${asset.colorName}" ao produto`}
+                                style={{
+                                  display: "block",
+                                  width: "100%",
+                                  padding: 0,
+                                  border: "none",
+                                  background: "transparent",
+                                  cursor: uploading ? "wait" : "pointer",
+                                }}
+                              >
+                                <img
+                                  src={asset.url}
+                                  alt={`${asset.label} — ${asset.colorName}`}
+                                  className={styles.mediaThumb}
+                                />
+                              </button>
+                            ) : (
+                              <a
+                                href={asset.url}
+                                target="_blank"
+                                rel="noreferrer"
+                                className={styles.mediaThumbWrapper}
+                                title="Clique para abrir a imagem em tamanho real em uma nova guia"
+                                style={{ display: "block" }}
+                              >
+                                <img
+                                  src={asset.url}
+                                  alt={`${asset.label} — ${asset.colorName}`}
+                                  className={styles.mediaThumb}
+                                />
+                              </a>
+                            )}
                             <div style={{ padding: "8px", display: "flex", flexDirection: "column", gap: "4px" }}>
                               <strong style={{ fontSize: "11px", color: "#18181B" }}>{asset.label}</strong>
                               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "6px" }}>
                                 <span style={{ fontSize: "10.5px", color: "#52525B" }}>{asset.colorName}</span>
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    void handleDeleteFolderAsset(
-                                      folder,
-                                      subtab,
-                                      asset.url,
-                                      `${asset.label} · ${asset.colorName}`
-                                    )
-                                  }
-                                  className={styles.deleteBtn}
-                                  title="Excluir apenas esta imagem"
-                                >
-                                  EXCLUIR
-                                </button>
+                                {selectingForProduct ? (
+                                  <button
+                                    type="button"
+                                    disabled={uploading}
+                                    onClick={() => void handleSelectMedia(asset.url)}
+                                    style={{
+                                      padding: "3px 8px",
+                                      fontSize: "10px",
+                                      fontWeight: 700,
+                                      textTransform: "uppercase",
+                                      background: "#18181B",
+                                      color: "#FEFCF5",
+                                      border: "1px solid #18181B",
+                                      cursor: uploading ? "wait" : "pointer",
+                                    }}
+                                  >
+                                    {uploading ? "Vinculando..." : "VINCULAR"}
+                                  </button>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      void handleDeleteFolderAsset(
+                                        folder,
+                                        subtab,
+                                        asset.url,
+                                        `${asset.label} · ${asset.colorName}`
+                                      )
+                                    }
+                                    className={styles.deleteBtn}
+                                    title="Excluir apenas esta imagem"
+                                  >
+                                    EXCLUIR
+                                  </button>
+                                )}
                               </div>
                             </div>
                           </div>
