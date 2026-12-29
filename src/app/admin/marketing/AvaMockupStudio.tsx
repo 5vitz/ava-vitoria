@@ -365,6 +365,63 @@ export default function AvaMockupStudio({
     []
   );
 
+  const mipmapCacheRef = useRef<
+    WeakMap<HTMLImageElement | HTMLCanvasElement, Map<number, HTMLCanvasElement>>
+  >(new WeakMap());
+
+  // Downsampling progressivo em degraus de 50% (Mipmap 2× com cache WeakMap) para nitidez de Photoshop no Canvas 2D
+  const getCrispDrawableForWidth = useCallback(
+    (
+      source: HTMLImageElement | HTMLCanvasElement,
+      targetLogicalW: number
+    ): HTMLImageElement | HTMLCanvasElement => {
+      const srcW = source instanceof HTMLImageElement ? source.naturalWidth : source.width;
+      const srcH = source instanceof HTMLImageElement ? source.naturalHeight : source.height;
+      if (srcW <= 0 || srcH <= 0) return source;
+      const desiredW = Math.max(64, Math.round(targetLogicalW * CANVAS_DPR));
+      if (srcW <= desiredW * 1.65) return source;
+
+      // Degrau de potência de 2 acima de desiredW (ex.: 2400 -> 1200 -> 600)
+      let bucketW = srcW;
+      while (bucketW * 0.5 >= desiredW * 1.15) {
+        bucketW = Math.round(bucketW * 0.5);
+      }
+      if (bucketW >= srcW) return source;
+
+      let perSource = mipmapCacheRef.current.get(source);
+      if (!perSource) {
+        perSource = new Map<number, HTMLCanvasElement>();
+        mipmapCacheRef.current.set(source, perSource);
+      }
+      const cached = perSource.get(bucketW);
+      if (cached) return cached;
+
+      let cur: HTMLImageElement | HTMLCanvasElement = source;
+      let curW = srcW;
+      let curH = srcH;
+      while (curW > bucketW) {
+        const nextW = Math.max(bucketW, Math.round(curW * 0.5));
+        const nextH = Math.max(1, Math.round((curH / curW) * nextW));
+        const stepCanvas = document.createElement('canvas');
+        stepCanvas.width = nextW;
+        stepCanvas.height = nextH;
+        const stepCtx = stepCanvas.getContext('2d');
+        if (!stepCtx) break;
+        stepCtx.imageSmoothingEnabled = true;
+        stepCtx.imageSmoothingQuality = 'high';
+        stepCtx.drawImage(cur, 0, 0, curW, curH, 0, 0, nextW, nextH);
+        cur = stepCanvas;
+        curW = nextW;
+        curH = nextH;
+      }
+      if (cur instanceof HTMLCanvasElement) {
+        perSource.set(bucketW, cur);
+      }
+      return cur;
+    },
+    []
+  );
+
   // Processa a Camada 1 (Arte) com Auto-Trim + Suavização de Borda (Alpha Feathering & Decontamination)
   const getProcessedArtSource = useCallback(
     (profile: 'LIGHT_BG' | 'DARK_BG' | 'SPECIAL'): HTMLImageElement | HTMLCanvasElement | null => {
@@ -1532,17 +1589,20 @@ export default function AvaMockupStudio({
         layerOpacityPercent = 100
       ) => {
         const layerAlpha = Math.max(0.05, Math.min(1, layerOpacityPercent / 100));
+        const crispSource = getCrispDrawableForWidth(source, rect.w);
         if (!artisticAsset) {
           targetCtx.save();
+          targetCtx.imageSmoothingEnabled = true;
+          targetCtx.imageSmoothingQuality = 'high';
           targetCtx.globalCompositeOperation = blendMode;
           targetCtx.globalAlpha = layerAlpha;
-          targetCtx.drawImage(source, rect.x, rect.y, rect.w, rect.h);
+          targetCtx.drawImage(crispSource, rect.x, rect.y, rect.w, rect.h);
           targetCtx.restore();
           return;
         }
 
         const displaced = buildDisplacedLayerCanvas(
-          source,
+          crispSource,
           rect,
           artisticAsset.displacementMap,
           displacementStrength
@@ -3990,9 +4050,9 @@ export default function AvaMockupStudio({
               stageAspect === '9:16' ? studioStyles.artTypeBtnActive : ''
             }`}
             style={{ padding: '4px 11px', fontSize: '11.5px', fontWeight: 700 }}
-            title="Formato vertical 9:16 para a Vitrine e Grade (com espaço inferior para preço, tamanho e cor)"
+            title="Formato vertical 3:4 para o Card da Vitrine (e 9:16 preservado no Atelier/Instagram)"
           >
-            9:16 · Vitrine
+            3:4 · Vitrine
           </button>
           <button
             type="button"
