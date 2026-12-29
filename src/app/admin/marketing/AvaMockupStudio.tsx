@@ -1435,7 +1435,7 @@ export default function AvaMockupStudio({
           }
           // Se artisticBg === 'transparent', mantém fundo 100% transparente
         } else {
-          targetCtx.fillStyle = '#F7F7FA';
+          targetCtx.fillStyle = renderRedGuide ? '#F7F7FA' : '#FEFCF5';
           targetCtx.fillRect(0, 0, CANVAS_W, CANVAS_H);
         }
 
@@ -3457,21 +3457,49 @@ export default function AvaMockupStudio({
       if (!outCtx) return '';
       outCtx.fillStyle = '#FEFCF5';
       outCtx.fillRect(0, 0, 1200, 1200);
-      // Enquadra os 1200×1200 superiores (cabeça/gola até barra, sem vão morto inferior)
-      outCtx.drawImage(baseCanvas, 0, 0, 1200, 1200, 0, 0, 1200, 1200);
+      if (mode === 'technical') {
+        // Camiseta solo 1:1: encaixa 100% da peça centralizada (gola + mangas + barra intactas, zero corte)
+        const scale = Math.min(1200 / baseCanvas.width, 1200 / baseCanvas.height);
+        const dw = Math.round(baseCanvas.width * scale);
+        const dh = Math.round(baseCanvas.height * scale);
+        outCtx.drawImage(
+          baseCanvas,
+          0,
+          0,
+          baseCanvas.width,
+          baseCanvas.height,
+          Math.round((1200 - dw) / 2),
+          Math.round((1200 - dh) / 2),
+          dw,
+          dh
+        );
+      } else {
+        // Artístico 1:1: enquadra os 1200×1200 superiores (cabeça, gola e estampa 100% visíveis)
+        outCtx.drawImage(baseCanvas, 0, 0, 1200, 1200, 0, 0, 1200, 1200);
+      }
       return outCanvas.toDataURL('image/png');
     }
 
-    // 9:16 Vitrine (900×1600) com respiro inferior Off-White AVA para dados do produto
+    // 9:16 Vitrine (900×1600) — preenchimento limpo sem faixa branca morta embaixo
     outCanvas.width = 900;
     outCanvas.height = 1600;
     const outCtx = outCanvas.getContext('2d');
     if (!outCtx) return '';
     outCtx.fillStyle = '#FEFCF5';
     outCtx.fillRect(0, 0, 900, 1600);
-    const drawW = 900;
-    const drawH = Math.round((baseCanvas.height / baseCanvas.width) * drawW);
-    outCtx.drawImage(baseCanvas, 0, 0, baseCanvas.width, baseCanvas.height, 0, 48, drawW, drawH);
+    if (mode === 'artistic') {
+      // Foto editorial preenche 100% da altura 9:16 (cover centralizado — ombros/mangas 100% dentro, zero faixa branca)
+      const drawH = 1600;
+      const drawW = Math.round((baseCanvas.width / baseCanvas.height) * drawH);
+      const drawX = Math.round((900 - drawW) / 2);
+      outCtx.drawImage(baseCanvas, 0, 0, baseCanvas.width, baseCanvas.height, drawX, 0, drawW, drawH);
+    } else {
+      // Camiseta técnica centralizada verticalmente sobre fundo contínuo Off-White Marfim (#FEFCF5)
+      const drawW = 900;
+      const drawH = Math.round((baseCanvas.height / baseCanvas.width) * drawW);
+      const drawY = Math.round((1600 - drawH) / 2);
+      outCtx.drawImage(baseCanvas, 0, 0, baseCanvas.width, baseCanvas.height, 0, drawY, drawW, drawH);
+    }
     return outCanvas.toDataURL('image/png');
   };
 
