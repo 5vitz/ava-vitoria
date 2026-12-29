@@ -95,8 +95,10 @@ export async function POST(req: NextRequest) {
         });
         const quadroAssets = vitrineAssets.filter((a) => a.url.toLowerCase().includes('quadro_'));
 
-        // Primeiro os 9:16 (Frente e Costas de todas as cores selecionadas na Grade), depois 1:1 e Quadro A3
-        for (const a of sameStyleVitrine.filter((x) => x.format === '9:16')) pushUrl(a.url);
+        // Primeiro os 3:4 (ou 9:16 em grades antigas) para o Card da Vitrine, depois 1:1 e Quadro A3
+        const sameStyle3x4 = sameStyleVitrine.filter((x) => x.format === '3:4');
+        const sameStyleCard = sameStyle3x4.length > 0 ? sameStyle3x4 : sameStyleVitrine.filter((x) => x.format === '9:16');
+        for (const a of sameStyleCard) pushUrl(a.url);
         for (const a of sameStyleVitrine.filter((x) => x.format === '1:1')) pushUrl(a.url);
         for (const a of otherStyleVitrine.filter((x) => x.format === '1:1')) pushUrl(a.url);
         for (const a of quadroAssets) pushUrl(a.url);

@@ -77,6 +77,7 @@ export default function ProductCard({
 }: ProductCardProps) {
   const [currentIndex, setCurrentIndex] = useState(0);
   const [selectedColor, setSelectedColor] = useState<string>("");
+  const [isHovered, setIsHovered] = useState(false);
   const [isVisibleInViewport, setIsVisibleInViewport] = useState(false);
   const cardRef = useRef<any>(null);
 
@@ -152,7 +153,15 @@ export default function ProductCard({
       return hasColor && (side === "back" ? isBack : !isBack);
     };
 
-    // 1) Prioriza o mesmo estilo da capa (Artístico ou Técnico) em 9:16
+    // 1) Prioriza o mesmo estilo da capa (Artístico ou Técnico) em 3:4 (Vitrine)
+    const exact3x4Idx = imageList.findIndex((u) => {
+      const low = u.toLowerCase();
+      const sameStyle = preferTechnical ? low.includes("mock_") : low.includes("artistic_");
+      return matchesColorAndSide(u) && sameStyle && low.includes("3x4");
+    });
+    if (exact3x4Idx >= 0) return exact3x4Idx;
+
+    // 2) Mesmo estilo em 9:16 (retrocompatibilidade com grades anteriores)
     const exactStyleIdx = imageList.findIndex((u) => {
       const low = u.toLowerCase();
       const sameStyle = preferTechnical ? low.includes("mock_") : low.includes("artistic_");
@@ -160,7 +169,7 @@ export default function ProductCard({
     });
     if (exactStyleIdx >= 0) return exactStyleIdx;
 
-    // 2) Mesmo estilo em qualquer formato
+    // 3) Mesmo estilo em qualquer formato
     const styleIdx = imageList.findIndex((u) => {
       const low = u.toLowerCase();
       const sameStyle = preferTechnical ? low.includes("mock_") : low.includes("artistic_");
@@ -168,7 +177,7 @@ export default function ProductCard({
     });
     if (styleIdx >= 0) return styleIdx;
 
-    // 3) Qualquer imagem da cor/lado
+    // 4) Qualquer imagem da cor/lado
     return imageList.findIndex(matchesColorAndSide);
   };
 
@@ -183,26 +192,34 @@ export default function ProductCard({
     }
   };
 
-  const handleMouseEnter = () => {
+  const resolveHoverBackIndex = (): number => {
     if (selectedColor) {
-      const backIdx = findImageIndexForColor(selectedColor, "back");
-      if (backIdx >= 0) setCurrentIndex(backIdx);
-      return;
+      return findImageIndexForColor(selectedColor, "back");
     }
     if (currentIndex === 0 && imageList.length >= 2) {
-      // Se existir Costas da cor da capa #0, mostra ela; senão mostra a imagem #1
       const coverColor = product.colors?.[0];
       const backIdx = coverColor ? findImageIndexForColor(coverColor, "back") : -1;
-      setCurrentIndex(backIdx >= 0 ? backIdx : 1);
+      return backIdx >= 0 ? backIdx : 1;
     }
+    return -1;
+  };
+
+  const hoverBackIdx = resolveHoverBackIndex();
+  const hoverBackImgUrl =
+    hoverBackIdx >= 0 && hoverBackIdx !== currentIndex ? imageList[hoverBackIdx] : null;
+  const showHoverBack = isHovered && Boolean(hoverBackImgUrl);
+
+  const handleMouseEnter = () => {
+    setIsHovered(true);
   };
 
   const handleMouseLeave = () => {
+    setIsHovered(false);
     if (selectedColor) {
       const frontIdx = findImageIndexForColor(selectedColor, "front");
       if (frontIdx >= 0) setCurrentIndex(frontIdx);
     } else {
-      setCurrentIndex(0); // Retorna automaticamente para a 1ª imagem (capa da frente)
+      setCurrentIndex(0);
     }
     onStopInspect?.();
   };
@@ -217,15 +234,25 @@ export default function ProductCard({
 
   const carouselContent = (
     <div className={styles.carouselContainer}>
-      {/* Imagem Ativa do Carrossel */}
+      {/* Imagem Ativa do Carrossel (Frente) */}
       <Image
         src={currentImgUrl}
         alt={`${product.name} - Imagem ${currentIndex + 1}`}
         fill
         sizes="(max-width: 768px) 100vw, (max-width: 1024px) 50vw, 33vw"
-        className={styles.image}
+        className={`${styles.image} ${showHoverBack ? styles.frontHiddenOnHover : ""}`}
         priority={currentIndex === 0}
       />
+      {/* Camada de Costas para crossfade suave no hover sem pulo */}
+      {hoverBackImgUrl && (
+        <Image
+          src={hoverBackImgUrl}
+          alt={`${product.name} - Costas`}
+          fill
+          sizes="(max-width: 768px) 100vw, (max-width: 1024px) 50vw, 33vw"
+          className={`${styles.hoverBackImage} ${showHoverBack ? styles.hoverBackVisible : ""}`}
+        />
+      )}
 
       {/* Setas de Navegação Lateral (se houver mais de 1 imagem) */}
       {imageList.length > 1 && (
@@ -310,7 +337,7 @@ export default function ProductCard({
           <span className={styles.price}>
             R$ {Number(product.price).toFixed(2)}
           </span>
-          {product.colors && product.colors.length > 1 && (
+          {product.colors && product.colors.length >= 1 && (
             <div
               style={{ display: "inline-flex", alignItems: "center", gap: "5px" }}
               onClick={(e) => {

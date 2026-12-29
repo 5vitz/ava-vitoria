@@ -63,15 +63,7 @@ export async function createProductCard(collectionId: string, cardType = 1, targ
       },
     });
 
-    // Criar uma variante padrão (ex: tamanho M, cor Preto) com estoque 0 para integridade de checkout
-    await tx.stockVariant.create({
-      data: {
-        product_id: product.id,
-        size: "M",
-        color: "Preto",
-        quantity: 0,
-      },
-    });
+    // Sem variantes legadas falsas (Branco/Preto): as cores reais entram via Grade (Ponte 1-Clique) ou configuração explícita do produto.
 
     return product;
   });

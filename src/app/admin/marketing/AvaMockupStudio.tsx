@@ -3433,12 +3433,12 @@ export default function AvaMockupStudio({
     return outCanvas.toDataURL('image/png');
   };
 
-  // Exporta Mockup padronizado: 9:16 (Vitrine) ou 1:1 (Tela de Compra) para Técnico ou Artístico
+  // Exporta Mockup padronizado: 3:4 (Biblioteca / Vitrine & Feed), 9:16 (Atelier / Stories & Reels) ou 1:1 (Tela de Compra)
   const renderStandardMockupDataUrl = (
     colorHex: string,
     side: 'front' | 'back',
     mode: 'technical' | 'artistic',
-    aspect: '9:16' | '1:1',
+    aspect: '3:4' | '9:16' | '1:1',
     colorCode?: string
   ): string => {
     const baseCanvas = document.createElement('canvas');
@@ -3480,7 +3480,19 @@ export default function AvaMockupStudio({
       return outCanvas.toDataURL('image/png');
     }
 
-    // 9:16 Vitrine (900×1600) — fundo totalmente branco (#FFFFFF) sem faixa morta
+    if (aspect === '3:4') {
+      // 3:4 Biblioteca / Card Vitrine & Feed Instagram (900×1200) — proporção nativa do palco (1200×1600), zero espaço morto
+      outCanvas.width = 900;
+      outCanvas.height = 1200;
+      const outCtx = outCanvas.getContext('2d');
+      if (!outCtx) return '';
+      outCtx.fillStyle = '#FFFFFF';
+      outCtx.fillRect(0, 0, 900, 1200);
+      outCtx.drawImage(baseCanvas, 0, 0, baseCanvas.width, baseCanvas.height, 0, 0, 900, 1200);
+      return outCanvas.toDataURL('image/png');
+    }
+
+    // 9:16 Atelier / Instagram Stories & Reels (900×1600) — fundo totalmente branco (#FFFFFF) sem faixa morta
     outCanvas.width = 900;
     outCanvas.height = 1600;
     const outCtx = outCanvas.getContext('2d');
@@ -3626,11 +3638,20 @@ export default function AvaMockupStudio({
     return out.toDataURL('image/png');
   };
 
-  const uploadMediaPng = async (dataUrl: string, prefix: string): Promise<string> => {
+  const uploadMediaPng = async (
+    dataUrl: string,
+    prefix: string,
+    folder?: string
+  ): Promise<string> => {
     const res = await fetch('/api/admin/product-grid', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: 'UPLOAD_MEDIA', dataUrl, prefix }),
+      body: JSON.stringify({
+        action: 'UPLOAD_MEDIA',
+        dataUrl,
+        prefix,
+        ...(folder ? { folder } : {}),
+      }),
     });
     const data = await res.json();
     if (!data.success || !data.url) {
@@ -3661,8 +3682,16 @@ export default function AvaMockupStudio({
 
     setSavingGrid(true);
     setStatusMsg(
-      `Exportando gabarito ${supplierTemplate.shortName} ${supplierTemplate.dpi} DPI + Mockups 9:16 (Vitrine), 1:1 (Compra) e Visão Quadro...`
+      `Exportando ${supplierTemplate.shortName} ${supplierTemplate.dpi} DPI (Produção) + 3:4 & 1:1 (Biblioteca) + 9:16 (Atelier/Instagram)...`
     );
+
+    const codeSlug = (artworkCode || 'ava')
+      .toLowerCase()
+      .replace(/[^a-z0-9_-]/g, '')
+      .slice(0, 24) || 'ava';
+    const r2ProdFolder = `05-grade/${codeSlug}/producao`;
+    const r2BibFolder = `05-grade/${codeSlug}/biblioteca`;
+    const r2AtelierFolder = `05-grade/${codeSlug}/atelier`;
 
     try {
       const designCache = new Map<string, { front: string; back?: string }>();
@@ -3680,10 +3709,10 @@ export default function AvaMockupStudio({
         const backDesignDataUrl = renderDesignPngDataUrl('back', profile, colorHex);
 
         const front = frontDesignDataUrl
-          ? await uploadMediaPng(frontDesignDataUrl, `design_front_${artworkCode}_${cacheKey.toLowerCase()}`)
+          ? await uploadMediaPng(frontDesignDataUrl, `design_front_${artworkCode}_${cacheKey.toLowerCase()}`, r2ProdFolder)
           : artworkImageUrl;
         const back = backDesignDataUrl
-          ? await uploadMediaPng(backDesignDataUrl, `design_back_${artworkCode}_${cacheKey.toLowerCase()}`)
+          ? await uploadMediaPng(backDesignDataUrl, `design_back_${artworkCode}_${cacheKey.toLowerCase()}`, r2ProdFolder)
           : undefined;
 
         const pair = { front, back };
@@ -3696,7 +3725,7 @@ export default function AvaMockupStudio({
       try {
         const quadroData = renderQuadro1x1DataUrl(activeSide);
         if (quadroData) {
-          quadro1x1Url = await uploadMediaPng(quadroData, `quadro_1x1_${artworkCode}`);
+          quadro1x1Url = await uploadMediaPng(quadroData, `quadro_1x1_${artworkCode}`, r2BibFolder);
         }
       } catch {
         // opcional
@@ -3742,35 +3771,57 @@ export default function AvaMockupStudio({
         const profile = resolveProfileForColor(color.hex);
         const designs = await getUploadedDesignsForProfile(profile, color.hex);
 
+        const mockFront3x4 = renderStandardMockupDataUrl(color.hex, 'front', 'technical', '3:4', color.code);
         const mockFront9x16 = renderStandardMockupDataUrl(color.hex, 'front', 'technical', '9:16', color.code);
         const mockFront1x1 = renderStandardMockupDataUrl(color.hex, 'front', 'technical', '1:1', color.code);
+        const artFront3x4 = renderStandardMockupDataUrl(color.hex, 'front', 'artistic', '3:4', color.code);
         const artFront9x16 = renderStandardMockupDataUrl(color.hex, 'front', 'artistic', '9:16', color.code);
         const artFront1x1 = renderStandardMockupDataUrl(color.hex, 'front', 'artistic', '1:1', color.code);
 
-        const [mockupFrontUrl, mockupFront1x1Url, artisticFront9x16Url, artisticFront1x1Url] =
-          await Promise.all([
-            uploadMediaPng(mockFront9x16, `mock_front_9x16_${artworkCode}_${color.code}`),
-            uploadMediaPng(mockFront1x1, `mock_front_1x1_${artworkCode}_${color.code}`),
-            uploadMediaPng(artFront9x16, `artistic_front_9x16_${artworkCode}_${color.code}`),
-            uploadMediaPng(artFront1x1, `artistic_front_1x1_${artworkCode}_${color.code}`),
-          ]);
+        const [
+          mockupFront3x4Url,
+          mockupFrontUrl,
+          mockupFront1x1Url,
+          artisticFront3x4Url,
+          artisticFront9x16Url,
+          artisticFront1x1Url,
+        ] = await Promise.all([
+          uploadMediaPng(mockFront3x4, `mock_front_3x4_${artworkCode}_${color.code}`, r2BibFolder),
+          uploadMediaPng(mockFront9x16, `mock_front_9x16_${artworkCode}_${color.code}`, r2AtelierFolder),
+          uploadMediaPng(mockFront1x1, `mock_front_1x1_${artworkCode}_${color.code}`, r2BibFolder),
+          uploadMediaPng(artFront3x4, `artistic_front_3x4_${artworkCode}_${color.code}`, r2BibFolder),
+          uploadMediaPng(artFront9x16, `artistic_front_9x16_${artworkCode}_${color.code}`, r2AtelierFolder),
+          uploadMediaPng(artFront1x1, `artistic_front_1x1_${artworkCode}_${color.code}`, r2BibFolder),
+        ]);
 
+        let mockupBack3x4Url: string | undefined;
         let mockupBackUrl: string | undefined;
         let mockupBack1x1Url: string | undefined;
+        let artisticBack3x4Url: string | undefined;
         let artisticBack9x16Url: string | undefined;
         let artisticBack1x1Url: string | undefined;
         if (hasBackAnything) {
+          const mockBack3x4 = renderStandardMockupDataUrl(color.hex, 'back', 'technical', '3:4', color.code);
           const mockBack9x16 = renderStandardMockupDataUrl(color.hex, 'back', 'technical', '9:16', color.code);
           const mockBack1x1 = renderStandardMockupDataUrl(color.hex, 'back', 'technical', '1:1', color.code);
+          const artBack3x4 = renderStandardMockupDataUrl(color.hex, 'back', 'artistic', '3:4', color.code);
           const artBack9x16 = renderStandardMockupDataUrl(color.hex, 'back', 'artistic', '9:16', color.code);
           const artBack1x1 = renderStandardMockupDataUrl(color.hex, 'back', 'artistic', '1:1', color.code);
-          [mockupBackUrl, mockupBack1x1Url, artisticBack9x16Url, artisticBack1x1Url] =
-            await Promise.all([
-              uploadMediaPng(mockBack9x16, `mock_back_9x16_${artworkCode}_${color.code}`),
-              uploadMediaPng(mockBack1x1, `mock_back_1x1_${artworkCode}_${color.code}`),
-              uploadMediaPng(artBack9x16, `artistic_back_9x16_${artworkCode}_${color.code}`),
-              uploadMediaPng(artBack1x1, `artistic_back_1x1_${artworkCode}_${color.code}`),
-            ]);
+          [
+            mockupBack3x4Url,
+            mockupBackUrl,
+            mockupBack1x1Url,
+            artisticBack3x4Url,
+            artisticBack9x16Url,
+            artisticBack1x1Url,
+          ] = await Promise.all([
+            uploadMediaPng(mockBack3x4, `mock_back_3x4_${artworkCode}_${color.code}`, r2BibFolder),
+            uploadMediaPng(mockBack9x16, `mock_back_9x16_${artworkCode}_${color.code}`, r2AtelierFolder),
+            uploadMediaPng(mockBack1x1, `mock_back_1x1_${artworkCode}_${color.code}`, r2BibFolder),
+            uploadMediaPng(artBack3x4, `artistic_back_3x4_${artworkCode}_${color.code}`, r2BibFolder),
+            uploadMediaPng(artBack9x16, `artistic_back_9x16_${artworkCode}_${color.code}`, r2AtelierFolder),
+            uploadMediaPng(artBack1x1, `artistic_back_1x1_${artworkCode}_${color.code}`, r2BibFolder),
+          ]);
         }
 
         for (const size of selectedSizes) {
@@ -3802,14 +3853,18 @@ export default function AvaMockupStudio({
             designBackUrl: designs.back,
             mockupFrontUrl,
             mockupBackUrl,
+            mockupFront3x4Url,
+            mockupBack3x4Url,
             mockupFront1x1Url,
             mockupBack1x1Url,
             artisticFront9x16Url,
+            artisticFront3x4Url,
             artisticFront1x1Url,
             artisticBack9x16Url,
+            artisticBack3x4Url,
             artisticBack1x1Url,
             quadro1x1Url,
-            vitrineMockupUrl: artisticFront9x16Url,
+            vitrineMockupUrl: artisticFront3x4Url || artisticFront9x16Url,
             artVariantProfile: profile,
             sha256Hash,
             juridicoStatus,

@@ -55,6 +55,7 @@ export default function MediaLibraryClient({
   const [zoomedAsset, setZoomedAsset] = useState<MediaAsset | null>(null);
   const [foldersList, setFoldersList] = useState<CollectionMediaFolderEntry[]>(collectionFolders);
   const [deletingFolderId, setDeletingFolderId] = useState<string | null>(null);
+  const [publishingFolderKey, setPublishingFolderKey] = useState<string | null>(null);
   const [resettingStudio, setResettingStudio] = useState(false);
   const [folderSubtabById, setFolderSubtabById] = useState<Record<string, "atelier" | "vitrine" | "producao">>({});
   const [feedback, setFeedback] = useState<{ type: "success" | "error" | null; message: string }>({
@@ -478,6 +479,35 @@ export default function MediaLibraryClient({
           }
         };
 
+        const handlePublishFolderToVitrine = async (
+          folder: CollectionMediaFolderEntry,
+          style: "artistic" | "technical"
+        ) => {
+          const busyKey = `${folder.id}:${style}`;
+          setPublishingFolderKey(busyKey);
+          try {
+            const res = await fetch("/api/admin/product-grid", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                action: "PUBLISH_FOLDER_TO_VITRINE",
+                folderId: folder.id,
+                style,
+                collectionId: filterCollectionId !== "Todos" ? filterCollectionId : undefined,
+              }),
+            });
+            const data = await res.json();
+            if (!res.ok || !data.success) {
+              throw new Error(data.error || "Erro ao enviar para a Vitrine.");
+            }
+            triggerFeedback("success", data.message || "Card enviado para a Vitrine!");
+          } catch (err: any) {
+            triggerFeedback("error", err?.message || "Erro ao enviar para a Vitrine.");
+          } finally {
+            setPublishingFolderKey(null);
+          }
+        };
+
         const handleDeleteFolderAsset = async (
           folder: CollectionMediaFolderEntry,
           subtab: "atelier" | "vitrine" | "producao",
@@ -563,8 +593,8 @@ export default function MediaLibraryClient({
                       <div style={{ display: "inline-flex", gap: "6px", flexWrap: "wrap" }}>
                         {(
                           [
-                            { key: "atelier", label: `Atelier · Mockups (${atelierAssets.length})` },
-                            { key: "vitrine", label: `Vitrine · Card (${vitrineAssets.length})` },
+                            { key: "atelier", label: `Atelier · Instagram (${atelierAssets.length})` },
+                            { key: "vitrine", label: `Biblioteca (${vitrineAssets.length})` },
                             { key: "producao", label: `Produção · Dimona (${producaoAssets.length})` },
                           ] as const
                         ).map((t) => {
@@ -592,6 +622,44 @@ export default function MediaLibraryClient({
                             </button>
                           );
                         })}
+                        <button
+                          type="button"
+                          disabled={publishingFolderKey !== null}
+                          onClick={() => void handlePublishFolderToVitrine(folder, "artistic")}
+                          style={{
+                            padding: "5px 10px",
+                            fontSize: "11px",
+                            fontWeight: 700,
+                            cursor: publishingFolderKey ? "wait" : "pointer",
+                            border: "1px solid #18181B",
+                            background: "#18181B",
+                            color: "#FEFCF5",
+                          }}
+                          title="Cria ou atualiza automaticamente o Card na Vitrine abrindo no Artístico com todas as bolinhas de cores selecionadas na Grade"
+                        >
+                          {publishingFolderKey === `${folder.id}:artistic`
+                            ? "Enviando..."
+                            : "⚡ Vitrine (Artístico)"}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={publishingFolderKey !== null}
+                          onClick={() => void handlePublishFolderToVitrine(folder, "technical")}
+                          style={{
+                            padding: "5px 10px",
+                            fontSize: "11px",
+                            fontWeight: 700,
+                            cursor: publishingFolderKey ? "wait" : "pointer",
+                            border: "1px solid #18181B",
+                            background: "#FFFFFF",
+                            color: "#18181B",
+                          }}
+                          title="Cria ou atualiza automaticamente o Card na Vitrine abrindo no Técnico com todas as bolinhas de cores selecionadas na Grade"
+                        >
+                          {publishingFolderKey === `${folder.id}:technical`
+                            ? "Enviando..."
+                            : "⚡ Vitrine (Técnico)"}
+                        </button>
                         <button
                           type="button"
                           disabled={deletingFolderId === folder.id}

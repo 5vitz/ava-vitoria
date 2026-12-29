@@ -50,13 +50,17 @@ export interface ProductGridItem {
   avaCode: string;            // Cód. AVA interno (sku)
   designFrontUrl: string;     // URL pública HTTPS da arte 300 DPI Frente (designs[0])
   designBackUrl?: string;     // URL pública HTTPS da arte 300 DPI Costas (designs[1])
-  mockupFrontUrl: string;     // URL pública HTTPS do mockup Técnico Frente 9:16 (Vitrine + Fábrica mocks[0])
-  mockupBackUrl?: string;     // URL pública HTTPS do mockup Técnico Costas 9:16 (Vitrine + Fábrica mocks[1])
+  mockupFrontUrl: string;     // URL pública HTTPS do mockup Técnico Frente 9:16 (Atelier / Instagram + Fábrica mocks[0])
+  mockupBackUrl?: string;     // URL pública HTTPS do mockup Técnico Costas 9:16 (Atelier / Instagram + Fábrica mocks[1])
+  mockupFront3x4Url?: string; // Mockup Técnico Frente 3:4 (Biblioteca / Card Vitrine)
+  mockupBack3x4Url?: string;  // Mockup Técnico Costas 3:4 (Biblioteca / Card Vitrine)
   mockupFront1x1Url?: string; // Mockup Técnico Frente 1:1 (Tela de Compra)
   mockupBack1x1Url?: string;  // Mockup Técnico Costas 1:1 (Tela de Compra)
-  artisticFront9x16Url?: string; // Mockup Artístico Frente 9:16 (Vitrine hover)
+  artisticFront9x16Url?: string; // Mockup Artístico Frente 9:16 (Atelier / Stories & Reels Instagram)
+  artisticFront3x4Url?: string;  // Mockup Artístico Frente 3:4 (Biblioteca / Card Vitrine & Feed)
   artisticFront1x1Url?: string;  // Mockup Artístico Frente 1:1 (Tela de Compra)
-  artisticBack9x16Url?: string;  // Mockup Artístico Costas 9:16 (Vitrine)
+  artisticBack9x16Url?: string;  // Mockup Artístico Costas 9:16 (Atelier / Stories & Reels Instagram)
+  artisticBack3x4Url?: string;   // Mockup Artístico Costas 3:4 (Biblioteca / Card Vitrine & Feed)
   artisticBack1x1Url?: string;   // Mockup Artístico Costas 1:1 (Tela de Compra)
   quadro1x1Url?: string;         // Visão Quadro A3 em destaque 1:1 (Tela de Compra)
   vitrineMockupUrl?: string;  // URL pública HTTPS do Mockup Editorial (Modelo vestindo — Vitrine / Instagram)
@@ -117,7 +121,7 @@ export interface CollectionMediaFolderEntry {
         sizes: string[];
         dimonaSkus: Array<{ colorName: string; size: string; dimonaSkuId: string; avaCode: string }>;
       };
-      assets: Array<{ label: string; url: string; colorName: string; format: '9:16' | '1:1' }>;
+      assets: Array<{ label: string; url: string; colorName: string; format: '3:4' | '9:16' | '1:1' }>;
     };
     atelier: {
       label: string;

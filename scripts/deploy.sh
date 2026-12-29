@@ -173,6 +173,7 @@ ENV
   pm2 restart ava-vitoria --update-env || pm2 start npm --name "ava-vitoria" -- start || {
       echo "❌ ERRO: Falha ao gerenciar processo PM2!"; exit 1;
   }
+  pm2 save || true
 
   # Aguarda o Next.js responder na porta 3000 antes de abrir o navegador (evita 502 Bad Gateway)
   echo "⏳ Aguardando servidor Next.js ficar online..."

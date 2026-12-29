@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { revalidatePath } from 'next/cache';
 import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
@@ -73,15 +74,27 @@ function buildMediaLibraryEntriesFromGrid(items: ProductGridItem[]): CollectionM
       if (it.designBackUrl) {
         pushUnique('P', prodAssets, { label: 'Arte A3 300 DPI (Costas)', url: it.designBackUrl, colorName: it.colorName, side: 'back' });
       }
+      if (it.mockupFront3x4Url) {
+        pushUnique('P', prodAssets, { label: 'Mockup Técnico (Frente)', url: it.mockupFront3x4Url, colorName: it.colorName, side: 'front' });
+        pushUnique('V', vitrineAssets, { label: 'Biblioteca Técnico 3:4 (Frente)', url: it.mockupFront3x4Url, colorName: it.colorName, format: '3:4' });
+      }
       if (it.mockupFrontUrl) {
-        pushUnique('P', prodAssets, { label: 'Mockup Técnico (Frente)', url: it.mockupFrontUrl, colorName: it.colorName, side: 'front' });
-        pushUnique('V', vitrineAssets, { label: 'Vitrine Técnico 9:16 (Frente)', url: it.mockupFrontUrl, colorName: it.colorName, format: '9:16' });
-        pushUnique('A', atelierAssets, { label: 'Mockup Técnico 9:16 (Frente)', url: it.mockupFrontUrl, colorName: it.colorName, side: 'front' });
+        if (!it.mockupFront3x4Url) {
+          pushUnique('P', prodAssets, { label: 'Mockup Técnico (Frente)', url: it.mockupFrontUrl, colorName: it.colorName, side: 'front' });
+          pushUnique('V', vitrineAssets, { label: 'Biblioteca Técnico 9:16 (Frente)', url: it.mockupFrontUrl, colorName: it.colorName, format: '9:16' });
+        }
+        pushUnique('A', atelierAssets, { label: 'Atelier Técnico 9:16 (Frente)', url: it.mockupFrontUrl, colorName: it.colorName, side: 'front' });
+      }
+      if (it.mockupBack3x4Url) {
+        pushUnique('P', prodAssets, { label: 'Mockup Técnico (Costas)', url: it.mockupBack3x4Url, colorName: it.colorName, side: 'back' });
+        pushUnique('V', vitrineAssets, { label: 'Biblioteca Técnico 3:4 (Costas)', url: it.mockupBack3x4Url, colorName: it.colorName, format: '3:4' });
       }
       if (it.mockupBackUrl) {
-        pushUnique('P', prodAssets, { label: 'Mockup Técnico (Costas)', url: it.mockupBackUrl, colorName: it.colorName, side: 'back' });
-        pushUnique('V', vitrineAssets, { label: 'Vitrine Técnico 9:16 (Costas)', url: it.mockupBackUrl, colorName: it.colorName, format: '9:16' });
-        pushUnique('A', atelierAssets, { label: 'Mockup Técnico 9:16 (Costas)', url: it.mockupBackUrl, colorName: it.colorName, side: 'back' });
+        if (!it.mockupBack3x4Url) {
+          pushUnique('P', prodAssets, { label: 'Mockup Técnico (Costas)', url: it.mockupBackUrl, colorName: it.colorName, side: 'back' });
+          pushUnique('V', vitrineAssets, { label: 'Biblioteca Técnico 9:16 (Costas)', url: it.mockupBackUrl, colorName: it.colorName, format: '9:16' });
+        }
+        pushUnique('A', atelierAssets, { label: 'Atelier Técnico 9:16 (Costas)', url: it.mockupBackUrl, colorName: it.colorName, side: 'back' });
       }
       if (it.mockupFront1x1Url) {
         pushUnique('V', vitrineAssets, { label: 'Compra Técnico 1:1 (Frente)', url: it.mockupFront1x1Url, colorName: it.colorName, format: '1:1' });
@@ -89,16 +102,26 @@ function buildMediaLibraryEntriesFromGrid(items: ProductGridItem[]): CollectionM
       if (it.mockupBack1x1Url) {
         pushUnique('V', vitrineAssets, { label: 'Compra Técnico 1:1 (Costas)', url: it.mockupBack1x1Url, colorName: it.colorName, format: '1:1' });
       }
+      if (it.artisticFront3x4Url) {
+        pushUnique('V', vitrineAssets, { label: 'Biblioteca Artístico 3:4 (Frente)', url: it.artisticFront3x4Url, colorName: it.colorName, format: '3:4' });
+      }
       if (it.artisticFront9x16Url) {
-        pushUnique('V', vitrineAssets, { label: 'Vitrine Artístico 9:16 (Frente)', url: it.artisticFront9x16Url, colorName: it.colorName, format: '9:16' });
-        pushUnique('A', atelierAssets, { label: 'Mockup Artístico 9:16 (Frente)', url: it.artisticFront9x16Url, colorName: it.colorName, side: 'front' });
+        if (!it.artisticFront3x4Url) {
+          pushUnique('V', vitrineAssets, { label: 'Biblioteca Artístico 9:16 (Frente)', url: it.artisticFront9x16Url, colorName: it.colorName, format: '9:16' });
+        }
+        pushUnique('A', atelierAssets, { label: 'Atelier Artístico 9:16 (Frente)', url: it.artisticFront9x16Url, colorName: it.colorName, side: 'front' });
       }
       if (it.artisticFront1x1Url) {
         pushUnique('V', vitrineAssets, { label: 'Compra Artístico 1:1 (Frente)', url: it.artisticFront1x1Url, colorName: it.colorName, format: '1:1' });
       }
+      if (it.artisticBack3x4Url) {
+        pushUnique('V', vitrineAssets, { label: 'Biblioteca Artístico 3:4 (Costas)', url: it.artisticBack3x4Url, colorName: it.colorName, format: '3:4' });
+      }
       if (it.artisticBack9x16Url) {
-        pushUnique('V', vitrineAssets, { label: 'Vitrine Artístico 9:16 (Costas)', url: it.artisticBack9x16Url, colorName: it.colorName, format: '9:16' });
-        pushUnique('A', atelierAssets, { label: 'Mockup Artístico 9:16 (Costas)', url: it.artisticBack9x16Url, colorName: it.colorName, side: 'back' });
+        if (!it.artisticBack3x4Url) {
+          pushUnique('V', vitrineAssets, { label: 'Biblioteca Artístico 9:16 (Costas)', url: it.artisticBack9x16Url, colorName: it.colorName, format: '9:16' });
+        }
+        pushUnique('A', atelierAssets, { label: 'Atelier Artístico 9:16 (Costas)', url: it.artisticBack9x16Url, colorName: it.colorName, side: 'back' });
       }
       if (it.artisticBack1x1Url) {
         pushUnique('V', vitrineAssets, { label: 'Compra Artístico 1:1 (Costas)', url: it.artisticBack1x1Url, colorName: it.colorName, format: '1:1' });
@@ -138,7 +161,7 @@ function buildMediaLibraryEntriesFromGrid(items: ProductGridItem[]): CollectionM
           })),
         },
         vitrine: {
-          label: 'Vitrine (Card)',
+          label: 'Biblioteca',
           cardData: {
             name: artworkTitle,
             artworkCode,
@@ -273,7 +296,7 @@ export interface SavedAppliedMockup {
   removeLightBg: boolean;
   invertDarkBgArt: boolean;
   previewThumbUrl?: string;
-  stage?: 'intermediate' | 'final';
+  stage?: 'intermediate' | 'final' | 'applied';
   savedAt: string;
 }
 
@@ -826,13 +849,26 @@ export async function POST(req: NextRequest) {
       const shortHash = sha256.slice(0, 10);
       const filename = `${prefix || 'ava'}_${Date.now()}_${shortHash}.${ext}`;
       const isInitialArt = /^(art|art300dpi)_/i.test(filename);
-      const r2Folder = /^(art|art300dpi|typo)_/i.test(filename)
-        ? '01-inicial'
-        : /^(blockchain|factory|final)_/i.test(filename)
-          ? '03-final'
-          : /^(mockup|artistic|quadro|lookbook)_/i.test(filename)
-            ? '04-grade'
-            : 'studio';
+      const explicitFolder =
+        typeof body?.folder === 'string'
+          ? body.folder
+              .trim()
+              .replace(/^\/+|\/+$/g, '')
+              .replace(/[^a-zA-Z0-9/_-]/g, '')
+          : '';
+      const r2Folder =
+        explicitFolder ||
+        (/^(art|art300dpi|typo)_/i.test(filename)
+          ? '01-inicial'
+          : /^(intermediaria)_/i.test(filename)
+            ? '02-intermediaria'
+            : /^(blockchain|factory|final)_/i.test(filename)
+              ? '03-final'
+              : /^(aplicada)_/i.test(filename)
+                ? '04-aplicada'
+                : /^(design|mock|mockup|artistic|quadro|lookbook)_/i.test(filename)
+                  ? '05-grade'
+                  : 'studio');
 
       const uploaded = await uploadMediaToStorage({
         storeId: 'ava',
@@ -1164,8 +1200,12 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ success: false, error: 'Dados da Arte Aplicada inválidos.' }, { status: 400 });
       }
 
-      const stage: 'intermediate' | 'final' =
-        preset.stage === 'intermediate' ? 'intermediate' : 'final';
+      const stage: 'intermediate' | 'final' | 'applied' =
+        preset.stage === 'intermediate'
+          ? 'intermediate'
+          : preset.stage === 'applied'
+            ? 'applied'
+            : 'final';
 
       let previewThumbUrl: string | undefined =
         typeof preset.previewThumbUrl === 'string' ? preset.previewThumbUrl : undefined;
@@ -1180,8 +1220,18 @@ export async function POST(req: NextRequest) {
             .toLowerCase()
             .replace(/[^a-z0-9_-]/g, '')
             .slice(0, 16);
-          const stageFolder = stage === 'intermediate' ? '02-intermediaria' : '03-final';
-          const stagePrefix = stage === 'intermediate' ? 'intermediaria' : 'final';
+          const stageFolder =
+            stage === 'intermediate'
+              ? '02-intermediaria'
+              : stage === 'applied'
+                ? '04-aplicada'
+                : '03-final';
+          const stagePrefix =
+            stage === 'intermediate'
+              ? 'intermediaria'
+              : stage === 'applied'
+                ? 'aplicada'
+                : 'final';
           const filename = `${stagePrefix}_${codeSlug}_${Date.now()}_${shortHash}.png`;
           const uploadedThumb = await uploadMediaToStorage({
             storeId: 'ava',
@@ -1602,6 +1652,212 @@ export async function POST(req: NextRequest) {
         localRemoved,
         folders: [],
         message: `Tudo zerado! (${deletedAllMedia.count} mídia(s) da Biblioteca, ${r2Result.publicDeleted + r2Result.privateDeleted} no R2). Contador reiniciado em A001.`,
+      });
+    }
+
+    // 12. Enviar Pasta da Grade diretamente para a Vitrine (Cria ou Atualiza Card completo com Bolinhas de Cores)
+    if (action === 'PUBLISH_FOLDER_TO_VITRINE') {
+      const folderId = String(body?.folderId || '').trim();
+      const style: 'artistic' | 'technical' =
+        body?.style === 'technical' ? 'technical' : 'artistic';
+      const requestedCollectionId =
+        typeof body?.collectionId === 'string' && body.collectionId.trim() && body.collectionId !== 'Todos'
+          ? body.collectionId.trim()
+          : null;
+
+      if (!folderId) {
+        return NextResponse.json({ success: false, error: 'folderId é obrigatório.' }, { status: 400 });
+      }
+
+      const libRow = await prisma.siteSettings.findUnique({
+        where: { config_key: MEDIA_LIBRARY_KEY },
+      });
+      const folders: CollectionMediaFolderEntry[] = Array.isArray(libRow?.config_value)
+        ? (libRow.config_value as unknown as CollectionMediaFolderEntry[])
+        : [];
+      const folder = folders.find((f) => f.id === folderId);
+      if (!folder) {
+        return NextResponse.json({ success: false, error: 'Pasta da Grade não encontrada.' }, { status: 404 });
+      }
+
+      const cardData = folder.subfolders.vitrine.cardData;
+      const vitrineAssets = folder.subfolders.vitrine.assets || [];
+      const producaoAssets = folder.subfolders.producao.assets || [];
+
+      // Resolve a coleção de destino no PostgreSQL
+      let targetCollectionId = requestedCollectionId;
+      if (!targetCollectionId) {
+        const allCols = await prisma.collection.findMany({ orderBy: { created_at: 'desc' } });
+        const byName = allCols.find(
+          (c) => c.name.trim().toLowerCase() === (folder.collectionName || '').trim().toLowerCase()
+        );
+        if (byName) {
+          targetCollectionId = byName.id;
+        } else {
+          const activeRow = await prisma.siteSettings.findUnique({
+            where: { config_key: 'active_collection' },
+          });
+          targetCollectionId = (activeRow?.config_value as any)?.collection_id || allCols[0]?.id || null;
+        }
+      }
+
+      const preferTechnical = style === 'technical';
+      const orderedUrls: string[] = [];
+      const pushUrl = (u?: string) => {
+        if (!u) return;
+        const clean = u.trim();
+        if (clean && !orderedUrls.includes(clean)) orderedUrls.push(clean);
+      };
+
+      const sameStyle = vitrineAssets.filter((a) => {
+        const low = a.url.toLowerCase();
+        if (low.includes('quadro_')) return false;
+        return preferTechnical ? low.includes('mock_') : low.includes('artistic_');
+      });
+      const otherStyle = vitrineAssets.filter((a) => {
+        const low = a.url.toLowerCase();
+        if (low.includes('quadro_')) return false;
+        return preferTechnical ? low.includes('artistic_') : low.includes('mock_');
+      });
+      const quadroAssets = vitrineAssets.filter((a) => a.url.toLowerCase().includes('quadro_'));
+
+      // Ordenação: 1) Frente/Costas 3:4 (ou 9:16 em grades antigas) do estilo escolhido; 2) 1:1 do estilo escolhido; 3) 1:1 do outro estilo; 4) Quadro A3
+      const sameStyle3x4 = sameStyle.filter((x) => x.format === '3:4');
+      const sameStyleCard = sameStyle3x4.length > 0 ? sameStyle3x4 : sameStyle.filter((x) => x.format === '9:16');
+      for (const a of sameStyleCard) pushUrl(a.url);
+      for (const a of sameStyle.filter((x) => x.format === '1:1')) pushUrl(a.url);
+      for (const a of otherStyle.filter((x) => x.format === '1:1')) pushUrl(a.url);
+      for (const a of quadroAssets) pushUrl(a.url);
+
+      const designFront = producaoAssets.find((a) => a.label.includes('Arte A3') && a.side === 'front')?.url;
+      const designBack = producaoAssets.find((a) => a.label.includes('Arte A3') && a.side === 'back')?.url;
+
+      const artName = (cardData.name || folder.artworkTitle || folder.artworkCode).trim();
+      const artCode = (cardData.artworkCode || folder.artworkCode).trim().toUpperCase();
+      const slugBase = artName
+        .toLowerCase()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-+|-+$/g, '') || 'produto-ava';
+
+      // Procura se já existe um card na coleção para esta Arte (por sku_master ou nome)
+      const existingProducts = await prisma.product.findMany({
+        where: targetCollectionId ? { collection_id: targetCollectionId } : {},
+        select: { id: true, name: true, slug: true, sku_master: true },
+      });
+      const existing = existingProducts.find(
+        (p) =>
+          (p.sku_master && p.sku_master.trim().toUpperCase() === artCode) ||
+          p.name.trim().toLowerCase() === artName.toLowerCase()
+      );
+
+      let productId: string;
+      let productSlug: string;
+
+      if (existing) {
+        const updated = await prisma.product.update({
+          where: { id: existing.id },
+          data: {
+            name: artName,
+            sku_master: artCode,
+            price: cardData.suggestedPriceBrl,
+            cost_price: cardData.unitCostBrl,
+            cost_baseline: cardData.unitCostBrl,
+            is_price_indexed: true,
+            is_active: true,
+            ...(designFront ? { print_file_front_url: designFront } : {}),
+            print_file_back_url: designBack || null,
+          },
+        });
+        productId = updated.id;
+        productSlug = updated.slug;
+      } else {
+        const lastProd = await prisma.product.findFirst({
+          where: targetCollectionId ? { collection_id: targetCollectionId } : {},
+          orderBy: { display_order: 'desc' },
+          select: { display_order: true },
+        });
+        let candidateSlug = `${slugBase}-${artCode.toLowerCase()}`;
+        const slugCollision = await prisma.product.findUnique({ where: { slug: candidateSlug } });
+        if (slugCollision) {
+          candidateSlug = `${candidateSlug}-${Date.now().toString().slice(-4)}`;
+        }
+        const created = await prisma.product.create({
+          data: {
+            name: artName,
+            slug: candidateSlug,
+            sku_master: artCode,
+            price: cardData.suggestedPriceBrl,
+            cost_price: cardData.unitCostBrl,
+            cost_baseline: cardData.unitCostBrl,
+            is_price_indexed: true,
+            is_active: true,
+            card_type: 1,
+            display_order: (lastProd?.display_order ?? -1) + 1,
+            collection_id: targetCollectionId,
+            product_category: 'CAMISETA_ESTONADA',
+            supplier_provider: 'DIMONA',
+            ...(designFront ? { print_file_front_url: designFront } : {}),
+            print_file_back_url: designBack || null,
+          },
+        });
+        productId = created.id;
+        productSlug = created.slug;
+      }
+
+      // Substitui imagens pela galeria ordenada da Grade
+      await prisma.productImage.deleteMany({ where: { product_id: productId } });
+      if (orderedUrls.length > 0) {
+        await prisma.productImage.createMany({
+          data: orderedUrls.map((u, idx) => ({
+            product_id: productId,
+            image_url: u,
+            display_order: idx,
+          })),
+        });
+      }
+
+      // Sincroniza StockVariant exclusivamente com as cores × tamanhos selecionadas na Grade
+      const selectedColors = (cardData.colors || []).map((c) => c.name).filter(Boolean);
+      const selectedSizes = (cardData.sizes || []).filter(Boolean);
+      if (selectedColors.length > 0 && selectedSizes.length > 0) {
+        const validKeys = new Set<string>();
+        for (const color of selectedColors) {
+          for (const size of selectedSizes) {
+            validKeys.add(`${size}::${color}`);
+            await prisma.stockVariant.upsert({
+              where: { product_id_size_color: { product_id: productId, size, color } },
+              update: { quantity: 99 },
+              create: { product_id: productId, size, color, quantity: 99 },
+            });
+          }
+        }
+        const existingVars = await prisma.stockVariant.findMany({
+          where: { product_id: productId },
+          include: { _count: { select: { order_items: true } } },
+        });
+        for (const v of existingVars) {
+          if (!validKeys.has(`${v.size}::${v.color}`) && v._count.order_items === 0) {
+            await prisma.stockVariant.delete({ where: { id: v.id } });
+          }
+        }
+      }
+
+      revalidatePath('/');
+      revalidatePath(`/produtos/${productSlug}`);
+      revalidatePath('/admin/grid-manager');
+
+      return NextResponse.json({
+        success: true,
+        action: existing ? 'updated' : 'created',
+        productId,
+        productSlug,
+        colorsCount: selectedColors.length,
+        imagesCount: orderedUrls.length,
+        message: existing
+          ? `Card "${artName}" (${artCode}) atualizado na Vitrine com ${selectedColors.length} cor(es) (${preferTechnical ? 'Técnico' : 'Artístico'})!`
+          : `Card "${artName}" (${artCode}) criado na Vitrine com ${selectedColors.length} cor(es) (${preferTechnical ? 'Técnico' : 'Artístico'})!`,
       });
     }
 

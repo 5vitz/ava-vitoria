@@ -13,20 +13,36 @@
   box-sizing: border-box;
 }
 
-/* Container da Moldura do Carrossel de Imagens (9:16) */
+/* Container da Moldura do Carrossel de Imagens (3:4 Editorial Balenciaga) */
 .carouselContainer {
   position: relative;
   width: 100%;
-  aspect-ratio: 9 / 16;
+  aspect-ratio: 3 / 4;
   background: #FEFCF5;
   overflow: hidden;
 }
 
 .image {
   object-fit: cover;
-  transition: opacity 0.25s ease;
+  transition: opacity 0.32s cubic-bezier(0.25, 0.8, 0.25, 1);
   opacity: 1;
   mix-blend-mode: multiply;
+}
+
+.hoverBackImage {
+  object-fit: cover;
+  transition: opacity 0.32s cubic-bezier(0.25, 0.8, 0.25, 1);
+  opacity: 0;
+  pointer-events: none;
+  mix-blend-mode: multiply;
+}
+
+.hoverBackVisible {
+  opacity: 1;
+}
+
+.frontHiddenOnHover {
+  opacity: 0;
 }
 
 /* Setas de Navegação Lateral do Carrossel */
