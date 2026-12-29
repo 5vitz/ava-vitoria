@@ -91,13 +91,19 @@ export default function MediaLibraryClient({
     }, 4000);
   };
 
-  // Zerar tudo do Studio (PostgreSQL + Cloudflare R2 + pastas espelho -> reinicia em A001)
+  // Zerar Coleção Selecionada OU Zerar Tudo ("Todas as Coleções" -> MediaAsset + Studio + R2 + A001)
   const handleResetAllStudio = async () => {
-    if (
-      !confirm(
-        "ATENÇÃO: Isso vai zerar TODAS as pastas da Biblioteca, Grade de Produtos, Artes Salvas (Iniciais, Intermediárias e Finais), Prompts e arquivos do Cloudflare R2, reiniciando o contador em A001.\n\nColeções oficiais e configurações do site serão preservadas.\n\nDeseja continuar?"
-      )
-    ) {
+    const isAllCollections = !filterCollectionId || filterCollectionId === "Todos";
+    const selectedColObj = !isAllCollections
+      ? collectionsList.find((c) => c.id === filterCollectionId)
+      : null;
+    const selectedColName = selectedColObj?.name || "";
+
+    const confirmMsg = isAllCollections
+      ? "ATENÇÃO: Como 'Todas as Coleções' está selecionado, isso vai zerar TODAS as mídias de TODAS as coleções, todas as pastas do Studio, Grade, Artes Salvas, Prompts e Cloudflare R2, reiniciando o contador em A001.\n\nDeseja continuar?"
+      : `ATENÇÃO: Isso vai apagar todas as mídias e pastas da coleção "${selectedColName}" (incluindo arquivos no Cloudflare R2).\n\nAs demais coleções serão preservadas.\n\nDeseja continuar?`;
+
+    if (!confirm(confirmMsg)) {
       return;
     }
     setResettingStudio(true);
@@ -105,17 +111,22 @@ export default function MediaLibraryClient({
       const res = await fetch("/api/admin/product-grid", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "RESET_ALL_STUDIO" }),
+        body: JSON.stringify({
+          action: "RESET_ALL_STUDIO",
+          collectionId: isAllCollections ? "Todos" : filterCollectionId,
+          collectionName: selectedColName,
+        }),
       });
       const data = await res.json();
       if (res.ok && data.success) {
-        setFoldersList([]);
-        triggerFeedback("success", data.message || "Studio e Cloudflare R2 zerados! Contador em A001.");
+        setMediaList([]);
+        setFoldersList(Array.isArray(data.folders) ? data.folders : []);
+        triggerFeedback("success", data.message || "Limpeza concluída!");
       } else {
-        triggerFeedback("error", data.error || "Erro ao zerar Studio e R2.");
+        triggerFeedback("error", data.error || "Erro ao zerar mídias.");
       }
     } catch (err: any) {
-      triggerFeedback("error", "Erro ao zerar Studio e R2: " + (err?.message || "falha de rede"));
+      triggerFeedback("error", "Erro ao zerar mídias: " + (err?.message || "falha de rede"));
     } finally {
       setResettingStudio(false);
     }
@@ -378,9 +389,17 @@ export default function MediaLibraryClient({
                 alignItems: "center",
                 boxSizing: "border-box",
               }}
-              title="Zera todas as pastas do Studio, Grade, Artes Salvas, Cloudflare R2 e reinicia o contador em A001"
+              title={
+                isCollectionSelected
+                  ? "Apaga todas as mídias e pastas da coleção selecionada (preservando as demais)"
+                  : "Zera TODAS as mídias de todas as coleções, pastas do Studio, Grade, Artes Salvas, Cloudflare R2 e reinicia em A001"
+              }
             >
-              {resettingStudio ? "Zerando..." : "Zerar Studio & R2"}
+              {resettingStudio
+                ? "Zerando..."
+                : isCollectionSelected
+                  ? "Zerar Coleção"
+                  : "Zerar Tudo & R2"}
             </button>
             <input
               type="file"

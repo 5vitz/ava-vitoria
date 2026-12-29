@@ -1451,8 +1451,106 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    // 11. Zerar Studio & Cloudflare R2 por completo (PostgreSQL + R2 + pastas locais -> reinicia em A001)
+    // 11. Zerar Coleção Selecionada OU Zerar Tudo (Todas as Coleções + Studio + Cloudflare R2 -> A001)
     if (action === 'RESET_ALL_STUDIO') {
+      const targetCollectionId =
+        typeof body?.collectionId === 'string' && body.collectionId.trim() && body.collectionId !== 'Todos'
+          ? body.collectionId.trim()
+          : null;
+      const targetCollectionName =
+        typeof body?.collectionName === 'string' ? body.collectionName.trim() : '';
+
+      const unlinkAssetLocalFile = (fileUrl: string) => {
+        const candidates: string[] = [];
+        if (fileUrl.startsWith('/api/media/')) {
+          const name = path.basename(decodeURIComponent(fileUrl.slice('/api/media/'.length)));
+          candidates.push(path.join(MEDIA_DIR, name));
+          candidates.push(path.join(process.cwd(), 'public', 'uploads', name));
+        } else if (fileUrl.startsWith('/uploads/')) {
+          const name = path.basename(decodeURIComponent(fileUrl.slice('/uploads/'.length)));
+          candidates.push(path.join(process.cwd(), 'public', 'uploads', name));
+          candidates.push(path.join(MEDIA_DIR, name));
+        }
+        for (const p of candidates) {
+          try {
+            if (fs.existsSync(p)) fs.unlinkSync(p);
+          } catch {
+            // ignora arquivo já removido
+          }
+        }
+      };
+
+      // MODO 1: Zerar apenas a Coleção selecionada
+      if (targetCollectionId) {
+        const colAssets = await prisma.mediaAsset.findMany({
+          where: { collection_id: targetCollectionId },
+        });
+        for (const asset of colAssets) {
+          unlinkAssetLocalFile(asset.file_url);
+          await deleteMediaFromStorage(asset.file_url);
+        }
+        const deletedMedia = await prisma.mediaAsset.deleteMany({
+          where: { collection_id: targetCollectionId },
+        });
+
+        // Remove também pastas espelho e SKUs da Grade que pertençam a essa coleção
+        const targetNorm = targetCollectionName.toLowerCase();
+        const mediaLibRow = await prisma.siteSettings.findUnique({
+          where: { config_key: MEDIA_LIBRARY_KEY },
+        });
+        const currentFolders: CollectionMediaFolderEntry[] = Array.isArray(mediaLibRow?.config_value)
+          ? (mediaLibRow.config_value as unknown as CollectionMediaFolderEntry[])
+          : [];
+        const remainingFolders = targetNorm
+          ? currentFolders.filter((f) => (f.collectionName || '').trim().toLowerCase() !== targetNorm)
+          : currentFolders;
+
+        if (remainingFolders.length !== currentFolders.length) {
+          const removedFolders = currentFolders.filter(
+            (f) => (f.collectionName || '').trim().toLowerCase() === targetNorm
+          );
+          for (const rf of removedFolders) {
+            for (const a of [
+              ...(rf.subfolders.atelier.assets || []),
+              ...(rf.subfolders.vitrine.assets || []),
+              ...(rf.subfolders.producao.assets || []),
+            ]) {
+              if (a.url) await deleteMediaFromStorage(a.url);
+            }
+          }
+          await prisma.siteSettings.upsert({
+            where: { config_key: MEDIA_LIBRARY_KEY },
+            update: { config_value: remainingFolders as any },
+            create: { config_key: MEDIA_LIBRARY_KEY, config_value: remainingFolders as any },
+          });
+
+          const currentGrid = await readGridItems();
+          const remainingGrid = currentGrid.filter(
+            (it) => (it.collectionName || '').trim().toLowerCase() !== targetNorm
+          );
+          await prisma.siteSettings.upsert({
+            where: { config_key: PRODUCT_GRID_KEY },
+            update: { config_value: remainingGrid as any },
+            create: { config_key: PRODUCT_GRID_KEY, config_value: remainingGrid as any },
+          });
+        }
+
+        return NextResponse.json({
+          success: true,
+          scope: 'collection',
+          deletedAssetsCount: deletedMedia.count,
+          folders: remainingFolders,
+          message: `Coleção "${targetCollectionName || targetCollectionId}" zerada (${deletedMedia.count} mídia(s) removida(s)).`,
+        });
+      }
+
+      // MODO 2: "Todas as Coleções" — Zera TUDO (MediaAsset + Pastas + Grade + Artes + R2 -> A001)
+      const allAssets = await prisma.mediaAsset.findMany();
+      for (const asset of allAssets) {
+        unlinkAssetLocalFile(asset.file_url);
+      }
+      const deletedAllMedia = await prisma.mediaAsset.deleteMany({});
+
       const r2Result = await purgeStoreMediaFromR2('ava');
 
       let localRemoved = 0;
@@ -1495,10 +1593,13 @@ export async function POST(req: NextRequest) {
 
       return NextResponse.json({
         success: true,
+        scope: 'all',
+        deletedAssetsCount: deletedAllMedia.count,
         r2PublicDeleted: r2Result.publicDeleted,
         r2PrivateDeleted: r2Result.privateDeleted,
         localRemoved,
-        message: `Studio e R2 zerados! (${r2Result.publicDeleted + r2Result.privateDeleted} arquivo(s) no R2, ${localRemoved} local(is)). Contador reiniciado em A001.`,
+        folders: [],
+        message: `Tudo zerado! (${deletedAllMedia.count} mídia(s) da Biblioteca, ${r2Result.publicDeleted + r2Result.privateDeleted} no R2). Contador reiniciado em A001.`,
       });
     }
 
