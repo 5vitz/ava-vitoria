@@ -1435,7 +1435,7 @@ export default function AvaMockupStudio({
           }
           // Se artisticBg === 'transparent', mantém fundo 100% transparente
         } else {
-          targetCtx.fillStyle = renderRedGuide ? '#F7F7FA' : '#FEFCF5';
+          targetCtx.fillStyle = renderRedGuide ? '#F7F7FA' : '#FFFFFF';
           targetCtx.fillRect(0, 0, CANVAS_W, CANVAS_H);
         }
 
@@ -3455,7 +3455,7 @@ export default function AvaMockupStudio({
       outCanvas.height = 1200;
       const outCtx = outCanvas.getContext('2d');
       if (!outCtx) return '';
-      outCtx.fillStyle = '#FEFCF5';
+      outCtx.fillStyle = '#FFFFFF';
       outCtx.fillRect(0, 0, 1200, 1200);
       if (mode === 'technical') {
         // Camiseta solo 1:1: encaixa 100% da peça centralizada (gola + mangas + barra intactas, zero corte)
@@ -3480,21 +3480,21 @@ export default function AvaMockupStudio({
       return outCanvas.toDataURL('image/png');
     }
 
-    // 9:16 Vitrine (900×1600) — preenchimento limpo sem faixa branca morta embaixo
+    // 9:16 Vitrine (900×1600) — fundo totalmente branco (#FFFFFF) sem faixa morta
     outCanvas.width = 900;
     outCanvas.height = 1600;
     const outCtx = outCanvas.getContext('2d');
     if (!outCtx) return '';
-    outCtx.fillStyle = '#FEFCF5';
+    outCtx.fillStyle = '#FFFFFF';
     outCtx.fillRect(0, 0, 900, 1600);
     if (mode === 'artistic') {
-      // Foto editorial preenche 100% da altura 9:16 (cover centralizado — ombros/mangas 100% dentro, zero faixa branca)
+      // Foto editorial preenche 100% da altura 9:16 (cover centralizado — ombros/mangas 100% dentro, zero faixa)
       const drawH = 1600;
       const drawW = Math.round((baseCanvas.width / baseCanvas.height) * drawH);
       const drawX = Math.round((900 - drawW) / 2);
       outCtx.drawImage(baseCanvas, 0, 0, baseCanvas.width, baseCanvas.height, drawX, 0, drawW, drawH);
     } else {
-      // Camiseta técnica centralizada verticalmente sobre fundo contínuo Off-White Marfim (#FEFCF5)
+      // Camiseta técnica centralizada verticalmente sobre fundo branco puro (#FFFFFF)
       const drawW = 900;
       const drawH = Math.round((baseCanvas.height / baseCanvas.width) * drawW);
       const drawY = Math.round((1600 - drawH) / 2);
@@ -3533,7 +3533,7 @@ export default function AvaMockupStudio({
     out.height = 1200;
     const ctx = out.getContext('2d');
     if (!ctx) return null;
-    ctx.fillStyle = '#FEFCF5';
+    ctx.fillStyle = '#FFFFFF';
     ctx.fillRect(0, 0, 1200, 1200);
     const maxBox = 920;
     const scale = Math.min(maxBox / cropW, maxBox / cropH);
