@@ -1288,8 +1288,9 @@ export default function AvaMockupStudio({
   }, [selectedModelId]);
 
   const getPrintBoxForSide = useCallback(
-    (side: 'front' | 'back') => {
-      if (studioMode === 'artistic' && modelSpec.garmentSilhouette === 'tshirt') {
+    (side: 'front' | 'back', modeOverride?: StudioMode) => {
+      const effectiveMode = modeOverride ?? studioMode;
+      if (effectiveMode === 'artistic' && modelSpec.garmentSilhouette === 'tshirt') {
         // Proporção exata Dimona A3 (29×42 cm = 0.6905) na escala 5.28 px/cm:
         // 4 dedos (~40px) abaixo da gola (212px -> 252px) e base em 475px (100% dentro do 1:1 de 600px!)
         return side === 'front'
@@ -1489,7 +1490,7 @@ export default function AvaMockupStudio({
         drawGarmentBase(targetCtx, colorHex, modelSpec.garmentSilhouette, side);
       }
 
-      const box = getPrintBoxForSide(side);
+      const box = getPrintBoxForSide(side, effectiveMode);
       const sideCfg = placement[side];
 
       // Helper para desenhar uma camada no modo Técnico ou Artístico (Displacement 3× Retina + Blend Mode + Luz/Sombra)
@@ -3508,13 +3509,15 @@ export default function AvaMockupStudio({
   };
 
   const handleApplyToMixAndSaveGrid = async () => {
+    const hasFrontBase = Boolean((effectiveArtworkImageUrl || artworkImageUrl) && placement.front.enabled);
+    const hasBackBase = Boolean((effectiveArtworkImageUrl || backArtworkImageUrl || artworkImageUrl) && placement.back.enabled);
     const hasFrontAnything = Boolean(
-      (artworkImageUrl && placement.front.enabled) ||
+      hasFrontBase ||
         logoLayers.front ||
         extraLayersBySide.front.some((l) => l.visible)
     );
     const hasBackAnything = Boolean(
-      (artworkImageUrl && placement.back.enabled) ||
+      hasBackBase ||
         logoLayers.back ||
         extraLayersBySide.back.some((l) => l.visible)
     );

@@ -74,9 +74,13 @@ function buildMediaLibraryEntriesFromGrid(items: ProductGridItem[]): CollectionM
       }
       if (it.mockupBackUrl) {
         pushUnique('P', prodAssets, { label: 'Mockup Técnico (Costas)', url: it.mockupBackUrl, colorName: it.colorName, side: 'back' });
+        pushUnique('V', vitrineAssets, { label: 'Vitrine Técnico 9:16 (Costas)', url: it.mockupBackUrl, colorName: it.colorName, format: '9:16' });
       }
       if (it.mockupFront1x1Url) {
         pushUnique('V', vitrineAssets, { label: 'Compra Técnico 1:1 (Frente)', url: it.mockupFront1x1Url, colorName: it.colorName, format: '1:1' });
+      }
+      if (it.mockupBack1x1Url) {
+        pushUnique('V', vitrineAssets, { label: 'Compra Técnico 1:1 (Costas)', url: it.mockupBack1x1Url, colorName: it.colorName, format: '1:1' });
       }
       if (it.artisticFront9x16Url) {
         pushUnique('V', vitrineAssets, { label: 'Vitrine Artístico 9:16 (Frente)', url: it.artisticFront9x16Url, colorName: it.colorName, format: '9:16' });
@@ -86,7 +90,11 @@ function buildMediaLibraryEntriesFromGrid(items: ProductGridItem[]): CollectionM
         pushUnique('V', vitrineAssets, { label: 'Compra Artístico 1:1 (Frente)', url: it.artisticFront1x1Url, colorName: it.colorName, format: '1:1' });
       }
       if (it.artisticBack9x16Url) {
+        pushUnique('V', vitrineAssets, { label: 'Vitrine Artístico 9:16 (Costas)', url: it.artisticBack9x16Url, colorName: it.colorName, format: '9:16' });
         pushUnique('A', atelierAssets, { label: 'Mockup Artístico 9:16 (Costas)', url: it.artisticBack9x16Url, colorName: it.colorName, side: 'back' });
+      }
+      if (it.artisticBack1x1Url) {
+        pushUnique('V', vitrineAssets, { label: 'Compra Artístico 1:1 (Costas)', url: it.artisticBack1x1Url, colorName: it.colorName, format: '1:1' });
       }
       if (it.quadro1x1Url) {
         pushUnique('V', vitrineAssets, { label: 'Visão Quadro A3 (1:1)', url: it.quadro1x1Url, colorName: it.colorName, format: '1:1' });
