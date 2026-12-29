@@ -777,7 +777,7 @@ export default function AvaMockupStudio({
             name: cleanName,
             xPercent: 50,
             yPercent: Math.min(82, 22 + idx * 10),
-            scalePercent: 44,
+            scalePercent: 100,
             autoContrast: false,
           });
           const img = new Image();
@@ -934,8 +934,8 @@ export default function AvaMockupStudio({
   }, [activeSide, logoLayers]);
 
   const [placement, setPlacement] = useState<StudioPlacementConfig>({
-    front: { xPercent: 50, yPercent: 34, scalePercent: 84, enabled: true },
-    back: { xPercent: 50, yPercent: 30, scalePercent: 84, enabled: false },
+    front: { xPercent: 50, yPercent: 34, scalePercent: 100, enabled: true },
+    back: { xPercent: 50, yPercent: 30, scalePercent: 100, enabled: false },
   });
 
   const [savingGrid, setSavingGrid] = useState(false);
@@ -3107,8 +3107,8 @@ export default function AvaMockupStudio({
     setSavedMockupName('');
     setSelectedSavedMockupId('');
     setPlacement({
-      front: { xPercent: 50, yPercent: 34, scalePercent: 84, enabled: false },
-      back: { xPercent: 50, yPercent: 30, scalePercent: 84, enabled: false },
+      front: { xPercent: 50, yPercent: 34, scalePercent: 100, enabled: false },
+      back: { xPercent: 50, yPercent: 30, scalePercent: 100, enabled: false },
     });
     try {
       window.localStorage.removeItem('ava_mockup_studio_draft_v1');
@@ -4406,6 +4406,33 @@ export default function AvaMockupStudio({
               }
             };
 
+            const activeScalePercent = Math.round(
+              selectedExtraLayer
+                ? selectedExtraLayer.scalePercent
+                : isEditingLogo
+                  ? currentLogoCfg?.scalePercent ?? 100
+                  : placement[activeSide].scalePercent
+            );
+            const setActiveScalePercent = (next: number) => {
+              const clamped = Math.max(5, Math.min(100, Math.round(next)));
+              if (selectedExtraLayer) {
+                handleUpdateExtraLayer(selectedExtraLayer.id, { scalePercent: clamped });
+                return;
+              }
+              if (isEditingLogo) {
+                setLogoLayers((prev) => {
+                  const cur = prev[activeSide];
+                  if (!cur) return prev;
+                  return { ...prev, [activeSide]: { ...cur, scalePercent: clamped } };
+                });
+                return;
+              }
+              setPlacement((prev) => ({
+                ...prev,
+                [activeSide]: { ...prev[activeSide], scalePercent: clamped },
+              }));
+            };
+
             const activeBlend: BlendModeOption = selectedExtraLayer
               ? selectedExtraLayer.blendMode
               : isEditingLogo
@@ -4498,12 +4525,43 @@ export default function AvaMockupStudio({
                       borderRadius: '3px',
                     }}
                   >
-                    {targetLayerLabel}
+                    {hasActiveTarget ? `${targetLayerLabel} · ${activeScalePercent}%` : targetLayerLabel}
                   </span>
                 </button>
 
                 {expandedCards.appearance && (
                   <div className={studioStyles.studioAccordionBody}>
+                    {/* Tamanho proporcional da Camada (100% = tamanho total importado; acompanha as alças em tempo real) */}
+                    {hasActiveTarget && (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', paddingBottom: '6px', borderBottom: '1px solid rgba(0,0,0,0.07)' }}>
+                        <div className={styles.flexRowBetween} style={{ gap: '6px' }}>
+                          <span style={{ fontSize: '11px', fontWeight: 600, color: '#27272A' }}>
+                            Tamanho: <strong>{activeScalePercent}%</strong>
+                          </span>
+                          {activeScalePercent !== 100 && (
+                            <button
+                              type="button"
+                              onClick={() => setActiveScalePercent(100)}
+                              className={styles.btnSecondary}
+                              style={{ padding: '1px 6px', fontSize: '10px' }}
+                            >
+                              100%
+                            </button>
+                          )}
+                        </div>
+                        <input
+                          type="range"
+                          min={5}
+                          max={100}
+                          step={1}
+                          value={activeScalePercent}
+                          onChange={(e) => setActiveScalePercent(Number(e.target.value))}
+                          className={styles.rangeSlider}
+                          title="Escala proporcional da camada selecionada (100% = tamanho original na área útil)"
+                        />
+                      </div>
+                    )}
+
                     {/* Cor */}
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '5px' }}>
                       <div className={styles.flexRowBetween} style={{ gap: '6px', flexWrap: 'wrap' }}>
