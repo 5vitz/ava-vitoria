@@ -368,7 +368,7 @@ export default function MediaLibraryClient({
             </div>
           )}
 
-          <div className={styles.uploadGroup}>
+          <div className={styles.uploadGroup} style={{ gap: "8px" }}>
             <button
               type="button"
               onClick={handleResetAllStudio}
@@ -421,10 +421,8 @@ export default function MediaLibraryClient({
               }
             >
               {uploading
-                ? "Carregando..."
-                : isCollectionSelected
-                ? "+ Selecionar Arquivos"
-                : "Selecione uma Coleção para Upload"}
+                ? "Importando..."
+                : "Importar Mídia Externa"}
             </label>
           </div>
         </div>

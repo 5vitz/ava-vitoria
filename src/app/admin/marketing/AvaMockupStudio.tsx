@@ -138,6 +138,8 @@ export default function AvaMockupStudio({
   const modelSpec = getDimonaModelSpec(selectedModelId);
 
   const [studioMode, setStudioMode] = useState<StudioMode>('technical');
+  // Controle explícito de lados na aprovação/Grade: Só Frente vs. Frente e Costas
+  const [printSidesMode, setPrintSidesMode] = useState<'front_only' | 'front_and_back'>('front_only');
   // Cards expansíveis da lateral do Palco (regra geral: sempre iniciam recolhidos · abertura livre)
   const [expandedCards, setExpandedCards] = useState<{
     piece: boolean;
@@ -790,6 +792,7 @@ export default function AvaMockupStudio({
             ...prev,
             [activeSide]: [...prev[activeSide], newLayer],
           }));
+          if (activeSide === 'back') setPrintSidesMode('front_and_back');
           setSelectedExtraLayerId(newLayer.id);
         };
         reader.readAsDataURL(file);
@@ -828,6 +831,7 @@ export default function AvaMockupStudio({
       ...prev,
       [activeSide]: [...prev[activeSide], newLayer],
     }));
+    if (activeSide === 'back') setPrintSidesMode('front_and_back');
     setSelectedExtraLayerId(newLayer.id);
     setStatusMsg('Camada de Texto adicionada! Edite o texto, fonte, espaçamento ou arco no painel de Camadas.');
     canvasRef.current?.focus();
@@ -2835,6 +2839,28 @@ export default function AvaMockupStudio({
       setStatusMsg(`Aplique uma arte, texto ou camada no Palco antes de salvar a ${stageLabel}.`);
       return;
     }
+
+    const hasBackContentNow = Boolean(
+      ((effectiveArtworkImageUrl || backArtworkImageUrl || artworkImageUrl) && placement.back.enabled) ||
+        logoLayers.back ||
+        extraLayersBySide.back.some((l) => l.visible)
+    );
+    if (stage === 'final' && printSidesMode === 'front_and_back' && !hasBackContentNow) {
+      setStatusMsg(
+        'Você marcou "Frente e Costas", mas ainda não há estampa nas Costas. Aplique a arte nas Costas ou selecione "Só Frente".'
+      );
+      return;
+    }
+
+    const effectivePlacementToSave =
+      printSidesMode === 'front_only'
+        ? { ...placement, back: { ...placement.back, enabled: false } }
+        : placement;
+    const effectiveLogosToSave =
+      printSidesMode === 'front_only' ? { ...logoLayers, back: null } : logoLayers;
+    const effectiveExtrasToSave =
+      printSidesMode === 'front_only' ? { ...extraLayersBySide, back: [] } : extraLayersBySide;
+
     setSavingAppliedMockup(true);
     try {
       const defaultName = `${artworkTitle || artworkCode} · ${previewColor.name}`;
@@ -2861,10 +2887,10 @@ export default function AvaMockupStudio({
             previewColorName: previewColor.name,
             selectedColorCodes,
             selectedSizes,
-            activeSide,
-            placement,
-            logoLayers,
-            extraLayers: extraLayersBySide,
+            activeSide: printSidesMode === 'front_only' ? 'front' : activeSide,
+            placement: effectivePlacementToSave,
+            logoLayers: effectiveLogosToSave,
+            extraLayers: effectiveExtrasToSave,
             baseLayerIndexBySide,
             editorialModelId: selectedEditorialModelId,
             artVariantMode,
@@ -2993,6 +3019,12 @@ export default function AvaMockupStudio({
         : { front: 0, back: 0 }
     );
     setSelectedExtraLayerId(null);
+    const restoredHasBack = Boolean(
+      target.placement?.back?.enabled ||
+        restoredLogos.back ||
+        (restoredExtras.back && restoredExtras.back.length > 0)
+    );
+    setPrintSidesMode(restoredHasBack ? 'front_and_back' : 'front_only');
     unifiedUrlBySideRef.current = { front: null, back: null };
     setPreFlattenSnapshotBySide({ front: null, back: null });
     ([...restoredExtras.front, ...restoredExtras.back]).forEach((layer) => {
@@ -3047,6 +3079,7 @@ export default function AvaMockupStudio({
 
   const handleClearMockup = () => {
     setActiveSide('front');
+    setPrintSidesMode('front_only');
     setActiveLayer('art');
     setZoomLevel(1);
     setShowRedGuide(true);
@@ -3516,11 +3549,13 @@ export default function AvaMockupStudio({
         logoLayers.front ||
         extraLayersBySide.front.some((l) => l.visible)
     );
-    const hasBackAnything = Boolean(
-      hasBackBase ||
-        logoLayers.back ||
-        extraLayersBySide.back.some((l) => l.visible)
-    );
+    const hasBackAnything =
+      printSidesMode === 'front_and_back' &&
+      Boolean(
+        hasBackBase ||
+          logoLayers.back ||
+          extraLayersBySide.back.some((l) => l.visible)
+      );
     if (!hasFrontAnything && !hasBackAnything) {
       setStatusMsg('Carregue uma arte ou adicione camadas no Palco antes de gerar a Grade.');
       return;
@@ -4701,13 +4736,63 @@ export default function AvaMockupStudio({
           </div>
           </div>
 
-          {/* Barra Padronizada de Ações da Fase (2 linhas alinhadas; Gerar Grade exclusivo em Aprovadas · Arte Final) */}
-          <div style={{ marginTop: 'auto' }}>
+          {/* Seletor explícito de Lados da Estampa (Só Frente vs. Frente e Costas) + Barra de Ações */}
+          <div style={{ marginTop: 'auto', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: '8px',
+                flexWrap: 'wrap',
+                padding: '7px 10px',
+                background: '#FAFAFC',
+                border: '1px solid rgba(0, 0, 0, 0.12)',
+                borderRadius: '3px',
+              }}
+            >
+              <span style={{ fontSize: '11px', fontWeight: 700, color: '#3F3F46', textTransform: 'uppercase', letterSpacing: '0.03em' }}>
+                Estampa na Grade / Produção
+              </span>
+              <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                <button
+                  type="button"
+                  onClick={() => setPrintSidesMode('front_only')}
+                  className={`${studioStyles.studioChipBtn} ${
+                    printSidesMode === 'front_only' ? studioStyles.studioChipBtnActive : ''
+                  }`}
+                  title="Salva e gera Grade/Biblioteca/Dimona somente com a Frente (1 estampa)"
+                >
+                  Só Frente
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPrintSidesMode('front_and_back')}
+                  className={`${studioStyles.studioChipBtn} ${
+                    printSidesMode === 'front_and_back' ? studioStyles.studioChipBtnActive : ''
+                  }`}
+                  title="Salva e gera Grade/Biblioteca/Dimona com Frente e Costas (2 estampas)"
+                >
+                  Frente e Costas
+                </button>
+              </div>
+            </div>
+
             <StudioPhaseActionBar
               phaseLabel="Fase 2/3 · Palco"
               stackedRows
               centerSlot={
                 <>
+                  <button
+                    type="button"
+                    disabled={savingGrid}
+                    onClick={handleClearMockup}
+                    className={styles.btnSecondary}
+                    title="Limpa a arte e camadas do Palco mantendo você nesta tela"
+                  >
+                    Limpar Palco
+                  </button>
+
                   {studioMode === 'technical' ? (
                     <button
                       type="button"
@@ -4729,16 +4814,6 @@ export default function AvaMockupStudio({
                       Baixar Artístico ({stageAspect})
                     </button>
                   )}
-
-                  <button
-                    type="button"
-                    disabled={savingGrid}
-                    onClick={handleClearMockup}
-                    className={styles.btnSecondary}
-                    title="Limpa a arte e camadas do Palco mantendo você nesta tela"
-                  >
-                    Limpar Palco
-                  </button>
                 </>
               }
               secondarySaveAction={{
