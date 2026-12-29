@@ -194,8 +194,8 @@ export default function ProductBuilderCard({
   const [liveA3Preview, setLiveA3Preview] = useState<LiveA3PreviewPayload | null>(null);
   const exportA3PngRef = useRef<(() => void) | null>(null);
   const [activeBuilderTab, setActiveBuilderTab] = useState<
-    'briefing' | 'prompt' | 'typo' | 'studio' | 'grid'
-  >('briefing');
+    'studio' | 'prompt' | 'typo' | 'grid'
+  >('studio');
   const [creationOrigin, setCreationOrigin] = useState<
     'create_image' | 'recreate_image' | 'create_phrase' | 'import' | null
   >(null);
@@ -948,7 +948,7 @@ export default function ProductBuilderCard({
     setPromptSavedAt(null);
     setShowAllSavedGrid(false);
     setCreationOrigin(null);
-    setActiveBuilderTab('briefing');
+    setActiveBuilderTab('studio');
 
     try {
       window.localStorage.removeItem(DRAFT_STORAGE_KEY);
@@ -1635,570 +1635,49 @@ export default function ProductBuilderCard({
             }}
           >
             <div className={styles.flexRowBetween} style={{ gap: '8px', flexWrap: 'wrap' }}>
-              <div style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                {generatedArtUrl && (
-                  <img
-                    src={generatedArtUrl}
-                    alt={artworkTitle}
-                    style={{
-                      width: '32px',
-                      height: '32px',
-                      objectFit: 'contain',
-                      borderRadius: '3px',
-                      border: '1px solid rgba(0,0,0,0.15)',
-                      background: '#FFFFFF',
-                    }}
-                  />
-                )}
-                <input
-                  type="text"
-                  value={artworkTitle}
-                  readOnly={isNameLocked && !isRenaming}
-                  onChange={(e) => setArtworkTitle(e.target.value)}
-                  placeholder="Nome da Arte"
-                  className={styles.inputField}
-                  style={{
-                    width: '210px',
-                    fontSize: '12px',
-                    fontWeight: 600,
-                    padding: '4px 8px',
-                    background: isNameLocked && !isRenaming ? '#ECECF0' : '#FFFFFF',
-                    color: '#1D1D1F',
-                    cursor: isNameLocked && !isRenaming ? 'default' : 'text',
-                  }}
-                  title={
-                    isNameLocked && !isRenaming
-                      ? 'Nome travado. Clique em "Renomear" para alterar mantendo o mesmo código.'
-                      : 'Digite o Nome da Arte'
-                  }
-                />
-                <span
-                  style={{
-                    fontSize: '11px',
-                    fontWeight: 700,
-                    color: '#1D1D1F',
-                    background: '#E4E4E7',
-                    padding: '4px 8px',
-                    borderRadius: '3px',
-                  }}
-                  title="Código sequencial automático da arte"
-                >
-                  {artworkCode || nextArtworkCode}
-                </span>
-
-                {!isNameLocked && activeBuilderTab !== 'studio' && activeBuilderTab !== 'grid' && (
-                  <button
-                    type="button"
-                    disabled={savingArtName || reservingIdentity || artworkTitle.trim().length < 2}
-                    onClick={async () => {
-                      const ok = await ensureArtworkIdentity(false, !generatedArtUrl, false);
-                      if (ok && generatedArtUrl) {
-                        await handleSaveArtName();
-                      }
-                    }}
-                    className={styles.btnSecondary}
-                    style={{ padding: '4px 9px', fontSize: '11px' }}
-                    title="Salva o Nome da Arte e trava o campo como somente leitura"
-                  >
-                    {savingArtName || reservingIdentity ? 'Salvando...' : 'Salvar Nome'}
-                  </button>
-                )}
-
-                {isNameLocked && !isRenaming && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setRenameBackupTitle(artworkTitle);
-                      setIsRenaming(true);
-                    }}
-                    className={styles.btnSecondary}
-                    style={{ padding: '4px 9px', fontSize: '11px' }}
-                    title="Renomear a arte mantendo o mesmo código (sem incrementar o contador)"
-                  >
-                    Renomear
-                  </button>
-                )}
-
-                {isNameLocked && isRenaming && (
-                  <>
-                    <button
-                      type="button"
-                      disabled={savingArtName || reservingIdentity || artworkTitle.trim().length < 2}
-                      onClick={async () => {
-                        const ok = await ensureArtworkIdentity(false, false, true);
-                        if (ok && generatedArtUrl) {
-                          await handleSaveArtName();
-                        }
-                      }}
-                      className={styles.btnPrimary}
-                      style={{ padding: '4px 9px', fontSize: '11px' }}
-                      title="Confirmar novo nome mantendo exatamente o mesmo código"
-                    >
-                      {savingArtName || reservingIdentity ? 'Salvando...' : 'Confirmar'}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setArtworkTitle(renameBackupTitle);
-                        setIsRenaming(false);
-                      }}
-                      className={styles.btnSecondary}
-                      style={{ padding: '4px 9px', fontSize: '11px' }}
-                    >
-                      Cancelar
-                    </button>
-                  </>
-                )}
-
-                {(generatedArtUrl || creationOrigin !== null) && (
-                  <button
-                    type="button"
-                    onClick={handleStartNewArtwork}
-                    className={styles.btnSecondary}
-                    style={{ padding: '4px 9px', fontSize: '11px' }}
-                    title="Limpa os campos para iniciar uma nova arte do zero (preservando tudo que foi salvo)"
-                  >
-                    + Nova Arte
-                  </button>
-                )}
-              </div>
-
-              <div
-                ref={savedArtsPickerRef}
-                style={{
-                  position: 'relative',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '6px',
-                  flexWrap: 'wrap',
-                }}
-              >
-                {savedArts.length > 0 && (
-                  <>
-                    <button
-                      type="button"
-                      onClick={() => setShowSavedArtsPicker((prev) => !prev)}
-                      className={styles.btnSecondary}
-                      style={{
-                        padding: '4px 10px',
-                        fontSize: '11px',
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: '6px',
-                      }}
-                      title="Recuperar ou excluir uma Arte Inicial salva (pasta 01-inicial)"
-                    >
-                      <span>Artes Iniciais Salvas ({savedArts.length})</span>
-                      <span style={{ fontSize: '9px' }}>{showSavedArtsPicker ? '▴' : '▾'}</span>
-                    </button>
-
-                    {showSavedArtsPicker && (
-                      <div
-                        style={{
-                          position: 'absolute',
-                          top: 'calc(100% + 6px)',
-                          right: 0,
-                          zIndex: 60,
-                          minWidth: '300px',
-                          maxWidth: '360px',
-                          maxHeight: '320px',
-                          overflowY: 'auto',
-                          background: '#FFFFFF',
-                          border: '1px solid rgba(0,0,0,0.18)',
-                          borderRadius: '4px',
-                          boxShadow: '0 10px 28px rgba(0,0,0,0.16)',
-                          padding: '6px',
-                          display: 'flex',
-                          flexDirection: 'column',
-                          gap: '4px',
-                        }}
-                      >
-                        {savedArts.map((a) => {
-                          const dt = new Date(a.createdAt).toLocaleString('pt-BR', {
-                            day: '2-digit',
-                            month: '2-digit',
-                            hour: '2-digit',
-                            minute: '2-digit',
-                          });
-                          const dpiTag = a.is300Dpi ? '300 DPI' : 'Original';
-                          const displayName = a.label
-                            ? `${a.label} (${a.artworkCode || 'ART'})`
-                            : `Sem nome (${a.artworkCode || 'ART'})`;
-                          const isCurrent = a.url === generatedArtUrl;
-                          return (
-                            <div
-                              key={a.filename}
-                              style={{
-                                display: 'flex',
-                                alignItems: 'center',
-                                gap: '6px',
-                                width: '100%',
-                                padding: '5px 6px',
-                                borderRadius: '3px',
-                                border: isCurrent
-                                  ? '1px solid rgba(220, 38, 38, 0.55)'
-                                  : '1px solid rgba(0,0,0,0.08)',
-                                background: isCurrent ? 'rgba(220, 38, 38, 0.10)' : '#FAFAFB',
-                              }}
-                            >
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setGeneratedArtUrl(a.url);
-                                  setArtSha256(a.sha256);
-                                  if (a.label) {
-                                    setArtworkTitle(a.label);
-                                    setIsNameLocked(true);
-                                    setIsRenaming(false);
-                                  }
-                                  if (a.artworkCode) setArtworkCode(a.artworkCode);
-                                  const normCode = (s: string) => s.replace(/[^A-Z0-9]/gi, '').toUpperCase();
-                                  const matchingPrompt = a.artworkCode
-                                    ? savedPrompts.find(
-                                        (p) =>
-                                          p.artworkCode.toUpperCase() === a.artworkCode!.toUpperCase() ||
-                                          normCode(p.artworkCode) === normCode(a.artworkCode!)
-                                      )
-                                    : undefined;
-                                  if (matchingPrompt) {
-                                    applySavedWritingPrompt(matchingPrompt, true);
-                                    setCreationOrigin('recreate_image');
-                                    setActiveBuilderTab('studio');
-                                  } else {
-                                    setCreationOrigin((prev) => prev || 'import');
-                                    setActiveBuilderTab('studio');
-                                  }
-                                  setShowSavedArtsPicker(false);
-                                  const friendly = a.label
-                                    ? `${a.label} (${a.artworkCode || 'ART'})`
-                                    : a.filename;
-                                  setStep6Status(
-                                    matchingPrompt
-                                      ? `Arte recuperada: ${friendly} (Prompt de Escrita vinculado também disponível em 2 · Prompt to Image).`
-                                      : `Arte recuperada: ${friendly}.`
-                                  );
-                                  onNotify?.(`Arte "${friendly}" recuperada e pronta no Palco!`);
-                                }}
-                                style={{
-                                  display: 'flex',
-                                  alignItems: 'center',
-                                  gap: '8px',
-                                  flex: 1,
-                                  minWidth: 0,
-                                  textAlign: 'left',
-                                  padding: 0,
-                                  border: 'none',
-                                  background: 'transparent',
-                                  cursor: 'pointer',
-                                }}
-                              >
-                                <img
-                                  src={a.url}
-                                  alt={displayName}
-                                  style={{
-                                    width: '30px',
-                                    height: '30px',
-                                    objectFit: 'contain',
-                                    background: '#FFFFFF',
-                                    border: '1px solid rgba(0,0,0,0.1)',
-                                    borderRadius: '2px',
-                                    flexShrink: 0,
-                                  }}
-                                />
-                                <div style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
-                                  <span
-                                    style={{
-                                      fontSize: '11.5px',
-                                      fontWeight: 700,
-                                      color: '#1D1D1F',
-                                      whiteSpace: 'nowrap',
-                                      overflow: 'hidden',
-                                      textOverflow: 'ellipsis',
-                                    }}
-                                  >
-                                    {displayName}
-                                  </span>
-                                  <span style={{ fontSize: '10px', color: '#52525B' }}>
-                                    {dpiTag} · {dt}
-                                  </span>
-                                </div>
-                              </button>
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  void handleDeleteSavedArt(a);
-                                }}
-                                className={styles.btnSecondary}
-                                style={{
-                                  padding: '3px 7px',
-                                  fontSize: '11px',
-                                  color: '#991B1B',
-                                  borderColor: 'rgba(220, 38, 38, 0.35)',
-                                  flexShrink: 0,
-                                }}
-                                title={`Excluir "${displayName}"`}
-                              >
-                                ×
-                              </button>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    )}
-
-                    {savedArts.some((a) => a.url === generatedArtUrl) && (
-                      <button
-                        type="button"
-                        onClick={() => void handleDeleteSavedArt()}
-                        className={styles.btnSecondary}
-                        style={{
-                          color: '#991B1B',
-                          borderColor: 'rgba(220, 38, 38, 0.45)',
-                          padding: '4px 9px',
-                          fontSize: '11px',
-                        }}
-                        title="Excluir a arte selecionada da lista de artes salvas"
-                      >
-                        Excluir
-                      </button>
-                    )}
-                  </>
-                )}
-              </div>
-            </div>
-
-            <div className={studioStyles.artTypeBar} style={{ gap: '6px' }}>
-              {(creationOrigin === null
-                ? ([
-                    { id: 'briefing', label: '1 · Origem da Arte' },
-                    { id: 'prompt', label: '2 · Prompt to Image' },
-                    { id: 'typo', label: '3 · Agente Tipográfico' },
-                    { id: 'studio', label: '4 · Palco (Quadro | Técnico | Artístico)' },
-                    { id: 'grid', label: `5 · Grade de Produtos (${gridItems.length})` },
-                  ] as const)
-                : creationOrigin === 'create_image' || creationOrigin === 'recreate_image'
-                ? ([
-                    { id: 'briefing', label: '1 · Origem da Arte' },
-                    { id: 'prompt', label: '2 · Prompt to Image' },
-                    { id: 'studio', label: '3 · Palco (Quadro | Técnico | Artístico)' },
-                    { id: 'grid', label: `4 · Grade de Produtos (${gridItems.length})` },
-                  ] as const)
-                : creationOrigin === 'create_phrase'
-                ? ([
-                    { id: 'briefing', label: '1 · Origem da Arte' },
-                    { id: 'typo', label: '2 · Agente Tipográfico' },
-                    { id: 'studio', label: '3 · Palco (Quadro | Técnico | Artístico)' },
-                    { id: 'grid', label: `4 · Grade de Produtos (${gridItems.length})` },
-                  ] as const)
-                : ([
-                    { id: 'briefing', label: '1 · Origem da Arte' },
-                    { id: 'studio', label: '2 · Palco (Quadro | Técnico | Artístico)' },
-                    { id: 'grid', label: `3 · Grade de Produtos (${gridItems.length})` },
-                  ] as const)
-              ).map((tab) => (
+              <div className={studioStyles.artTypeBar} style={{ gap: '6px' }}>
                 <button
-                  key={tab.id}
                   type="button"
-                  onClick={() => setActiveBuilderTab(tab.id)}
+                  onClick={() => setActiveBuilderTab('studio')}
                   className={`${studioStyles.artTypeBtn} ${
-                    activeBuilderTab === tab.id ? studioStyles.artTypeBtnActive : ''
+                    activeBuilderTab === 'studio' ? studioStyles.artTypeBtnActive : ''
                   }`}
                   style={{ padding: '6px 12px', fontSize: '11.5px', fontWeight: 700 }}
                 >
-                  {tab.label}
+                  1 · Palco (Quadro | Técnico | Artístico)
                 </button>
-              ))}
+                <button
+                  type="button"
+                  onClick={() => setActiveBuilderTab('grid')}
+                  className={`${studioStyles.artTypeBtn} ${
+                    activeBuilderTab === 'grid' ? studioStyles.artTypeBtnActive : ''
+                  }`}
+                  style={{ padding: '6px 12px', fontSize: '11.5px', fontWeight: 700 }}
+                >
+                  2 · Grade de Produtos ({gridItems.length})
+                </button>
+                {(activeBuilderTab === 'prompt' || activeBuilderTab === 'typo') && (
+                  <button
+                    type="button"
+                    onClick={() => setActiveBuilderTab('studio')}
+                    className={styles.btnSecondary}
+                    style={{ padding: '5px 11px', fontSize: '11px', fontWeight: 700 }}
+                  >
+                    ← Voltar ao Palco
+                  </button>
+                )}
+              </div>
+
+              {(activeBuilderTab === 'prompt' || activeBuilderTab === 'typo') && (
+                <span style={{ fontSize: '11px', fontWeight: 700, color: '#52525B' }}>
+                  {activeBuilderTab === 'prompt' ? 'Prompt to Image (IA)' : 'Agente Tipográfico (IA & Manual)'} · {artworkCode || nextArtworkCode}
+                  {artworkTitle ? ` · ${artworkTitle}` : ''}
+                </span>
+              )}
             </div>
           </div>
 
-          {/* PASSO 1 · ORIGEM DA ARTE (3 CATEGORIAS — Identidade já vive única na Faixa Fixa Superior) */}
-          <div
-            style={{
-              display: activeBuilderTab === 'briefing' ? 'flex' : 'none',
-              flexDirection: 'column',
-              gap: '14px',
-            }}
-          >
-            {/* SELETOR SOBERANO DE 3 CATEGORIAS */}
-            <div className={studioStyles.stepBlock}>
-              <div className={studioStyles.stepHeader}>
-                <h3 className={studioStyles.stepTitle}>Como deseja iniciar esta arte?</h3>
-              </div>
-
-              <div
-                style={{
-                  display: 'grid',
-                  gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
-                  gap: '10px',
-                }}
-              >
-                <div
-                  className={studioStyles.artTypeBtn}
-                  style={{
-                    display: 'flex',
-                    flexDirection: 'column',
-                    alignItems: 'flex-start',
-                    justifyContent: 'space-between',
-                    textAlign: 'left',
-                    gap: '10px',
-                    padding: '14px 16px',
-                    cursor: 'default',
-                  }}
-                >
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-                    <span style={{ fontSize: '13px', fontWeight: 700 }}>1 · Imagem</span>
-                    <span style={{ fontSize: '11.5px', fontWeight: 400, opacity: 0.85 }}>
-                      Criar imagem do zero ou recriar a partir de um Prompt de Escrita salvo no banco.
-                    </span>
-                  </div>
-                  <div style={{ display: 'flex', gap: '8px', width: '100%' }}>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setCreationOrigin('create_image');
-                        setActiveBuilderTab('prompt');
-                      }}
-                      className={`${studioStyles.artTypeBtn} ${
-                        creationOrigin === 'create_image' ? studioStyles.artTypeBtnActive : ''
-                      }`}
-                      style={{ flex: 1, padding: '6px 10px', fontSize: '11.5px', fontWeight: 700 }}
-                      title="Iniciar nova imagem do zero (Referência ➔ Prompt de Leitura ➔ Prompt de Escrita)"
-                    >
-                      Criar
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (savedArts.length > 0) {
-                          setShowSavedArtsPicker(true);
-                        } else if (savedPrompts.length > 0) {
-                          setCreationOrigin('recreate_image');
-                          setActiveBuilderTab('prompt');
-                        } else {
-                          onNotify?.('Ainda não há artes salvas para recuperar.');
-                        }
-                      }}
-                      className={`${studioStyles.artTypeBtn} ${
-                        showSavedArtsPicker || creationOrigin === 'recreate_image'
-                          ? studioStyles.artTypeBtnActive
-                          : ''
-                      }`}
-                      style={{ flex: 1, padding: '6px 10px', fontSize: '11.5px', fontWeight: 700 }}
-                      title="Abre a lista de Artes Salvas no canto superior direito para recuperar e continuar"
-                    >
-                      Recriar
-                    </button>
-                  </div>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    setCreationOrigin('create_phrase');
-                    setActiveBuilderTab('typo');
-                  }}
-                  className={`${studioStyles.artTypeBtn} ${
-                    creationOrigin === 'create_phrase' ? studioStyles.artTypeBtnActive : ''
-                  }`}
-                  style={{
-                    display: 'flex',
-                    flexDirection: 'column',
-                    alignItems: 'flex-start',
-                    textAlign: 'left',
-                    gap: '4px',
-                    padding: '14px 16px',
-                  }}
-                >
-                  <span style={{ fontSize: '13px', fontWeight: 700 }}>2 · Criar Frase</span>
-                  <span style={{ fontSize: '11.5px', fontWeight: 400, opacity: 0.85 }}>
-                    Agente Tipográfico AVA: frases autorais, fontes e PNG 300 DPI direto no Palco.
-                  </span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setCreationOrigin('import')}
-                  className={`${studioStyles.artTypeBtn} ${
-                    creationOrigin === 'import' ? studioStyles.artTypeBtnActive : ''
-                  }`}
-                  style={{
-                    display: 'flex',
-                    flexDirection: 'column',
-                    alignItems: 'flex-start',
-                    textAlign: 'left',
-                    gap: '4px',
-                    padding: '14px 16px',
-                  }}
-                >
-                  <span style={{ fontSize: '13px', fontWeight: 700 }}>3 · Importar Arquivo</span>
-                  <span style={{ fontSize: '11.5px', fontWeight: 400, opacity: 0.85 }}>
-                    PNG, JPG ou WEBP pronto (imagem ou frase) — vai direto para o Palco.
-                  </span>
-                </button>
-              </div>
-            </div>
-
-            {/* CAMINHO C: IMPORTAR ARQUIVO PRONTO */}
-            {creationOrigin === 'import' && (
-              <div className={studioStyles.stepBlock}>
-                <div className={studioStyles.stepHeader}>
-                  <h3 className={studioStyles.stepTitle}>Importar Arquivo da Arte</h3>
-                  <span className={studioStyles.stepMeta}>
-                    Ao importar, a obra é salva com o nome definido acima e vai direto para o Palco.
-                  </span>
-                </div>
-
-                <label
-                  onDragOver={(e) => {
-                    e.preventDefault();
-                    setIsDraggingImportFile(true);
-                  }}
-                  onDragLeave={() => setIsDraggingImportFile(false)}
-                  onDrop={(e) => {
-                    e.preventDefault();
-                    setIsDraggingImportFile(false);
-                    const file = e.dataTransfer.files?.[0];
-                    if (file) processLocalFile(file, true);
-                  }}
-                  style={{
-                    display: 'flex',
-                    flexDirection: 'column',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    gap: '8px',
-                    padding: '28px 18px',
-                    borderRadius: '4px',
-                    border: isDraggingImportFile
-                      ? '2px dashed #991B1B'
-                      : '1px dashed rgba(0, 0, 0, 0.28)',
-                    background: isDraggingImportFile ? 'rgba(220, 38, 38, 0.06)' : '#FAFAFC',
-                    cursor: 'pointer',
-                    textAlign: 'center',
-                  }}
-                >
-                  <span style={{ fontSize: '13px', fontWeight: 700, color: '#1D1D1F' }}>
-                    Clique para escolher ou arraste o arquivo pronto aqui
-                  </span>
-                  <span style={{ fontSize: '11.5px', color: '#52525B' }}>
-                    PNG (recomendado com fundo transparente), JPG ou WEBP
-                  </span>
-                  <input
-                    type="file"
-                    accept="image/*"
-                    style={{ display: 'none' }}
-                    onChange={(e) => {
-                      handleLocalFileUpload(e, true);
-                      e.currentTarget.value = '';
-                    }}
-                  />
-                </label>
-              </div>
-            )}
-
-          </div>
-
-          {/* ABA 2 · PROMPT & CRIAÇÃO IA (PASSOS 4 E 5) */}
+          {/* ABA · PROMPT & CRIAÇÃO IA (ABERTA VIA CARD 1 · ARTE INICIAL) */}
           <div
             style={{
               display: activeBuilderTab === 'prompt' ? 'flex' : 'none',
@@ -2774,8 +2253,336 @@ export default function ProductBuilderCard({
             juridicoStatus={juridicoStatus}
             activeMixModelIds={activeMixModelIds}
             treatmentPanelSlot={
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                {/* 1 · IDENTIDADE DA ARTE (Nome + Índice + Salvar/Renomear + Nova Arte) */}
+                <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '6px' }}>
+                  <input
+                    type="text"
+                    value={artworkTitle}
+                    readOnly={isNameLocked && !isRenaming}
+                    onChange={(e) => setArtworkTitle(e.target.value)}
+                    placeholder="Nome da Arte"
+                    className={styles.inputField}
+                    style={{
+                      flex: 1,
+                      minWidth: '150px',
+                      fontSize: '12px',
+                      fontWeight: 600,
+                      padding: '4px 8px',
+                      background: isNameLocked && !isRenaming ? '#ECECF0' : '#FFFFFF',
+                      color: '#1D1D1F',
+                      cursor: isNameLocked && !isRenaming ? 'default' : 'text',
+                    }}
+                  />
+                  <span
+                    style={{
+                      fontSize: '11px',
+                      fontWeight: 700,
+                      color: '#1D1D1F',
+                      background: '#E4E4E7',
+                      padding: '4px 8px',
+                      borderRadius: '3px',
+                    }}
+                    title="Código sequencial automático da arte"
+                  >
+                    {artworkCode || nextArtworkCode}
+                  </span>
+
+                  {!isNameLocked && (
+                    <button
+                      type="button"
+                      disabled={savingArtName || reservingIdentity || artworkTitle.trim().length < 2}
+                      onClick={async () => {
+                        const ok = await ensureArtworkIdentity(false, !generatedArtUrl, false);
+                        if (ok && generatedArtUrl) {
+                          await handleSaveArtName();
+                        }
+                      }}
+                      className={studioStyles.studioChipBtn}
+                    >
+                      {savingArtName || reservingIdentity ? 'Salvando...' : 'Salvar Nome'}
+                    </button>
+                  )}
+
+                  {isNameLocked && !isRenaming && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setRenameBackupTitle(artworkTitle);
+                        setIsRenaming(true);
+                      }}
+                      className={studioStyles.studioChipBtn}
+                    >
+                      Renomear
+                    </button>
+                  )}
+
+                  {isNameLocked && isRenaming && (
+                    <>
+                      <button
+                        type="button"
+                        disabled={savingArtName || reservingIdentity || artworkTitle.trim().length < 2}
+                        onClick={async () => {
+                          const ok = await ensureArtworkIdentity(false, false, true);
+                          if (ok && generatedArtUrl) {
+                            await handleSaveArtName();
+                          }
+                        }}
+                        className={`${studioStyles.studioChipBtn} ${studioStyles.studioChipBtnActive}`}
+                      >
+                        Confirmar
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setArtworkTitle(renameBackupTitle);
+                          setIsRenaming(false);
+                        }}
+                        className={studioStyles.studioChipBtn}
+                      >
+                        Cancelar
+                      </button>
+                    </>
+                  )}
+
+                  {(generatedArtUrl || creationOrigin !== null) && (
+                    <button
+                      type="button"
+                      onClick={handleStartNewArtwork}
+                      className={studioStyles.studioChipBtn}
+                      title="Limpa o palco para iniciar uma nova arte preservando tudo que foi salvo"
+                    >
+                      + Nova Arte
+                    </button>
+                  )}
+                </div>
+
+                {/* 2 · ORIGEM DA ARTE (IA | Recriar | Frase | Importar | Recuperar Salvas) */}
+                <div
+                  style={{
+                    borderTop: '1px solid rgba(0,0,0,0.08)',
+                    paddingTop: '8px',
+                    display: 'flex',
+                    flexWrap: 'wrap',
+                    gap: '6px',
+                    alignItems: 'center',
+                  }}
+                >
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCreationOrigin('create_image');
+                      setActiveBuilderTab('prompt');
+                    }}
+                    className={studioStyles.studioChipBtn}
+                    title="Criar imagem do zero com IA (Prompt to Image)"
+                  >
+                    Criar com IA
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (savedPrompts.length > 0) {
+                        setCreationOrigin('recreate_image');
+                        setActiveBuilderTab('prompt');
+                      } else if (savedArts.length > 0) {
+                        setShowSavedArtsPicker((v) => !v);
+                      } else {
+                        onNotify?.('Ainda não há prompts ou artes salvas para recriar.');
+                      }
+                    }}
+                    className={studioStyles.studioChipBtn}
+                    title="Recriar imagem a partir de um Prompt de Escrita salvo"
+                  >
+                    Recriar Prompt
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCreationOrigin('create_phrase');
+                      setActiveBuilderTab('typo');
+                    }}
+                    className={studioStyles.studioChipBtn}
+                    title="Agente Tipográfico AVA: gerar frase com IA ou escrever manualmente com fontes"
+                  >
+                    Criar Frase (IA / Fontes)
+                  </button>
+                  <label
+                    className={studioStyles.studioChipBtn}
+                    style={{ cursor: 'pointer', display: 'inline-flex', alignItems: 'center' }}
+                    title="Importar PNG, JPG ou WEBP pronto (imagem ou frase) direto para o Palco"
+                  >
+                    Importar Arquivo
+                    <input
+                      type="file"
+                      accept="image/*"
+                      style={{ display: 'none' }}
+                      onChange={(e) => {
+                        handleLocalFileUpload(e, true);
+                        e.currentTarget.value = '';
+                      }}
+                    />
+                  </label>
+                  {savedArts.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setShowSavedArtsPicker((prev) => !prev)}
+                      className={`${studioStyles.studioChipBtn} ${
+                        showSavedArtsPicker ? studioStyles.studioChipBtnActive : ''
+                      }`}
+                    >
+                      Salvas ({savedArts.length}) {showSavedArtsPicker ? '▴' : '▾'}
+                    </button>
+                  )}
+                </div>
+
+                {/* Lista expansível de Artes Iniciais Salvas (01-inicial) */}
+                {showSavedArtsPicker && savedArts.length > 0 && (
+                  <div
+                    ref={savedArtsPickerRef}
+                    style={{
+                      maxHeight: '210px',
+                      overflowY: 'auto',
+                      background: '#FFFFFF',
+                      border: '1px solid rgba(0,0,0,0.14)',
+                      borderRadius: '3px',
+                      padding: '6px',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: '4px',
+                    }}
+                  >
+                    {savedArts.map((a) => {
+                      const dt = new Date(a.createdAt).toLocaleString('pt-BR', {
+                        day: '2-digit',
+                        month: '2-digit',
+                        hour: '2-digit',
+                        minute: '2-digit',
+                      });
+                      const displayName = a.label
+                        ? `${a.label} (${a.artworkCode || 'ART'})`
+                        : `Sem nome (${a.artworkCode || 'ART'})`;
+                      const isCurrent = a.url === generatedArtUrl;
+                      return (
+                        <div
+                          key={a.filename}
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: '6px',
+                            padding: '4px 6px',
+                            border: isCurrent
+                              ? '1px solid rgba(220, 38, 38, 0.55)'
+                              : '1px solid rgba(0,0,0,0.08)',
+                            background: isCurrent ? 'rgba(220, 38, 38, 0.08)' : '#FAFAFB',
+                          }}
+                        >
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setGeneratedArtUrl(a.url);
+                              setArtSha256(a.sha256);
+                              if (a.label) {
+                                setArtworkTitle(a.label);
+                                setIsNameLocked(true);
+                                setIsRenaming(false);
+                              }
+                              if (a.artworkCode) setArtworkCode(a.artworkCode);
+                              const normCode = (s: string) => s.replace(/[^A-Z0-9]/gi, '').toUpperCase();
+                              const matchingPrompt = a.artworkCode
+                                ? savedPrompts.find(
+                                    (p) =>
+                                      p.artworkCode.toUpperCase() === a.artworkCode!.toUpperCase() ||
+                                      normCode(p.artworkCode) === normCode(a.artworkCode!)
+                                  )
+                                : undefined;
+                              if (matchingPrompt) {
+                                applySavedWritingPrompt(matchingPrompt, true);
+                                setCreationOrigin('recreate_image');
+                              } else {
+                                setCreationOrigin((prev) => prev || 'import');
+                              }
+                              setActiveBuilderTab('studio');
+                              setShowSavedArtsPicker(false);
+                              onNotify?.(`Arte "${displayName}" carregada no Palco!`);
+                            }}
+                            style={{
+                              display: 'flex',
+                              alignItems: 'center',
+                              gap: '7px',
+                              flex: 1,
+                              minWidth: 0,
+                              textAlign: 'left',
+                              padding: 0,
+                              border: 'none',
+                              background: 'transparent',
+                              cursor: 'pointer',
+                            }}
+                          >
+                            <img
+                              src={a.url}
+                              alt={displayName}
+                              style={{
+                                width: '26px',
+                                height: '26px',
+                                objectFit: 'contain',
+                                background: '#FFFFFF',
+                                border: '1px solid rgba(0,0,0,0.1)',
+                                flexShrink: 0,
+                              }}
+                            />
+                            <div style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
+                              <span
+                                style={{
+                                  fontSize: '11px',
+                                  fontWeight: 700,
+                                  color: '#1D1D1F',
+                                  whiteSpace: 'nowrap',
+                                  overflow: 'hidden',
+                                  textOverflow: 'ellipsis',
+                                }}
+                              >
+                                {displayName}
+                              </span>
+                              <span style={{ fontSize: '9.5px', color: '#52525B' }}>
+                                {a.is300Dpi ? '300 DPI' : 'Original'} · {dt}
+                              </span>
+                            </div>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              void handleDeleteSavedArt(a);
+                            }}
+                            className={styles.btnSecondary}
+                            style={{
+                              padding: '2px 6px',
+                              fontSize: '11px',
+                              color: '#991B1B',
+                              borderColor: 'rgba(220, 38, 38, 0.35)',
+                              flexShrink: 0,
+                            }}
+                            title={`Excluir "${displayName}"`}
+                          >
+                            ×
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {/* 3 · TRATAMENTO DA ARTE INICIAL */}
+                <div
+                  style={{
+                    borderTop: '1px solid rgba(0,0,0,0.08)',
+                    paddingTop: '8px',
+                    display: 'flex',
+                    flexWrap: 'wrap',
+                    gap: '6px',
+                  }}
+                >
                   {isImageOrigin && (
                     <button
                       type="button"
@@ -2792,7 +2599,7 @@ export default function ProductBuilderCard({
                     disabled={removingBg || !generatedArtUrl || generatingArt || convertingBw || smoothingEdges}
                     onClick={handleRemoveBackgroundAi}
                     className={studioStyles.studioChipBtn}
-                    title="Recorte profissional de fundo por IA mantendo a versão anterior em Recuperar Arte Inicial"
+                    title="Recorte profissional de fundo por IA mantendo a versão anterior em Salvas"
                   >
                     {removingBg ? 'Removendo Fundo...' : 'Remover Fundo (IA)'}
                   </button>

@@ -4315,7 +4315,7 @@ export default function AvaMockupStudio({
         {/* Área das Propriedades do AvaMockupStudio — 5 Cards Expansíveis (Estilo Cockpit · Centralizados · Início Recolhido) */}
         <div className={studioStyles.studioControls}>
           <div className={studioStyles.studioAccordionStack}>
-          {/* CARD 1 · TRATAMENTO DA ARTE (Antigo mini-palco de Tratamento + filtros ao vivo no Canvas) */}
+          {/* CARD 1 · ARTE INICIAL (Identidade + Origem IA/Frase/Importar + Tratamento) */}
           <div
             className={`${studioStyles.studioAccordionCard} ${
               expandedCards.treatment ? studioStyles.studioAccordionCardOpen : ''
@@ -4331,14 +4331,11 @@ export default function AvaMockupStudio({
                 <span className={studioStyles.studioAccordionChevron}>
                   {expandedCards.treatment ? '▾' : '▸'}
                 </span>
-                1 · Tratamento da Arte
+                1 · Arte Inicial
               </span>
               <span className={studioStyles.studioAccordionMeta}>
-                {removeLightBg || invertDarkBgArt
-                  ? [removeLightBg ? 'Fundo Removido' : '', invertDarkBgArt ? 'Invertido' : '']
-                      .filter(Boolean)
-                      .join(' · ')
-                  : 'IA · Bordas · P&B · 300 DPI'}
+                {artworkCode ? `${artworkCode} · ` : ''}
+                {artworkTitle || 'Sem nome'}
               </span>
             </button>
 
@@ -4355,6 +4352,14 @@ export default function AvaMockupStudio({
                     gap: '6px',
                   }}
                 >
+                  <button
+                    type="button"
+                    onClick={handleAddExtraTextLayer}
+                    className={studioStyles.studioChipBtn}
+                    title="Adiciona uma camada de frase/texto editável direto no Palco"
+                  >
+                    + Texto no Palco
+                  </button>
                   <button
                     type="button"
                     onClick={() => setRemoveLightBg((v) => !v)}
