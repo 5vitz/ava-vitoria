@@ -395,7 +395,7 @@ export default function AvaMockupStudio({
       const shouldKnockout = removeLightBg && profile !== 'SPECIAL';
 
       try {
-        const w = Math.min(baseImg.naturalWidth, 1600);
+        const w = Math.min(baseImg.naturalWidth, 2400);
         const h = Math.round((baseImg.naturalHeight / baseImg.naturalWidth) * w);
         const c = document.createElement('canvas');
         c.width = w;
@@ -3503,38 +3503,101 @@ export default function AvaMockupStudio({
     return outCanvas.toDataURL('image/png');
   };
 
-  // Visão Quadro A3 em destaque 1:1 (1200×1200 sobre Off-White Marfim AVA) para Tela de Compra
+  // Visão Quadro A3 em destaque 1:1 (1200×1200) com nitidez nativa 300 DPI (nunca estica miniatura reduzida!)
   const renderQuadro1x1DataUrl = (side: 'front' | 'back'): string | null => {
-    const sheet = renderA3SheetCanvas(1400, 1980);
-    if (!sheet) return null;
-    // Detecta bounding box não-transparente para centralizar a arte com margem de galeria
-    const sCtx = sheet.getContext('2d');
-    if (!sCtx) return null;
-    const imgData = sCtx.getImageData(0, 0, sheet.width, sheet.height).data;
-    let minX = sheet.width;
-    let minY = sheet.height;
-    let maxX = -1;
-    let maxY = -1;
-    let lumSum = 0;
-    let lumCount = 0;
-    for (let y = 0; y < sheet.height; y += 2) {
-      for (let x = 0; x < sheet.width; x += 2) {
-        const idx = (y * sheet.width + x) * 4;
-        if (imgData[idx + 3] > 16) {
-          if (x < minX) minX = x;
-          if (x > maxX) maxX = x;
-          if (y < minY) minY = y;
-          if (y > maxY) maxY = y;
-          lumSum += 0.299 * imgData[idx] + 0.587 * imgData[idx + 1] + 0.114 * imgData[idx + 2];
-          lumCount++;
+    const sideCfg = placement[side];
+    const profile = resolveProfileForColor(previewColor.hex);
+    const artSource = sideCfg.enabled ? getProcessedArtSource(profile) : null;
+    const logoCfg = logoLayers[side];
+    const visibleExtras = (extraLayersBySide[side] || []).filter((l) => l.visible);
+
+    // Se houver apenas a Arte Principal (BASE) visível, renderiza direto da matriz 300 DPI original (zero serrilhado!)
+    const isSingleBaseOnly = Boolean(artSource && !logoCfg && visibleExtras.length === 0);
+    let sourceCanvas: HTMLCanvasElement | HTMLImageElement | null = null;
+    let cropX = 0;
+    let cropY = 0;
+    let cropW = 0;
+    let cropH = 0;
+    let avgLum = 0;
+
+    if (isSingleBaseOnly && artSource) {
+      const natW = artSource instanceof HTMLImageElement ? artSource.naturalWidth : artSource.width;
+      const natH = artSource instanceof HTMLImageElement ? artSource.naturalHeight : artSource.height;
+      if (natW > 0 && natH > 0) {
+        const tmp = document.createElement('canvas');
+        tmp.width = natW;
+        tmp.height = natH;
+        const tCtx = tmp.getContext('2d');
+        if (tCtx) {
+          tCtx.drawImage(artSource, 0, 0, natW, natH);
+          const d = tCtx.getImageData(0, 0, natW, natH).data;
+          let minX = natW;
+          let minY = natH;
+          let maxX = -1;
+          let maxY = -1;
+          let lumSum = 0;
+          let lumCount = 0;
+          for (let y = 0; y < natH; y += 2) {
+            for (let x = 0; x < natW; x += 2) {
+              const idx = (y * natW + x) * 4;
+              if (d[idx + 3] > 16) {
+                if (x < minX) minX = x;
+                if (x > maxX) maxX = x;
+                if (y < minY) minY = y;
+                if (y > maxY) maxY = y;
+                lumSum += 0.299 * d[idx] + 0.587 * d[idx + 1] + 0.114 * d[idx + 2];
+                lumCount++;
+              }
+            }
+          }
+          if (maxX > minX && maxY > minY) {
+            sourceCanvas = tmp;
+            cropX = minX;
+            cropY = minY;
+            cropW = maxX - minX + 2;
+            cropH = maxY - minY + 2;
+            avgLum = lumCount > 0 ? lumSum / lumCount : 0;
+          }
         }
       }
     }
-    if (maxX <= minX || maxY <= minY) return null;
-    const avgLum = lumCount > 0 ? lumSum / lumCount : 0;
+
+    if (!sourceCanvas) {
+      // Composição multicamadas: renderiza na resolução cheia 300 DPI (3508×4961) para manter nitidez mesmo em logos pequenas
+      const sheet = renderA3SheetCanvas(3508, 4961);
+      if (!sheet) return null;
+      const sCtx = sheet.getContext('2d');
+      if (!sCtx) return null;
+      const imgData = sCtx.getImageData(0, 0, sheet.width, sheet.height).data;
+      let minX = sheet.width;
+      let minY = sheet.height;
+      let maxX = -1;
+      let maxY = -1;
+      let lumSum = 0;
+      let lumCount = 0;
+      for (let y = 0; y < sheet.height; y += 3) {
+        for (let x = 0; x < sheet.width; x += 3) {
+          const idx = (y * sheet.width + x) * 4;
+          if (imgData[idx + 3] > 16) {
+            if (x < minX) minX = x;
+            if (x > maxX) maxX = x;
+            if (y < minY) minY = y;
+            if (y > maxY) maxY = y;
+            lumSum += 0.299 * imgData[idx] + 0.587 * imgData[idx + 1] + 0.114 * imgData[idx + 2];
+            lumCount++;
+          }
+        }
+      }
+      if (maxX <= minX || maxY <= minY) return null;
+      sourceCanvas = sheet;
+      cropX = minX;
+      cropY = minY;
+      cropW = maxX - minX + 3;
+      cropH = maxY - minY + 3;
+      avgLum = lumCount > 0 ? lumSum / lumCount : 0;
+    }
+
     const isLightArt = avgLum >= 165;
-    const cropW = maxX - minX + 2;
-    const cropH = maxY - minY + 2;
     const out = document.createElement('canvas');
     out.width = 1200;
     out.height = 1200;
@@ -3550,9 +3613,9 @@ export default function AvaMockupStudio({
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = 'high';
     ctx.drawImage(
-      sheet,
-      minX,
-      minY,
+      sourceCanvas,
+      cropX,
+      cropY,
       cropW,
       cropH,
       Math.round((1200 - dw) / 2),
@@ -3560,7 +3623,6 @@ export default function AvaMockupStudio({
       dw,
       dh
     );
-    void side;
     return out.toDataURL('image/png');
   };
 

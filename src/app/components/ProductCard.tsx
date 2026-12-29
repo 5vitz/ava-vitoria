@@ -11,6 +11,7 @@ interface ProductCardProps {
     name: string;
     slug: string;
     price: number;
+    sku_master?: string | null;
     colors?: string[];
   };
   images: Array<{
@@ -28,16 +29,16 @@ const VITRINE_COLOR_HEX: Record<string, string> = {
   "off-white": "#F5F2EB",
   "off white": "#F5F2EB",
   marfim: "#EFECE2",
-  chumbo: "#3D3F44",
-  "cinza chumbo": "#3D3F44",
-  "chumbo estonado": "#3D3F44",
-  "verde musgo": "#3F4A3C",
-  musgo: "#3F4A3C",
-  "azul marinho": "#1E2A3A",
-  marinho: "#1E2A3A",
-  marrom: "#5B3E31",
-  "vinho uva": "#522130",
-  vinho: "#5A232B",
+  chumbo: "#464747",
+  "cinza chumbo": "#464747",
+  "chumbo estonado": "#464747",
+  "verde musgo": "#5B5D51",
+  musgo: "#5B5D51",
+  "azul marinho": "#4B5564",
+  marinho: "#4B5564",
+  marrom: "#8D684C",
+  "vinho uva": "#5E545B",
+  vinho: "#5E545B",
   bordo: "#5C1F2A",
   areia: "#D8C7B2",
   mescla: "#A1A1AA",
@@ -132,11 +133,7 @@ export default function ProductCard({
     setCurrentIndex(index);
   };
 
-  const handleColorDotClick = (e: React.MouseEvent, colorName: string) => {
-    e.preventDefault();
-    e.stopPropagation();
-    onInspect?.();
-    setSelectedColor(colorName);
+  const findImageIndexForColor = (colorName: string, side: "front" | "back"): number => {
     const norm = colorName
       .toLowerCase()
       .normalize("NFD")
@@ -144,23 +141,67 @@ export default function ProductCard({
       .trim();
     const firstTok = norm.split(/[\s-]+/)[0];
     const tokens = VITRINE_COLOR_TOKENS[firstTok] || [firstTok];
-    const matchIdx = imageList.findIndex((u) => {
+    const coverLow = (imageList[0] || "").toLowerCase();
+    const preferTechnical = coverLow.includes("mock_") && !coverLow.includes("artistic_");
+
+    const matchesColorAndSide = (u: string) => {
       const low = u.toLowerCase();
-      return tokens.some((tok) => tok.length >= 3 && low.includes(tok)) && !/(costas|back|verso)/i.test(low);
+      if (low.includes("quadro_")) return false;
+      const hasColor = tokens.some((tok) => tok.length >= 3 && low.includes(tok));
+      const isBack = /(costas|_back_|_back\.|verso)/i.test(low);
+      return hasColor && (side === "back" ? isBack : !isBack);
+    };
+
+    // 1) Prioriza o mesmo estilo da capa (Artístico ou Técnico) em 9:16
+    const exactStyleIdx = imageList.findIndex((u) => {
+      const low = u.toLowerCase();
+      const sameStyle = preferTechnical ? low.includes("mock_") : low.includes("artistic_");
+      return matchesColorAndSide(u) && sameStyle && low.includes("9x16");
     });
+    if (exactStyleIdx >= 0) return exactStyleIdx;
+
+    // 2) Mesmo estilo em qualquer formato
+    const styleIdx = imageList.findIndex((u) => {
+      const low = u.toLowerCase();
+      const sameStyle = preferTechnical ? low.includes("mock_") : low.includes("artistic_");
+      return matchesColorAndSide(u) && sameStyle;
+    });
+    if (styleIdx >= 0) return styleIdx;
+
+    // 3) Qualquer imagem da cor/lado
+    return imageList.findIndex(matchesColorAndSide);
+  };
+
+  const handleColorDotClick = (e: React.MouseEvent, colorName: string) => {
+    e.preventDefault();
+    e.stopPropagation();
+    onInspect?.();
+    setSelectedColor(colorName);
+    const matchIdx = findImageIndexForColor(colorName, "front");
     if (matchIdx >= 0) {
       setCurrentIndex(matchIdx);
     }
   };
 
   const handleMouseEnter = () => {
-    if (!selectedColor && currentIndex === 0 && imageList.length >= 2) {
-      setCurrentIndex(1);
+    if (selectedColor) {
+      const backIdx = findImageIndexForColor(selectedColor, "back");
+      if (backIdx >= 0) setCurrentIndex(backIdx);
+      return;
+    }
+    if (currentIndex === 0 && imageList.length >= 2) {
+      // Se existir Costas da cor da capa #0, mostra ela; senão mostra a imagem #1
+      const coverColor = product.colors?.[0];
+      const backIdx = coverColor ? findImageIndexForColor(coverColor, "back") : -1;
+      setCurrentIndex(backIdx >= 0 ? backIdx : 1);
     }
   };
 
   const handleMouseLeave = () => {
-    if (!selectedColor) {
+    if (selectedColor) {
+      const frontIdx = findImageIndexForColor(selectedColor, "front");
+      if (frontIdx >= 0) setCurrentIndex(frontIdx);
+    } else {
       setCurrentIndex(0); // Retorna automaticamente para a 1ª imagem (capa da frente)
     }
     onStopInspect?.();
@@ -247,9 +288,24 @@ export default function ProductCard({
     >
       {carouselContent}
 
-      {/* Informações Estáticas na parte inferior do Card + Bolinhas de Cor (Opção A) */}
+      {/* Informações Estáticas na parte inferior do Card + Código AVA + Bolinhas de Cor */}
       <div className={styles.info}>
-        <h3 className={styles.name}>{product.name}</h3>
+        <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: "8px", width: "100%" }}>
+          <h3 className={styles.name}>{product.name}</h3>
+          {product.sku_master && (
+            <span
+              style={{
+                fontSize: "10px",
+                fontWeight: 600,
+                letterSpacing: "0.06em",
+                color: "rgba(0, 0, 0, 0.45)",
+                flexShrink: 0,
+              }}
+            >
+              {product.sku_master}
+            </span>
+          )}
+        </div>
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px", width: "100%" }}>
           <span className={styles.price}>
             R$ {Number(product.price).toFixed(2)}

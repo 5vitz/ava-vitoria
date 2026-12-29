@@ -33,7 +33,50 @@ Este documento é a nossa âncora de persistência para as sessões de planejame
 
 ---
 
-## 1. O que realizamos nesta sessão (Estado Atual — 26–27/12/2026 · Caderno das 5 Pranchas `StarINK` · Cloudflare R2 em Produção · Studio 4K + Undo + Hero Gola)
+## 1. O que realizamos nesta sessão (Estado Atual — 28–29/12/2026 · Sessão com Tripoint · Palco 4 Cards Expansíveis · Padrão Editorial Branco Puro · Limpeza Geral R2 · Blueprint 4 Fases + `QUADRO`)
+
+*   **🎨 REDESIGN DO PALCO (`DEPTO 07`) — 4 CARDS EXPANSÍVEIS PADRÃO COCKPIT + DEMOCRATIZAÇÃO DE RECURSOS (`npx tsc --noEmit` — 0 ERROS) ✅:**
+    *   **4 Cards Expansíveis com Abertura Livre ([`AvaMockupStudio.tsx`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/admin/marketing/AvaMockupStudio.tsx), [`LayerPanel.tsx`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/admin/marketing/studio/LayerPanel.tsx) & [`marketing-studio.module.css`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/admin/marketing/marketing-studio.module.css)):**
+        *   **Regra geral soberana:** todos os cards expansíveis sempre iniciam **recolhidos**, com abertura livre, visual 100% fiel ao Cockpit (bandejas em alumínio anodizado prata, bordas `0px`, `min-height: 50px`, corpo em porcelana acetinada) e **centralizados verticalmente** ao lado do Palco (`.studioAccordionStack`).
+        *   **Card 1 (`1 · Peça & Modelo`) limpo e padronizado:** ordem enxuta (`Fornecedor + Modelo` ➔ `Frente / Costas` alinhados à esquerda sem título ➔ `Modelo` editorial exclusivo no Artístico ➔ `Cores` ➔ `Tamanhos`), com medida padrão única `.studioChipBtn` (`28px` de altura) para todos os chips do Mockup.
+        *   **`Modo de Mesclagem` ativo nos 2 modos:** agora renderiza de verdade sobre a camiseta 4K limpa do Técnico (sem interferência de dobra/luz do Artístico) e segue sincronizado ao alternar para o Artístico (`Física do Tecido` visível nos dois, atuando no Artístico).
+        *   **Escala proporcional em tempo real (`100%` ➔ `5%`):** toda arte importada nasce em `100%`; cabeçalho do Card `3 · Aparência da Camada` mostra o `%` ao vivo ao puxar as alças (mesmo recolhido) + slider preciso **`Tamanho: XX%`** no topo do Card 3.
+        *   **Seletor explícito `Estampa na Grade / Produção: [ Só Frente ] [ Frente e Costas ]`** acima da barra de aprovação (com `Limpar Palco` à esquerda e `Baixar Mockup` depois), garantindo controle absoluto do que vai para Biblioteca e Produção/Dimona (`R$ 55` vs `R$ 73`).
+*   **🛡️ BLINDAGEM DEFINITIVA DE `UNIFICAR / DESUNIFICAR` + `CTRL+Z` + `ENVIAR PARA O PALCO` + NITIDEZ 300 DPI DO QUADRO A3 ✅:**
+    *   **Cache em memória (`loadedBaseImgCacheRef`) + carregamento à prova de CORS para URLs R2 (`?_cors=1` fallback):** `Unificar Camadas` agora é atômico (pré-carrega `unifiedImg` antes de alterar camadas + `try/catch`); `Desunificar` e `Ctrl+Z` restauram a `BASE` instantaneamente em 0ms da memória com `preFlattenSnapshotBySide` sincronizado no Undo/Redo.
+    *   **Fix `Enviar para o Palco`:** incluído `artLoadedTick` no `useEffect` de `renderToStageCanvas()` para a arte aparecer imediatamente sem precisar trocar de cor.
+    *   **Fix Mockup Técnico distorcido & Costas na Grade:** `getPrintBoxForSide(side, effectiveMode)` respeita o modo de cada render + `hasBackAnything` detecta Costas de qualquer origem.
+    *   **Fix Nitidez do Quadro A3 `1:1` (`renderQuadro1x1DataUrl`):** artes únicas (ex.: só a Logo `AVA Sem Limites` reduzida na camisa) agora geram o Quadro `1:1` direto da matriz 300 DPI original (teto `2400px`) e composições multicamadas renderizam em `3508×4961` nativo (zero serrilhado!) + **contraste automático de fundo** (`#18181B` para artes claras/brancas; `#FFFFFF` para artes escuras).
+    *   **Enquadramento `9:16` e `1:1` + Fundo Branco Puro (`#FFFFFF`):** removida faixa branca morta nos `9:16` Artísticos (*cover* total 900×1600), Técnico centralizado sobre `#FFFFFF`, e `.productImage` em [`product-details.module.css`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/produtos/[slug]/product-details.module.css) ajustado para `object-fit: contain` (nunca mais corta gola na Tela de Vendas).
+*   **📸 PADRÃO DE ESTÚDIO NAS 20 FOTOS EDITORIAIS (`SURFISTA` + `MOÇO` · BRANCO PURO `#FFFFFF`) ✅:**
+    *   Casadas cor média (`mean`), suavidade de luz/contraste das dobras (`std`) e fundo das **10 fotos do `Modelo 2 · Moço`** aos hexadecimais exatos do **`Modelo 1 · Surfista`** (`#464747`, `#4B5564`, `#5B5D51`, `#8D684C`, `#5E545B`) via máscara cirúrgica inter-cores.
+    *   Fundo amarelado (`#E4E0D5`) e vinhetas de borda limpos para **Branco Puro `#FFFFFF`** em todas as **20 fotos editoriais** (`Surfista` + `Moço`, backups preservados em `docs/BACKUP_TESTES_DEZ2026/`).
+*   **🗂️ BIBLIOTECA DE MÍDIAS (`/admin/media`), PRODUÇÃO (`/admin/producao`), DEPLOY & TÍTULO DA LOJA ✅:**
+    *   **`/admin/media` ([`MediaLibraryClient.tsx`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/admin/media/MediaLibraryClient.tsx), [`product-grid/route.ts`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/api/admin/product-grid/route.ts) & [`storage.ts`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/lib/storage.ts)):**
+        *   Botão inteligente **`Zerar Coleção`** (quando 1 coleção está filtrada) / **`Zerar Tudo & R2`** (quando *Todas as Coleções* está ativo — limpa `prisma.mediaAsset` + Pastas + Grade + Artes + Prompts + Cloudflare R2 `ava/` + contador em `A001` sem precisar de SSH!); criado também [`scripts/reset_all_studio_and_r2.mjs`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/scripts/reset_all_studio_and_r2.mjs).
+        *   Corrigido **Vínculo Direto ao Card** (`?selectingForProduct=...`): clicar na imagem ou em **`VINCULAR`** nas Pastas da Coleção vincula direto ao card (em vez de abrir PNG em nova aba) e abre direto na aba `Vitrine · Card`.
+        *   **Mockups Técnicos (Frente e Costas)** agora incluídos também em `Atelier · Mockups` + fundo xadrez grafite médio (`#52525B/#62626B`) para miniaturas transparentes de `Arte A3 300 DPI` + botão renomeado para **`IMPORTAR MÍDIA EXTERNA`**.
+    *   **`/admin/producao` ([`producao/page.tsx`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/admin/producao/page.tsx)):** exibe **`Arte Frente` + `Arte Costas`** e **`Guia Frente` + `Guia Costas`** sempre que a peça tiver estampa nas Costas.
+    *   **[`scripts/deploy.sh`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/scripts/deploy.sh) & [`src/app/layout.tsx`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/layout.tsx):** adicionado *health-check* pós-`pm2 restart` (fim do `502 Bad Gateway` ao abrir o Firefox) e título da aba atualizado para **`AVA Sem Limites — Streetwear Conceitual`**.
+*   **🧭 BLUEPRINT APROVADO PARA AMANHÃ — ARQUITETURA EM 4 FASES + CHAVE `QUADRO` NO PALCO:**
+    > **Visão do Genera (alinhada ao final da sessão com Tripoint satisfeito):** separar claramente a criação da obra da aplicação no produto, adicionando uma 3ª chave no topo do Palco: **`[ Quadro ]` · `[ Técnico ]` · `[ Artístico ]`**.
+    *   **Modo `QUADRO`:** palco limpo, grande, fundo transparente (sem camiseta), com todos os recursos multicamadas para criar a **Composição** em 300 DPI nativo (zero perda de qualidade para vender como Quadro A3 ou aplicar em qualquer peça).
+    *   **As 4 Fases oficiais (clareza absoluta para AVA e `StarINK`):**
+        1. **`1 · Arte Inicial`:** criar (IA / Tipográfico) ou cadastrar (importar, nomear e salvar).
+        2. **`2 · Arte Intermediária`:** rascunho multicamadas no `QUADRO` para salvar, sair, voltar e continuar de onde parou.
+        3. **`3 · Arte Final`:** a obra/composição aprovada e unificada em 300 DPI puro (+ protocolo SHA-256 no Jurídico — pronta para virar Quadro ou ser aplicada em múltiplas peças/lados).
+        4. **`4 · Arte Aplicada`:** a `Arte Final` aplicada em uma peça no `Técnico` / `Artístico` (Frente e/ou Costas, escala `%`, cores, tamanhos, mesclagem, física) — pronta para **`Gerar Grade`**.
+    *   **Atalho de simplicidade:** artes importadas já prontas podem pular direto para `Arte Final` / `Técnico` sem atrito.
+*   **🎯 PRÓXIMAS TAREFAS:**
+    1. **Implantar a estrutura em 4 Fases + chave `QUADRO` no Palco (`Depto 07`)** (com atalho para artes já prontas) + continuar limpeza card a card (Cards 2, 3, 4 e futuro Card 5 `Salvar & Recuperar`).
+    2. **Ativar 1 Chave PIX na conta PJ da AVA no Mercado Pago** (*Área Pix ➔ Minhas chaves*, CNPJ `55.197.681/0001-11` ou aleatória — conta PJ já conectada em produção!) ➔ **1ª Compra Real E2E** (PIX ➔ Webhook ➔ `Depto 02` ➔ NF-e Bling ➔ Dimona).
+    3. **Revisar/debater as 5 Pranchas do `StarINK` (`docs/SaaS/PRANCHA_01..05.pdf`)** ➔ sinal verde para **Fase 1 do Degrau 1 (`Store` + `store_id` + backup PostgreSQL)**.
+    4. **Conectar OpenRouter (pré-pago ~US\$ 10 sem auto-recarga)** no `/api/studio/ai` e agentes da AVA.
+    5. **INPI (`946421552`) & JUCEES:** cadastrar processo em *"Meus Pedidos"* no BuscaWeb + alinhar CNAEs `6203-1/00` e `6311-9/00` da `STAR INK LTDA`.
+
+---
+
+## 1.0-AAAAAAAAAAAAAAAAAAAAAAAAAAAAA. Histórico da Sessão Anterior (26–27/12/2026 · Caderno das 5 Pranchas `StarINK` · Cloudflare R2 em Produção · Studio 4K + Undo + Hero Gola)
 
 *   **📐 CADERNO ARQUITETURAL COMPLETO DO `STARINK` SAAS — 5 PRANCHAS VISUAIS EM PDF A4 (10 PÁGINAS · METODOLOGIA DE EINSTEIN) ✅:**
     *   Desenhada a planta completa *do grande para o pequeno* em **5 PDFs editoriais com diagramas vetoriais SVG**, salvos em [`docs/SaaS/`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/docs/SaaS) ao lado do protocolo oficial INPI (`29409172369959111.pdf`):

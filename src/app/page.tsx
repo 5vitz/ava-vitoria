@@ -73,6 +73,7 @@ export default async function Home() {
     name: product.name,
     slug: product.slug,
     price: Number(product.price),
+    sku_master: product.sku_master || null,
     card_type: product.card_type,
     colors: Array.from(
       new Set(
@@ -134,7 +135,7 @@ export default async function Home() {
       </main>
 
       <footer id="footer" className={styles.footer}>
-        <span>© {new Date().getFullYear()} AVA VITÓRIA. Todos os direitos reservados.</span>
+        <span>© {new Date().getFullYear()} AVA SEM LIMITES. Todos os direitos reservados.</span>
         {" · "}
         <a href="/rastreio" style={{ color: "inherit", textDecoration: "underline", textUnderlineOffset: "3px" }}>
           Rastrear Pedido

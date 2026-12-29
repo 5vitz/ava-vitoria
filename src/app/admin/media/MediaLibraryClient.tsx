@@ -211,8 +211,8 @@ export default function MediaLibraryClient({
     }
   };
 
-  // Selecionar mídia (Modo de Desvio)
-  const handleSelectMedia = async (mediaUrl: string) => {
+  // Selecionar mídia (Modo de Desvio — quando vier de uma Pasta da Grade, sincroniza automaticamente Nome, Código, Preço e Bolinhas de Cores)
+  const handleSelectMedia = async (mediaUrl: string, folderId?: string) => {
     if (!selectingForProduct) return;
     setUploading(true);
     try {
@@ -222,6 +222,7 @@ export default function MediaLibraryClient({
         body: JSON.stringify({
           productId: selectingForProduct,
           mediaUrl,
+          ...(folderId ? { folderId } : {}),
         }),
       });
       const result = await res.json();
@@ -634,7 +635,7 @@ export default function MediaLibraryClient({
                               <button
                                 type="button"
                                 disabled={uploading}
-                                onClick={() => void handleSelectMedia(asset.url)}
+                                onClick={() => void handleSelectMedia(asset.url, folder.id)}
                                 className={styles.mediaThumbWrapper}
                                 title={`Clique para vincular "${asset.label} — ${asset.colorName}" ao produto`}
                                 style={{
@@ -677,7 +678,7 @@ export default function MediaLibraryClient({
                                   <button
                                     type="button"
                                     disabled={uploading}
-                                    onClick={() => void handleSelectMedia(asset.url)}
+                                    onClick={() => void handleSelectMedia(asset.url, folder.id)}
                                     style={{
                                       padding: "3px 8px",
                                       fontSize: "10px",

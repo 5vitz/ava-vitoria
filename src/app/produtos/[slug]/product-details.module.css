@@ -78,12 +78,7 @@
 .productImage {
   object-fit: contain;
   object-position: center;
-  transition: transform 0.5s ease;
   mix-blend-mode: multiply;
-}
-
-.imageCard:hover .productImage {
-  transform: scale(1.01);
 }
 
 /* Card das Informações e Compra (Coluna da Direita FIXA logo abaixo do Header de 135px, 100% visível sem cortar) */
