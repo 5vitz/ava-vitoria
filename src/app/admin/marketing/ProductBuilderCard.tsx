@@ -194,7 +194,7 @@ export default function ProductBuilderCard({
   const [liveA3Preview, setLiveA3Preview] = useState<LiveA3PreviewPayload | null>(null);
   const exportA3PngRef = useRef<(() => void) | null>(null);
   const [activeBuilderTab, setActiveBuilderTab] = useState<
-    'briefing' | 'prompt' | 'typo' | 'finish' | 'studio' | 'grid'
+    'briefing' | 'prompt' | 'typo' | 'studio' | 'grid'
   >('briefing');
   const [creationOrigin, setCreationOrigin] = useState<
     'create_image' | 'recreate_image' | 'create_phrase' | 'import' | null
@@ -772,9 +772,9 @@ export default function ProductBuilderCard({
             setArtSha256(data.sha256);
             setJuridicoStatus('PENDING');
             setCreationOrigin('import');
-            setActiveBuilderTab('finish');
+            setActiveBuilderTab('studio');
             setStep6Status(`Arte "${effectiveLabel}" importada e salva na lista.`);
-            onNotify?.(`Arte "${effectiveLabel}" importada! Seguindo para Tratamento.`);
+            onNotify?.(`Arte "${effectiveLabel}" importada! Pronta no Palco.`);
             fetch('/api/admin/product-grid', { cache: 'no-store' })
               .then((r) => r.json())
               .then((g) => {
@@ -1863,10 +1863,10 @@ export default function ProductBuilderCard({
                                   if (matchingPrompt) {
                                     applySavedWritingPrompt(matchingPrompt, true);
                                     setCreationOrigin('recreate_image');
-                                    setActiveBuilderTab('finish');
+                                    setActiveBuilderTab('studio');
                                   } else {
                                     setCreationOrigin((prev) => prev || 'import');
-                                    setActiveBuilderTab('finish');
+                                    setActiveBuilderTab('studio');
                                   }
                                   setShowSavedArtsPicker(false);
                                   const friendly = a.label
@@ -1877,7 +1877,7 @@ export default function ProductBuilderCard({
                                       ? `Arte recuperada: ${friendly} (Prompt de Escrita vinculado também disponível em 2 · Prompt to Image).`
                                       : `Arte recuperada: ${friendly}.`
                                   );
-                                  onNotify?.(`Arte "${friendly}" recuperada e pronta no Tratamento!`);
+                                  onNotify?.(`Arte "${friendly}" recuperada e pronta no Palco!`);
                                 }}
                                 style={{
                                   display: 'flex',
@@ -1974,30 +1974,27 @@ export default function ProductBuilderCard({
                     { id: 'briefing', label: '1 · Origem da Arte' },
                     { id: 'prompt', label: '2 · Prompt to Image' },
                     { id: 'typo', label: '3 · Agente Tipográfico' },
-                    { id: 'finish', label: '4 · Tratamento' },
-                    { id: 'studio', label: '5 · Palco (Técnico | Artístico)' },
-                    { id: 'grid', label: `6 · Grade de Produtos (${gridItems.length})` },
+                    { id: 'studio', label: '4 · Palco (Quadro | Técnico | Artístico)' },
+                    { id: 'grid', label: `5 · Grade de Produtos (${gridItems.length})` },
                   ] as const)
                 : creationOrigin === 'create_image' || creationOrigin === 'recreate_image'
                 ? ([
                     { id: 'briefing', label: '1 · Origem da Arte' },
                     { id: 'prompt', label: '2 · Prompt to Image' },
-                    { id: 'finish', label: '3 · Tratamento' },
-                    { id: 'studio', label: '4 · Palco (Técnico | Artístico)' },
-                    { id: 'grid', label: `5 · Grade de Produtos (${gridItems.length})` },
+                    { id: 'studio', label: '3 · Palco (Quadro | Técnico | Artístico)' },
+                    { id: 'grid', label: `4 · Grade de Produtos (${gridItems.length})` },
                   ] as const)
                 : creationOrigin === 'create_phrase'
                 ? ([
                     { id: 'briefing', label: '1 · Origem da Arte' },
                     { id: 'typo', label: '2 · Agente Tipográfico' },
-                    { id: 'studio', label: '3 · Palco (Técnico | Artístico)' },
+                    { id: 'studio', label: '3 · Palco (Quadro | Técnico | Artístico)' },
                     { id: 'grid', label: `4 · Grade de Produtos (${gridItems.length})` },
                   ] as const)
                 : ([
                     { id: 'briefing', label: '1 · Origem da Arte' },
-                    { id: 'finish', label: '2 · Tratamento' },
-                    { id: 'studio', label: '3 · Palco (Técnico | Artístico)' },
-                    { id: 'grid', label: `4 · Grade de Produtos (${gridItems.length})` },
+                    { id: 'studio', label: '2 · Palco (Quadro | Técnico | Artístico)' },
+                    { id: 'grid', label: `3 · Grade de Produtos (${gridItems.length})` },
                   ] as const)
               ).map((tab) => (
                 <button
@@ -2136,7 +2133,7 @@ export default function ProductBuilderCard({
                 >
                   <span style={{ fontSize: '13px', fontWeight: 700 }}>3 · Importar Arquivo</span>
                   <span style={{ fontSize: '11.5px', fontWeight: 400, opacity: 0.85 }}>
-                    PNG, JPG ou WEBP pronto (imagem ou frase) — pula direto para Tratamento.
+                    PNG, JPG ou WEBP pronto (imagem ou frase) — vai direto para o Palco.
                   </span>
                 </button>
               </div>
@@ -2148,7 +2145,7 @@ export default function ProductBuilderCard({
                 <div className={studioStyles.stepHeader}>
                   <h3 className={studioStyles.stepTitle}>Importar Arquivo da Arte</h3>
                   <span className={studioStyles.stepMeta}>
-                    Ao importar, a obra é salva com o nome definido acima e segue para Tratamento.
+                    Ao importar, a obra é salva com o nome definido acima e vai direto para o Palco.
                   </span>
                 </div>
 
@@ -2722,7 +2719,7 @@ export default function ProductBuilderCard({
           )}
             <div className={styles.flexRowBetween} style={{ gap: '8px', flexWrap: 'wrap' }}>
               <span className={studioStyles.stepMeta}>
-                Prompt compilado pronto — gere a imagem e siga para Tratamento.
+                Prompt compilado pronto — gere a imagem e siga direto para o Palco.
               </span>
               <button
                 type="button"
@@ -2732,12 +2729,12 @@ export default function ProductBuilderCard({
                   (creationOrigin === 'recreate_image' && !activeSavedPromptCode)
                 }
                 onClick={() => {
-                  setActiveBuilderTab('finish');
+                  setActiveBuilderTab('studio');
                   handleGenerateArt();
                 }}
                 className={styles.btnPrimary}
               >
-                {generatingArt ? 'Gerando Arte...' : 'Gerar Imagem (Gemini IA) & Ir p/ Tratamento ➔'}
+                {generatingArt ? 'Gerando Arte...' : 'Gerar Imagem (Gemini IA) & Ir p/ Palco ➔'}
               </button>
             </div>
           </div>
@@ -2762,222 +2759,7 @@ export default function ProductBuilderCard({
           </div>
 
           {/* ABA · TRATAMENTO (LIMPO: PRÉVIA DA ARTE + TRATAMENTO ANTES DO PALCO) */}
-          <div
-            style={{
-              display: activeBuilderTab === 'finish' ? 'flex' : 'none',
-              flexDirection: 'column',
-              gap: '14px',
-            }}
-          >
-          <div className={studioStyles.stepBlock}>
-            <div className={studioStyles.stepHeader}>
-              <h3 className={studioStyles.stepTitle}>
-                Tratamento — {artworkTitle || 'Sem nome'} ({artworkCode || nextArtworkCode})
-              </h3>
-            </div>
-
-            <div className={studioStyles.artStageRow}>
-              <div
-                className={studioStyles.artPreviewBox}
-                style={{
-                  backgroundImage:
-                    'linear-gradient(45deg, #E4E4E7 25%, transparent 25%), linear-gradient(-45deg, #E4E4E7 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #E4E4E7 75%), linear-gradient(-45deg, transparent 75%, #E4E4E7 75%)',
-                  backgroundSize: '14px 14px',
-                  backgroundPosition: '0 0, 0 7px, 7px -7px, -7px 0',
-                  backgroundColor: '#F4F4F5',
-                }}
-              >
-                {generatedArtUrl ? (
-                  <img
-                    src={generatedArtUrl}
-                    alt={artworkTitle}
-                    className={studioStyles.artPreviewImg}
-                    style={{ width: '100%', height: '100%', objectFit: 'contain' }}
-                  />
-                ) : (
-                  <span className={studioStyles.stepMeta}>Prévia da Arte</span>
-                )}
-              </div>
-
-              <div className={studioStyles.studioControls}>
-                <div className={studioStyles.artTypeBar}>
-                  {isImageOrigin && (
-                    <button
-                      type="button"
-                      disabled={generatingArt || refiningWithChat}
-                      onClick={handleGenerateArt}
-                      className={styles.btnPrimary}
-                    >
-                      {generatingArt ? 'Gerando Arte...' : 'Regerar Imagem (Gemini IA)'}
-                    </button>
-                  )}
-
-                  <button
-                    type="button"
-                    disabled={removingBg || !generatedArtUrl || generatingArt || convertingBw || smoothingEdges}
-                    onClick={handleRemoveBackgroundAi}
-                    className={styles.btnSecondary}
-                    title="Recorte profissional de fundo por IA mantendo a versão anterior em Recuperar Arte Inicial"
-                  >
-                    {removingBg ? 'Removendo Fundo...' : 'Remover Fundo (IA)'}
-                  </button>
-
-                  <button
-                    type="button"
-                    disabled={smoothingEdges || !generatedArtUrl || generatingArt || removingBg || convertingBw}
-                    onClick={handleSmoothEdges}
-                    className={styles.btnSecondary}
-                    title="Suaviza as bordas do contorno transparente para eliminar serrilhado em malhas escuras"
-                  >
-                    {smoothingEdges ? 'Suavizando Bordas...' : 'Suavizar Bordas'}
-                  </button>
-
-                  <button
-                    type="button"
-                    disabled={convertingBw || !generatedArtUrl || generatingArt || removingBg || smoothingEdges}
-                    onClick={handleConvertBlackAndWhite}
-                    className={styles.btnSecondary}
-                    title="Converte exatamente esta imagem para Preto & Branco Alto Contraste preservando 100% da pose e transparência"
-                  >
-                    {convertingBw ? 'Convertendo P&B...' : 'P&B Alto Contraste'}
-                  </button>
-
-                  <button
-                    type="button"
-                    disabled={upscalingArt || !generatedArtUrl}
-                    onClick={handleUpscale300Dpi}
-                    className={styles.btnSecondary}
-                  >
-                    {upscalingArt ? 'Processando 300 DPI...' : 'Upscale 300 DPI'}
-                  </button>
-                </div>
-
-                {/* Chat de Reajuste Criativo: exclusivo do caminho Imagem (Criar ou Recriar) */}
-                {isImageOrigin && (
-                  <div
-                    style={{
-                      border: '1px solid rgba(0,0,0,0.12)',
-                      borderRadius: '4px',
-                      padding: '9px 11px',
-                      background: '#FAFAFC',
-                      display: 'flex',
-                      flexDirection: 'column',
-                      gap: '7px',
-                    }}
-                  >
-                    <div className={styles.flexRowBetween} style={{ gap: '6px', flexWrap: 'wrap' }}>
-                      <span style={{ fontSize: '11.5px', fontWeight: 700, color: '#1D1D1F' }}>
-                        Chat de Reajuste Criativo (IA ➔ Prompt de Escrita ➔ Nova Imagem)
-                      </span>
-                      {refineChatHistory.length > 0 && (
-                        <button
-                          type="button"
-                          onClick={() => setRefineChatHistory([])}
-                          className={styles.btnSecondary}
-                          style={{ padding: '2px 7px', fontSize: '10px' }}
-                        >
-                          Limpar histórico
-                        </button>
-                      )}
-                    </div>
-
-                    {refineChatHistory.length > 0 && (
-                      <div
-                        style={{
-                          display: 'flex',
-                          flexDirection: 'column',
-                          gap: '4px',
-                          maxHeight: '110px',
-                          overflowY: 'auto',
-                          padding: '4px 2px',
-                        }}
-                      >
-                        {refineChatHistory.map((m, idx) => (
-                          <div
-                            key={idx}
-                            style={{
-                              fontSize: '11px',
-                              lineHeight: 1.35,
-                              padding: '5px 8px',
-                              borderRadius: '4px',
-                              background: m.role === 'user' ? '#F1F1F5' : '#FFFFFF',
-                              border: '1px solid rgba(0,0,0,0.08)',
-                              color: '#1D1D1F',
-                            }}
-                          >
-                            <strong>{m.role === 'user' ? 'Você:' : 'IA:'}</strong> {m.text}
-                          </div>
-                        ))}
-                      </div>
-                    )}
-
-                    <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center' }}>
-                      <input
-                        type="text"
-                        value={refineChatInput}
-                        onChange={(e) => setRefineChatInput(e.target.value)}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter') {
-                            e.preventDefault();
-                            handleRefineArtWithChat();
-                          }
-                        }}
-                        placeholder='Ex.: "Remover o fundo", "Tirar a fumaça atrás", "Trocar o vestido para bordô"...'
-                        className={styles.formInput}
-                        style={{ flex: 1, minWidth: '220px', fontSize: '11.5px', padding: '6px 9px' }}
-                        disabled={refiningWithChat || generatingArt || removingBg}
-                      />
-                      <button
-                        type="button"
-                        disabled={
-                          !refineChatInput.trim() || refiningWithChat || generatingArt || removingBg
-                        }
-                        onClick={handleRefineArtWithChat}
-                        className={styles.btnPrimary}
-                        style={{ fontSize: '11.5px', padding: '6px 12px', whiteSpace: 'nowrap' }}
-                      >
-                        {refiningWithChat || generatingArt
-                          ? 'Reajustando...'
-                          : 'Ajustar & Regerar'}
-                      </button>
-                    </div>
-                  </div>
-                )}
-
-                {step6Status && <div className={studioStyles.stepMeta}>{step6Status}</div>}
-
-                {/* Barra Padronizada de Ações da Fase (Posição fixa igual nas 3 interfaces) */}
-                <StudioPhaseActionBar
-                  phaseLabel="Fase 1 · Arte Inicial"
-                  centerSlot={
-                    <button
-                      type="button"
-                      onClick={handleStartNewArtwork}
-                      className={styles.btnSecondary}
-                      title="Limpa a Arte Inicial atual para começar outra"
-                    >
-                      Limpar / Nova Arte
-                    </button>
-                  }
-                  secondarySaveAction={{
-                    label: savingArtName ? 'Salvando...' : 'Salvar Arte Inicial',
-                    onClick: () => void handleSaveArtName(),
-                    disabled: !generatedArtUrl || savingArtName,
-                    title: 'Salva o nome e mantém esta Arte Inicial pronta para recuperar depois',
-                  }}
-                  primaryAction={{
-                    label: 'Enviar p/ Palco ➔',
-                    onClick: () => setActiveBuilderTab('studio'),
-                    disabled: !generatedArtUrl,
-                    title: 'Leva esta Arte Inicial para o Palco (composição da Arte Intermediária e Arte Final)',
-                  }}
-                />
-              </div>
-            </div>
-          </div>
-          </div>
-
-          {/* ABA · PALCO (TÉCNICO | ARTÍSTICO) */}
+          {/* ABA · PALCO (QUADRO | TÉCNICO | ARTÍSTICO) — Tratamento agora integrado como Card 1 Retrátil */}
           <div style={{ display: activeBuilderTab === 'studio' ? 'block' : 'none' }}>
           <AvaMockupStudio
             collectionName={collectionName}
@@ -2991,6 +2773,151 @@ export default function ProductBuilderCard({
             sha256Hash={artSha256}
             juridicoStatus={juridicoStatus}
             activeMixModelIds={activeMixModelIds}
+            treatmentPanelSlot={
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+                  {isImageOrigin && (
+                    <button
+                      type="button"
+                      disabled={generatingArt || refiningWithChat}
+                      onClick={handleGenerateArt}
+                      className={studioStyles.studioChipBtn}
+                    >
+                      {generatingArt ? 'Gerando Arte...' : 'Regerar (IA)'}
+                    </button>
+                  )}
+
+                  <button
+                    type="button"
+                    disabled={removingBg || !generatedArtUrl || generatingArt || convertingBw || smoothingEdges}
+                    onClick={handleRemoveBackgroundAi}
+                    className={studioStyles.studioChipBtn}
+                    title="Recorte profissional de fundo por IA mantendo a versão anterior em Recuperar Arte Inicial"
+                  >
+                    {removingBg ? 'Removendo Fundo...' : 'Remover Fundo (IA)'}
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={smoothingEdges || !generatedArtUrl || generatingArt || removingBg || convertingBw}
+                    onClick={handleSmoothEdges}
+                    className={studioStyles.studioChipBtn}
+                    title="Suaviza as bordas do contorno transparente para eliminar serrilhado em malhas escuras"
+                  >
+                    {smoothingEdges ? 'Suavizando...' : 'Suavizar Bordas'}
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={convertingBw || !generatedArtUrl || generatingArt || removingBg || smoothingEdges}
+                    onClick={handleConvertBlackAndWhite}
+                    className={studioStyles.studioChipBtn}
+                    title="Converte exatamente esta imagem para Preto & Branco Alto Contraste preservando 100% da pose e transparência"
+                  >
+                    {convertingBw ? 'Convertendo...' : 'P&B Alto Contraste'}
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={upscalingArt || !generatedArtUrl}
+                    onClick={handleUpscale300Dpi}
+                    className={studioStyles.studioChipBtn}
+                  >
+                    {upscalingArt ? 'Processando 300 DPI...' : 'Upscale 300 DPI'}
+                  </button>
+                </div>
+
+                {isImageOrigin && (
+                  <div
+                    style={{
+                      border: '1px solid rgba(0,0,0,0.12)',
+                      borderRadius: '3px',
+                      padding: '8px 9px',
+                      background: '#FAFAFC',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: '6px',
+                    }}
+                  >
+                    <div className={styles.flexRowBetween} style={{ gap: '6px', flexWrap: 'wrap' }}>
+                      <span style={{ fontSize: '10.5px', fontWeight: 700, color: '#1D1D1F' }}>
+                        Reajuste Criativo (IA)
+                      </span>
+                      {refineChatHistory.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => setRefineChatHistory([])}
+                          className={styles.btnSecondary}
+                          style={{ padding: '2px 6px', fontSize: '9.5px' }}
+                        >
+                          Limpar
+                        </button>
+                      )}
+                    </div>
+
+                    {refineChatHistory.length > 0 && (
+                      <div
+                        style={{
+                          display: 'flex',
+                          flexDirection: 'column',
+                          gap: '4px',
+                          maxHeight: '90px',
+                          overflowY: 'auto',
+                        }}
+                      >
+                        {refineChatHistory.map((m, idx) => (
+                          <div
+                            key={idx}
+                            style={{
+                              fontSize: '10.5px',
+                              lineHeight: 1.3,
+                              padding: '4px 7px',
+                              background: m.role === 'user' ? '#F1F1F5' : '#FFFFFF',
+                              border: '1px solid rgba(0,0,0,0.08)',
+                              color: '#1D1D1F',
+                            }}
+                          >
+                            <strong>{m.role === 'user' ? 'Você:' : 'IA:'}</strong> {m.text}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                    <div style={{ display: 'flex', gap: '5px', alignItems: 'center' }}>
+                      <input
+                        type="text"
+                        value={refineChatInput}
+                        onChange={(e) => setRefineChatInput(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            handleRefineArtWithChat();
+                          }
+                        }}
+                        placeholder='Ex.: "Remover o fundo", "Trocar cor"...'
+                        className={styles.formInput}
+                        style={{ flex: 1, minWidth: '140px', fontSize: '11px', padding: '5px 8px' }}
+                        disabled={refiningWithChat || generatingArt || removingBg}
+                      />
+                      <button
+                        type="button"
+                        disabled={!refineChatInput.trim() || refiningWithChat || generatingArt || removingBg}
+                        onClick={handleRefineArtWithChat}
+                        className={studioStyles.studioChipBtn}
+                      >
+                        {refiningWithChat || generatingArt ? '...' : 'Ajustar'}
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {step6Status && (
+                  <div className={studioStyles.stepMeta} style={{ fontSize: '10.5px' }}>
+                    {step6Status}
+                  </div>
+                )}
+              </div>
+            }
             onGridSaved={(items, msg) => {
               setGridItems(items);
               onNotify?.(msg);

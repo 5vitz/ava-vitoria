@@ -177,7 +177,7 @@ export function getSpectrumBandName(hue: number): string {
   return 'Magenta / Rosa';
 }
 
-export type StudioMode = 'technical' | 'artistic';
+export type StudioMode = 'quadro' | 'technical' | 'artistic';
 export type BlendModeOption =
   | 'source-over'
   | 'multiply'

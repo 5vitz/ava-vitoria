@@ -97,6 +97,7 @@ interface AvaMockupStudioProps {
   }) => Promise<void> | void;
   registeringBlockchain?: boolean;
   onRestoreMockupIdentity?: (info: { artworkTitle: string; artworkCode: string }) => void;
+  treatmentPanelSlot?: React.ReactNode;
 }
 
 
@@ -118,6 +119,7 @@ export default function AvaMockupStudio({
   onRegisterBlockchain,
   registeringBlockchain,
   onRestoreMockupIdentity,
+  treatmentPanelSlot,
 }: AvaMockupStudioProps) {
   // Template de Fornecedor (Altura, Largura, Resolução e Área Útil)
   const [selectedSupplierId, setSelectedSupplierId] = useState<string>(
@@ -140,21 +142,26 @@ export default function AvaMockupStudio({
   const [studioMode, setStudioMode] = useState<StudioMode>('technical');
   // Controle explícito de lados na aprovação/Grade: Só Frente vs. Frente e Costas
   const [printSidesMode, setPrintSidesMode] = useState<'front_only' | 'front_and_back'>('front_only');
-  // Cards expansíveis da lateral do Palco (regra geral: sempre iniciam recolhidos · abertura livre)
+  // Cards expansíveis da lateral do Palco (regra geral: sempre iniciam recolhidos · abertura livre · 5 Cards)
   const [expandedCards, setExpandedCards] = useState<{
+    treatment: boolean;
     piece: boolean;
     layers: boolean;
     appearance: boolean;
     physics: boolean;
   }>({
+    treatment: false,
     piece: false,
     layers: false,
     appearance: false,
     physics: false,
   });
-  const toggleStudioCard = useCallback((cardKey: 'piece' | 'layers' | 'appearance' | 'physics') => {
-    setExpandedCards((prev) => ({ ...prev, [cardKey]: !prev[cardKey] }));
-  }, []);
+  const toggleStudioCard = useCallback(
+    (cardKey: 'treatment' | 'piece' | 'layers' | 'appearance' | 'physics') => {
+      setExpandedCards((prev) => ({ ...prev, [cardKey]: !prev[cardKey] }));
+    },
+    []
+  );
   const [selectedEditorialModelId, setSelectedEditorialModelId] = useState<string>(
     EDITORIAL_MODEL_PRESETS[0].id
   );
@@ -1294,6 +1301,10 @@ export default function AvaMockupStudio({
   const getPrintBoxForSide = useCallback(
     (side: 'front' | 'back', modeOverride?: StudioMode) => {
       const effectiveMode = modeOverride ?? studioMode;
+      if (effectiveMode === 'quadro') {
+        // Prancha A3 29×42 cm (razão 0.6927) em tamanho máximo limpo sobre o Palco (600×800)
+        return { x: 52, y: 42, w: 496, h: 716 };
+      }
       if (effectiveMode === 'artistic' && modelSpec.garmentSilhouette === 'tshirt') {
         // Proporção exata Dimona A3 (29×42 cm = 0.6905) na escala 5.28 px/cm:
         // 4 dedos (~40px) abaixo da gola (212px -> 252px) e base em 475px (100% dentro do 1:1 de 600px!)
@@ -1409,15 +1420,31 @@ export default function AvaMockupStudio({
               : artisticBackAssetRef.current)
           : null);
 
-      const cutoutBase = artisticAsset
-        ? artisticAsset.cutoutCanvas
-        : modelSpec.garmentSilhouette === 'tshirt'
-          ? side === 'front'
-            ? baseFrontCanvasRef.current
-            : baseBackCanvasRef.current
-          : null;
+      const cutoutBase =
+        effectiveMode === 'quadro'
+          ? null
+          : artisticAsset
+            ? artisticAsset.cutoutCanvas
+            : modelSpec.garmentSilhouette === 'tshirt'
+              ? side === 'front'
+                ? baseFrontCanvasRef.current
+                : baseBackCanvasRef.current
+              : null;
 
-      if (cutoutBase) {
+      if (effectiveMode === 'quadro') {
+        targetCtx.save();
+        targetCtx.clearRect(0, 0, CANVAS_W, CANVAS_H);
+        if (renderRedGuide) {
+          const cell = 16;
+          for (let y = 0; y < CANVAS_H; y += cell) {
+            for (let x = 0; x < CANVAS_W; x += cell) {
+              targetCtx.fillStyle = ((x / cell + y / cell) % 2 === 0) ? '#E4E4E7' : '#F4F4F5';
+              targetCtx.fillRect(x, y, cell, cell);
+            }
+          }
+        }
+        targetCtx.restore();
+      } else if (cutoutBase) {
         targetCtx.save();
         targetCtx.clearRect(0, 0, CANVAS_W, CANVAS_H);
         if (artisticAsset?.isEditorialPhoto) {
@@ -3916,6 +3943,20 @@ export default function AvaMockupStudio({
           <button
             type="button"
             onClick={() => {
+              setStudioMode('quadro');
+              setShowRedGuide(true);
+            }}
+            className={`${studioStyles.artTypeBtn} ${
+              studioMode === 'quadro' ? studioStyles.artTypeBtnActive : ''
+            }`}
+            style={{ padding: '4px 14px', fontSize: '12px', fontWeight: 700 }}
+            title="Palco limpo transparente em tamanho grande para tratar e compor a obra em 300 DPI"
+          >
+            Quadro
+          </button>
+          <button
+            type="button"
+            onClick={() => {
               setStudioMode('technical');
               setShowRedGuide(true);
             }}
@@ -4001,9 +4042,11 @@ export default function AvaMockupStudio({
           </button>
         </div>
         <span className={studioStyles.stepMeta}>
-          {studioMode === 'technical'
-            ? supplierTemplate.label
-            : 'Estonada Prime Vintage · Displacement Map & Mesclagem por Camada'}
+          {studioMode === 'quadro'
+            ? 'Modo Quadro A3 · Composição Transparente 300 DPI (29×42 cm)'
+            : studioMode === 'technical'
+              ? supplierTemplate.label
+              : 'Estonada Prime Vintage · Displacement Map & Mesclagem por Camada'}
         </span>
       </div>
 
@@ -4209,10 +4252,75 @@ export default function AvaMockupStudio({
           </span>
         </div>
 
-        {/* Área das Propriedades do AvaMockupStudio — 4 Cards Expansíveis (Estilo Cockpit · Centralizados · Início Recolhido) */}
+        {/* Área das Propriedades do AvaMockupStudio — 5 Cards Expansíveis (Estilo Cockpit · Centralizados · Início Recolhido) */}
         <div className={studioStyles.studioControls}>
           <div className={studioStyles.studioAccordionStack}>
-          {/* CARD 1 · PEÇA & MODELO (Fornecedor + Modelo da Peça + Modelo Editorial + Lado + Cores + Tamanhos) */}
+          {/* CARD 1 · TRATAMENTO DA ARTE (Antigo mini-palco de Tratamento + filtros ao vivo no Canvas) */}
+          <div
+            className={`${studioStyles.studioAccordionCard} ${
+              expandedCards.treatment ? studioStyles.studioAccordionCardOpen : ''
+            }`}
+          >
+            <button
+              type="button"
+              onClick={() => toggleStudioCard('treatment')}
+              aria-expanded={expandedCards.treatment}
+              className={studioStyles.studioAccordionHeader}
+            >
+              <span className={studioStyles.studioAccordionTitle}>
+                <span className={studioStyles.studioAccordionChevron}>
+                  {expandedCards.treatment ? '▾' : '▸'}
+                </span>
+                1 · Tratamento da Arte
+              </span>
+              <span className={studioStyles.studioAccordionMeta}>
+                {removeLightBg || invertDarkBgArt
+                  ? [removeLightBg ? 'Fundo Removido' : '', invertDarkBgArt ? 'Invertido' : '']
+                      .filter(Boolean)
+                      .join(' · ')
+                  : 'IA · Bordas · P&B · 300 DPI'}
+              </span>
+            </button>
+
+            {expandedCards.treatment && (
+              <div className={studioStyles.studioAccordionBody}>
+                {treatmentPanelSlot}
+
+                <div
+                  style={{
+                    borderTop: treatmentPanelSlot ? '1px solid rgba(0,0,0,0.08)' : 'none',
+                    paddingTop: treatmentPanelSlot ? '8px' : '0px',
+                    display: 'flex',
+                    flexWrap: 'wrap',
+                    gap: '6px',
+                  }}
+                >
+                  <button
+                    type="button"
+                    onClick={() => setRemoveLightBg((v) => !v)}
+                    className={`${studioStyles.studioChipBtn} ${
+                      removeLightBg ? studioStyles.studioChipBtnActive : ''
+                    }`}
+                    title="Remove fundo branco/claro instantaneamente no Canvas sem alterar o arquivo original"
+                  >
+                    {removeLightBg ? '✓ Remover Fundo Claro' : 'Remover Fundo Claro'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setInvertDarkBgArt((v) => !v)}
+                    className={`${studioStyles.studioChipBtn} ${
+                      invertDarkBgArt ? studioStyles.studioChipBtnActive : ''
+                    }`}
+                    title="Inverte automaticamente tons escuros para claros em malhas escuras"
+                  >
+                    {invertDarkBgArt ? '✓ Inverter p/ Malha Escura' : 'Inverter p/ Malha Escura'}
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* CARD 2 · PEÇA & MODELO (Fornecedor + Modelo da Peça + Modelo Editorial + Lado + Cores + Tamanhos) */}
           <div
             className={`${studioStyles.studioAccordionCard} ${
               expandedCards.piece ? studioStyles.studioAccordionCardOpen : ''
@@ -4228,7 +4336,7 @@ export default function AvaMockupStudio({
                 <span className={studioStyles.studioAccordionChevron}>
                   {expandedCards.piece ? '▾' : '▸'}
                 </span>
-                1 · Peça &amp; Modelo
+                2 · Peça &amp; Modelo
               </span>
               <span className={studioStyles.studioAccordionMeta}>
                 {activeSide === 'front' ? 'Frente' : 'Costas'} · {previewColor.name} ({selectedColorCodes.length})
@@ -4427,7 +4535,7 @@ export default function AvaMockupStudio({
                 <span className={studioStyles.studioAccordionChevron}>
                   {expandedCards.layers ? '▾' : '▸'}
                 </span>
-                2 · Camadas
+                3 · Camadas
               </span>
               <span className={studioStyles.studioAccordionMeta}>
                 {activeSide === 'front' ? 'Frente' : 'Costas'} ·{' '}
@@ -4637,7 +4745,7 @@ export default function AvaMockupStudio({
                     <span className={studioStyles.studioAccordionChevron}>
                       {expandedCards.appearance ? '▾' : '▸'}
                     </span>
-                    3 · Aparência da Camada
+                    4 · Aparência da Camada
                   </span>
                   <span
                     style={{
@@ -4888,7 +4996,7 @@ export default function AvaMockupStudio({
                 <span className={studioStyles.studioAccordionChevron}>
                   {expandedCards.physics ? '▾' : '▸'}
                 </span>
-                4 · Física do Tecido
+                5 · Física do Tecido
               </span>
               <span className={studioStyles.studioAccordionMeta}>
                 {studioMode === 'artistic' ? 'Ativa' : 'Atua no Artístico'}
@@ -5004,7 +5112,17 @@ export default function AvaMockupStudio({
                     Limpar Palco
                   </button>
 
-                  {studioMode === 'technical' ? (
+                  {studioMode === 'quadro' ? (
+                    <button
+                      type="button"
+                      disabled={!effectiveArtworkImageUrl && !logoLayers.front && !logoLayers.back && !hasAnyExtraLayers}
+                      onClick={() => handleDownloadFactoryA3Png()}
+                      className={styles.btnSecondary}
+                      title="Exporta a composição do Quadro em 300 DPI transparente (prancha A3 Dimona)"
+                    >
+                      Baixar Quadro A3 (300 DPI)
+                    </button>
+                  ) : studioMode === 'technical' ? (
                     <button
                       type="button"
                       disabled={!effectiveArtworkImageUrl && !logoLayers.front && !logoLayers.back && !hasAnyExtraLayers}
