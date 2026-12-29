@@ -1,4 +1,12 @@
-import { S3Client, PutObjectCommand, DeleteObjectCommand, GetObjectCommand } from '@aws-sdk/client-s3';
+import {
+  S3Client,
+  PutObjectCommand,
+  DeleteObjectCommand,
+  DeleteObjectsCommand,
+  GetObjectCommand,
+  ListObjectsV2Command,
+  type ListObjectsV2CommandOutput,
+} from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import fs from 'fs';
 import path from 'path';
@@ -229,4 +237,55 @@ export async function deleteMediaFromStorage(fileUrl: string): Promise<boolean> 
     console.warn('[storage] Falha ao remover objeto do Cloudflare R2:', key, err);
     return false;
   }
+}
+
+/**
+ * Remove todos os objetos sob `{storeId}/` nos buckets público e privado do Cloudflare R2.
+ */
+export async function purgeStoreMediaFromR2(storeId = 'ava'): Promise<{
+  publicDeleted: number;
+  privateDeleted: number;
+}> {
+  const cfg = getR2Config();
+  const client = getS3Client();
+  if (!client || !cfg.enabled) {
+    return { publicDeleted: 0, privateDeleted: 0 };
+  }
+
+  const prefix = `${sanitizeSegment(storeId, 'ava')}/`;
+  const emptyBucket = async (bucket: string): Promise<number> => {
+    let deleted = 0;
+    let continuationToken: string | undefined = undefined;
+    do {
+      const listed: ListObjectsV2CommandOutput = await client.send(
+        new ListObjectsV2Command({
+          Bucket: bucket,
+          Prefix: prefix,
+          ContinuationToken: continuationToken,
+        })
+      );
+      const objs = (listed.Contents || [])
+        .map((o) => ({ Key: o.Key }))
+        .filter((o): o is { Key: string } => Boolean(o.Key));
+      if (objs.length > 0) {
+        await client.send(
+          new DeleteObjectsCommand({
+            Bucket: bucket,
+            Delete: { Objects: objs, Quiet: true },
+          })
+        );
+        deleted += objs.length;
+      }
+      continuationToken = listed.IsTruncated ? listed.NextContinuationToken : undefined;
+    } while (continuationToken);
+    return deleted;
+  };
+
+  const publicDeleted = await emptyBucket(cfg.publicBucket);
+  const privateDeleted =
+    cfg.privateBucket && cfg.privateBucket !== cfg.publicBucket
+      ? await emptyBucket(cfg.privateBucket)
+      : 0;
+
+  return { publicDeleted, privateDeleted };
 }

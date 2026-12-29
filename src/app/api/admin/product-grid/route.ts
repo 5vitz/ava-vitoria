@@ -11,7 +11,12 @@ import {
 } from '@/lib/productGrid';
 import type { StudioLayersBySide } from '@/lib/studio/layerTypes';
 import { requireAdminSession } from '@/lib/adminAuth';
-import { uploadMediaToStorage, deleteMediaFromStorage, guessContentTypeFromFilename } from '@/lib/storage';
+import {
+  uploadMediaToStorage,
+  deleteMediaFromStorage,
+  purgeStoreMediaFromR2,
+  guessContentTypeFromFilename,
+} from '@/lib/storage';
 
 export const dynamic = 'force-dynamic';
 
@@ -1443,6 +1448,57 @@ export async function POST(req: NextRequest) {
         success: true,
         items: [],
         message: `Grade limpa (${current.length} SKUs removidos).`,
+      });
+    }
+
+    // 11. Zerar Studio & Cloudflare R2 por completo (PostgreSQL + R2 + pastas locais -> reinicia em A001)
+    if (action === 'RESET_ALL_STUDIO') {
+      const r2Result = await purgeStoreMediaFromR2('ava');
+
+      let localRemoved = 0;
+      if (fs.existsSync(MEDIA_DIR)) {
+        for (const entry of fs.readdirSync(MEDIA_DIR, { withFileTypes: true })) {
+          const full = path.join(MEDIA_DIR, entry.name);
+          if (entry.isDirectory()) {
+            if (entry.name.startsWith('_backup')) {
+              fs.rmSync(full, { recursive: true, force: true });
+              localRemoved++;
+            }
+            continue;
+          }
+          if (/^(art|applied|typo|mock|artistic|design|quadro|lookbook|grid)/i.test(entry.name)) {
+            try {
+              fs.unlinkSync(full);
+              localRemoved++;
+            } catch {
+              // ignora arquivo em uso
+            }
+          }
+        }
+      }
+
+      const resets: Array<[string, any]> = [
+        [PRODUCT_GRID_KEY, []],
+        [SAVED_MOCKUPS_KEY, []],
+        [SAVED_ARTS_META_KEY, {}],
+        [WRITING_PROMPTS_KEY, {}],
+        [MEDIA_LIBRARY_KEY, []],
+        [ARTWORK_CODE_SEQ_KEY, { nextSeq: 1, registry: {} }],
+      ];
+      for (const [key, val] of resets) {
+        await prisma.siteSettings.upsert({
+          where: { config_key: key },
+          update: { config_value: val },
+          create: { config_key: key, config_value: val },
+        });
+      }
+
+      return NextResponse.json({
+        success: true,
+        r2PublicDeleted: r2Result.publicDeleted,
+        r2PrivateDeleted: r2Result.privateDeleted,
+        localRemoved,
+        message: `Studio e R2 zerados! (${r2Result.publicDeleted + r2Result.privateDeleted} arquivo(s) no R2, ${localRemoved} local(is)). Contador reiniciado em A001.`,
       });
     }
 

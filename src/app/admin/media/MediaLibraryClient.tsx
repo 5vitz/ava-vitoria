@@ -55,6 +55,7 @@ export default function MediaLibraryClient({
   const [zoomedAsset, setZoomedAsset] = useState<MediaAsset | null>(null);
   const [foldersList, setFoldersList] = useState<CollectionMediaFolderEntry[]>(collectionFolders);
   const [deletingFolderId, setDeletingFolderId] = useState<string | null>(null);
+  const [resettingStudio, setResettingStudio] = useState(false);
   const [folderSubtabById, setFolderSubtabById] = useState<Record<string, "atelier" | "vitrine" | "producao">>({});
   const [feedback, setFeedback] = useState<{ type: "success" | "error" | null; message: string }>({
     type: null,
@@ -88,6 +89,36 @@ export default function MediaLibraryClient({
     setTimeout(() => {
       setFeedback({ type: null, message: "" });
     }, 4000);
+  };
+
+  // Zerar tudo do Studio (PostgreSQL + Cloudflare R2 + pastas espelho -> reinicia em A001)
+  const handleResetAllStudio = async () => {
+    if (
+      !confirm(
+        "ATENÇÃO: Isso vai zerar TODAS as pastas da Biblioteca, Grade de Produtos, Artes Salvas (Iniciais, Intermediárias e Finais), Prompts e arquivos do Cloudflare R2, reiniciando o contador em A001.\n\nColeções oficiais e configurações do site serão preservadas.\n\nDeseja continuar?"
+      )
+    ) {
+      return;
+    }
+    setResettingStudio(true);
+    try {
+      const res = await fetch("/api/admin/product-grid", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "RESET_ALL_STUDIO" }),
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        setFoldersList([]);
+        triggerFeedback("success", data.message || "Studio e Cloudflare R2 zerados! Contador em A001.");
+      } else {
+        triggerFeedback("error", data.error || "Erro ao zerar Studio e R2.");
+      }
+    } catch (err: any) {
+      triggerFeedback("error", "Erro ao zerar Studio e R2: " + (err?.message || "falha de rede"));
+    } finally {
+      setResettingStudio(false);
+    }
   };
 
   // Alterar filtro de coleção (força carregamento limpo do servidor)
@@ -327,6 +358,30 @@ export default function MediaLibraryClient({
           )}
 
           <div className={styles.uploadGroup}>
+            <button
+              type="button"
+              onClick={handleResetAllStudio}
+              disabled={resettingStudio}
+              style={{
+                backgroundColor: "rgba(220, 38, 38, 0.12)",
+                border: "1px solid rgba(220, 38, 38, 0.50)",
+                color: "#991B1B",
+                fontSize: "11px",
+                fontWeight: 700,
+                textTransform: "uppercase",
+                letterSpacing: "0.5px",
+                padding: "8px 12px",
+                height: "38px",
+                cursor: resettingStudio ? "wait" : "pointer",
+                whiteSpace: "nowrap",
+                display: "inline-flex",
+                alignItems: "center",
+                boxSizing: "border-box",
+              }}
+              title="Zera todas as pastas do Studio, Grade, Artes Salvas, Cloudflare R2 e reinicia o contador em A001"
+            >
+              {resettingStudio ? "Zerando..." : "Zerar Studio & R2"}
+            </button>
             <input
               type="file"
               multiple
