@@ -73,17 +73,56 @@ export async function createProductCard(collectionId: string, cardType = 1, targ
   return { success: true, product: result };
 }
 
-// 2. Deletar produto
+// 2. Deletar produto (ou arquivar com segurança se houver pedidos vinculados)
 export async function deleteProductCard(productId: string) {
   await requireAuth();
 
-  await prisma.product.delete({
-    where: { id: productId },
-  });
+  try {
+    const linkedOrdersCount = await prisma.orderItem.count({
+      where: {
+        variant: { product_id: productId },
+      },
+    });
 
-  revalidatePath("/");
-  revalidatePath("/admin/grid-manager");
-  return { success: true };
+    if (linkedOrdersCount > 0) {
+      const existing = await prisma.product.findUnique({
+        where: { id: productId },
+        select: { slug: true },
+      });
+
+      await prisma.product.update({
+        where: { id: productId },
+        data: {
+          is_active: false,
+          collection_id: null,
+          slug: `${existing?.slug || productId.slice(0, 8)}-arq-${Date.now().toString().slice(-6)}`,
+        },
+      });
+
+      revalidatePath("/");
+      revalidatePath("/admin/grid-manager");
+      return {
+        success: true,
+        archived: true,
+        message:
+          "Card removido da coleção e da vitrine (arquivado no banco para preservar o histórico de pedidos vinculados).",
+      };
+    }
+
+    await prisma.product.delete({
+      where: { id: productId },
+    });
+
+    revalidatePath("/");
+    revalidatePath("/admin/grid-manager");
+    return { success: true, archived: false };
+  } catch (err: any) {
+    console.error("Erro em deleteProductCard:", err);
+    return {
+      success: false,
+      error: err?.message || "Não foi possível remover o produto.",
+    };
+  }
 }
 
 // 3. Persistir a ordenação dos produtos

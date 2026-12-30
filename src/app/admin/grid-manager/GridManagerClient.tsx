@@ -273,7 +273,13 @@ export default function GridManagerClient({
         const remaining = products.filter((p) => p.id !== selectedProduct.id);
         setProducts(remaining);
         setSelectedProduct(remaining.length > 0 ? remaining[0] : null);
-        triggerFeedback("success", "Produto removido com sucesso.");
+        triggerFeedback(
+          "success",
+          result.message || "Produto removido com sucesso."
+        );
+        router.refresh();
+      } else {
+        triggerFeedback("error", result.error || "Erro ao deletar produto.");
       }
     } catch (err: any) {
       triggerFeedback("error", "Erro ao deletar produto: " + err.message);

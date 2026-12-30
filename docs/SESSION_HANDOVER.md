@@ -50,6 +50,12 @@ Este documento é a nossa âncora de persistência para as sessões de planejame
     *   **Nitidez Fotográfica no Canvas (`Mipmap 2×` + `imageSmoothingQuality: 'high'`) & Favicon Oficial `"ava"` (`npx tsc --noEmit` — 0 ERROS) ✅:**
         *   Implementado downsampling progressivo por metades com cache `WeakMap` em [`AvaMockupStudio.tsx`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/admin/marketing/AvaMockupStudio.tsx) (curvas 300 DPI lisas como no visualizador do Linux, 60 FPS sem lentidão) + rótulo atualizado para `3:4 · Vitrine`;
         *   Substituído o favicon padrão pelo **`"ava"` branco oficial na bolinha preta** em [`src/app/favicon.ico`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/favicon.ico), [`src/app/icon.png`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/icon.png), [`src/app/apple-icon.png`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/apple-icon.png) e matriz `1024×1024` salva em [`LOGO_AVA_BOLINHA_PRETA_BRANCO_1024.png`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/public/imagens/AvaNovaEra/LOGOS/LOGO_AVA_BOLINHA_PRETA_BRANCO_1024.png).
+*   **🎯 PRÓXIMAS TAREFAS (Para o retorno logo mais):**
+    1. **Testar produto completo `Frente e Costas` na Vitrine** (lembrar de marcar **`Frente e Costas`** antes de `Gerar Grade` ➔ `⚡ Vitrine`) para validar ao vivo: eixo gêmeo Frente ⇄ Costas sem pulo + crossfade suave + proporção `3:4` + bolinhas reais da Estonada + Código AVA + árvore R2 `05-grade/{codigo}/{producao|biblioteca|atelier}/`.
+    2. **Continuar revisão cirúrgica dos Cards Retráteis do Palco (`Depto 07`):** já passamos por `1 · Arte Inicial` e `2 · Peça & Modelo` ➔ revisar **`3 · Camadas`**, **`4 · Aparência da Camada`**, **`5 · Física do Tecido`** e explicitar a 4ª fase **`Arte Aplicada`** na bandeja `SavedMockupsTray`.
+    3. **Ativar 1 Chave PIX na conta PJ da AVA no Mercado Pago** (*Área Pix ➔ Minhas chaves*, CNPJ `55.197.681/0001-11` ou aleatória) ➔ **1ª Compra Real E2E** (PIX ➔ Webhook ➔ `Depto 02` ➔ NF-e Bling ➔ Dimona) ➔ Google 2FA + virada do Bling (`Homologação ➔ Produção`).
+    4. **Conversar sobre a `StarINK` & revisar as 5 Pranchas (`docs/SaaS/PRANCHA_01..05.pdf`)** ➔ sinal verde para **Fase 1 do Degrau 1 (`Store` + `store_id` + backup PostgreSQL)** + **INPI (`946421552`) & JUCEES** (BuscaWeb + CNAEs `6203-1/00` e `6311-9/00`).
+    5. **Conectar OpenRouter (pré-pago ~US\$ 10 sem auto-recarga)** no `/api/studio/ai` e agentes da AVA + **Sessão Especial Instagram** + Kit Etiqueta Interna Dimona (`8×8 cm` Cinza Prata) & amostras.
 
 ---
 
@@ -90,12 +96,6 @@ Este documento é a nossa âncora de persistência para as sessões de planejame
         3. **`3 · Arte Final`:** a obra/composição aprovada e unificada em 300 DPI puro (+ protocolo SHA-256 no Jurídico — pronta para virar Quadro ou ser aplicada em múltiplas peças/lados).
         4. **`4 · Arte Aplicada`:** a `Arte Final` aplicada em uma peça no `Técnico` / `Artístico` (Frente e/ou Costas, escala `%`, cores, tamanhos, mesclagem, física) — pronta para **`Gerar Grade`**.
     *   **Atalho de simplicidade:** artes importadas já prontas podem pular direto para `Arte Final` / `Técnico` sem atrito.
-*   **🎯 PRÓXIMAS TAREFAS:**
-    1. **Ouvir e corrigir primeiro os novos problemas pontuais** que o Genera notou no finalzinho da madrugada.
-    2. **Implantar a estrutura em 4 Fases + chave `QUADRO` no Palco (`Depto 07`)** (com atalho para artes já prontas) + continuar limpeza card a card (Cards 2, 3, 4 e futuro Card 5 `Salvar & Recuperar`).
-    3. **Ativar 1 Chave PIX na conta PJ da AVA no Mercado Pago** (*Área Pix ➔ Minhas chaves*, CNPJ `55.197.681/0001-11` ou aleatória — conta PJ já conectada em produção!) ➔ **1ª Compra Real E2E** (PIX ➔ Webhook ➔ `Depto 02` ➔ NF-e Bling ➔ Dimona).
-    4. **Conversar sobre a `StarINK` & revisar as 5 Pranchas (`docs/SaaS/PRANCHA_01..05.pdf`)** ➔ sinal verde para **Fase 1 do Degrau 1 (`Store` + `store_id` + backup PostgreSQL)**.
-    5. **Conectar OpenRouter (pré-pago ~US\$ 10 sem auto-recarga)** no `/api/studio/ai` e agentes da AVA + **INPI (`946421552`) & JUCEES** (BuscaWeb + CNAEs `6203-1/00` e `6311-9/00`).
 
 ---
 
