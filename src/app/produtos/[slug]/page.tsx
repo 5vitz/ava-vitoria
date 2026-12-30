@@ -1,4 +1,5 @@
 import React from "react";
+import Image from "next/image";
 import { prisma } from "@/lib/db";
 import { notFound } from "next/navigation";
 import ProductDetailsClient, {
@@ -98,6 +99,21 @@ export default async function ProductPage({ params, searchParams }: ProductPageP
             />
           </div>
         </div>
+
+        {/* Banner Editorial Full-Width da Gola em Alta Definição */}
+        <section
+          className={styles.collarBannerSection}
+          aria-label="Detalhe da Gola AVA Sem Limites"
+        >
+          <Image
+            src="/imagens/HERO/hero-gola-ava-prata.jpg"
+            alt="AVA Sem Limites — Detalhe Gola Algodão Fio 30.1"
+            width={2230}
+            height={705}
+            sizes="100vw"
+            className={styles.collarBannerImage}
+          />
+        </section>
 
         {/* Botão Voltar ao Topo */}
         <ScrollToTopButton />

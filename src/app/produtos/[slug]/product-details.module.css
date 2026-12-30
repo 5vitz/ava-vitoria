@@ -211,11 +211,28 @@
   text-decoration: line-through;
 }
 
+/* Banner Editorial Full-Width da Gola (logo abaixo do encerramento do Quadro e do Card de Compra) */
+.collarBannerSection {
+  width: 100%;
+  background: #FEFCF5;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.12);
+  overflow: hidden;
+  line-height: 0;
+}
+
+.collarBannerImage {
+  width: 100%;
+  height: auto;
+  display: block;
+  object-fit: cover;
+}
+
 /* Botão Voltar ao Topo */
 .scrollToTopContainer {
   display: flex;
   justify-content: center;
-  margin-top: 40px;
+  margin-top: 32px;
+  margin-bottom: 40px;
   width: 100%;
 }
 
