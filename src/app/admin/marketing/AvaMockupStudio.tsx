@@ -262,6 +262,12 @@ export default function AvaMockupStudio({
     back: null,
   });
   const [selectedExtraLayerId, setSelectedExtraLayerId] = useState<string | null>(null);
+  // Multi-seleção de camadas (checkbox ☑ estilo Figma/Photoshop — move e redimensiona em conjunto sem achatar!)
+  const [checkedLayerIdsBySide, setCheckedLayerIdsBySide] = useState<{ front: string[]; back: string[] }>({
+    front: [],
+    back: [],
+  });
+  const activeCheckedIds = checkedLayerIdsBySide[activeSide] || [];
   const extraLayerImgsRef = useRef<Map<string, HTMLImageElement>>(new Map());
   const extraLayerCacheRef = useRef<Map<string, HTMLCanvasElement | HTMLImageElement>>(new Map());
   const [extraLayersTick, setExtraLayersTick] = useState(0);
@@ -966,8 +972,12 @@ export default function AvaMockupStudio({
 
   const handleDeleteExtraLayer = useCallback(
     (id: string) => {
-      const curList = extraLayersBySide[activeSide] || [];
-      const removedIdx = curList.findIndex((l) => l.id === id);
+    setCheckedLayerIdsBySide((prev) => ({
+      ...prev,
+      [activeSide]: prev[activeSide].filter((cid) => cid !== id),
+    }));
+    const curList = extraLayersBySide[activeSide] || [];
+    const removedIdx = curList.findIndex((l) => l.id === id);
       setExtraLayersBySide((prev) => ({
         ...prev,
         [activeSide]: prev[activeSide].filter((l) => l.id !== id),
@@ -1077,6 +1087,17 @@ export default function AvaMockupStudio({
       logoW: number;
       unionW: number;
       unionH: number;
+    };
+    multiGroupInit?: {
+      unionW: number;
+      unionH: number;
+      members: Array<{
+        id: string;
+        kind: 'base' | 'extra';
+        cx: number;
+        cy: number;
+        w: number;
+      }>;
     };
   }>({
     mode: 'none',
@@ -1779,7 +1800,41 @@ export default function AvaMockupStudio({
           box.y - 6
         );
 
-        if (selectedExtraLayerId) {
+        const checkedOnSide = checkedLayerIdsBySide[side] || [];
+        const checkedRects: Array<{ x: number; y: number; w: number; h: number }> = [];
+        if (checkedOnSide.length >= 2) {
+          if (checkedOnSide.includes('__BASE__') && drawnArtRect) {
+            checkedRects.push(drawnArtRect);
+          }
+          for (const item of drawnExtraRects) {
+            if (checkedOnSide.includes(item.id)) {
+              checkedRects.push(item.rect);
+            }
+          }
+        }
+
+        if (checkedRects.length >= 2) {
+          let minX = Infinity;
+          let minY = Infinity;
+          let maxX = -Infinity;
+          let maxY = -Infinity;
+          for (const r of checkedRects) {
+            drawSelectionHandles(targetCtx, r, 'rgba(124, 58, 237, 0.55)', false);
+            if (r.x < minX) minX = r.x;
+            if (r.y < minY) minY = r.y;
+            if (r.x + r.w > maxX) maxX = r.x + r.w;
+            if (r.y + r.h > maxY) maxY = r.y + r.h;
+          }
+          const groupUnion = {
+            x: minX,
+            y: minY,
+            w: maxX - minX,
+            h: maxY - minY,
+            cx: (minX + maxX) / 2,
+            cy: (minY + maxY) / 2,
+          };
+          drawSelectionHandles(targetCtx, groupUnion, '#7C3AED', true);
+        } else if (selectedExtraLayerId) {
           for (const item of drawnExtraRects) {
             if (item.id === selectedExtraLayerId) {
               drawSelectionHandles(targetCtx, item.rect, '#DC2626', true);
@@ -1830,6 +1885,7 @@ export default function AvaMockupStudio({
       extraLayersBySide,
       baseLayerIndexBySide,
       selectedExtraLayerId,
+      checkedLayerIdsBySide,
       extraLayersTick,
       getProcessedExtraLayerSource,
       isDraggingFileOver,
@@ -2476,12 +2532,85 @@ export default function AvaMockupStudio({
     );
   };
 
+  const getMultiGroupMetrics = () => {
+    if (activeCheckedIds.length < 2) return null;
+    const { box, artRect } = getLayerRectsOnActiveSide();
+    const sideExtras = extraLayersBySide[activeSide] || [];
+    const members: Array<{
+      id: string;
+      kind: 'base' | 'extra';
+      cx: number;
+      cy: number;
+      w: number;
+      x: number;
+      y: number;
+      h: number;
+    }> = [];
+
+    if (activeCheckedIds.includes('__BASE__') && artRect) {
+      members.push({
+        id: '__BASE__',
+        kind: 'base',
+        x: artRect.x,
+        y: artRect.y,
+        w: artRect.w,
+        h: artRect.h,
+        cx: artRect.cx,
+        cy: artRect.cy,
+      });
+    }
+    for (const extra of sideExtras) {
+      if (!activeCheckedIds.includes(extra.id) || !extra.visible || extra.locked) continue;
+      const src = getProcessedExtraLayerSource(extra, previewColor.hex);
+      if (!src) continue;
+      const natW = src instanceof HTMLImageElement ? src.naturalWidth : src.width;
+      const natH = src instanceof HTMLImageElement ? src.naturalHeight : src.height;
+      const r = computeRectFromAspect(box, natW, natH, extra);
+      members.push({
+        id: extra.id,
+        kind: 'extra',
+        x: r.x,
+        y: r.y,
+        w: r.w,
+        h: r.h,
+        cx: r.cx,
+        cy: r.cy,
+      });
+    }
+
+    if (members.length < 2) return null;
+
+    let minX = Infinity;
+    let minY = Infinity;
+    let maxX = -Infinity;
+    let maxY = -Infinity;
+    for (const m of members) {
+      if (m.x < minX) minX = m.x;
+      if (m.y < minY) minY = m.y;
+      if (m.x + m.w > maxX) maxX = m.x + m.w;
+      if (m.y + m.h > maxY) maxY = m.y + m.h;
+    }
+
+    return {
+      unionRect: {
+        x: minX,
+        y: minY,
+        w: maxX - minX,
+        h: maxY - minY,
+        cx: (minX + maxX) / 2,
+        cy: (minY + maxY) / 2,
+      },
+      members,
+    };
+  };
+
   const detectHitTarget = (
     canvasX: number,
     canvasY: number
   ): {
     layer: ActiveStudioLayer;
     extraLayerId?: string;
+    isMultiGroup?: boolean;
     target: 'none' | 'move' | 'resize';
     corner?: 'nw' | 'ne' | 'sw' | 'se';
     rect: { x: number; y: number; w: number; h: number; cx: number; cy: number } | null;
@@ -2489,6 +2618,29 @@ export default function AvaMockupStudio({
     const { box, artRect, logoRect } = getLayerRectsOnActiveSide();
     const sideExtras = extraLayersBySide[activeSide] || [];
     const clampedBaseIdx = Math.max(0, Math.min(sideExtras.length, baseLayerIndexBySide[activeSide] ?? 0));
+
+    // -2. Prioridade máxima: Grupo Multi-Selecionado (2+ camadas marcadas com checkbox ☑)
+    const multiGroup = getMultiGroupMetrics();
+    if (multiGroup) {
+      const corner = hitTestCornerHandle(canvasX, canvasY, multiGroup.unionRect, zoomLevel);
+      if (corner) {
+        return {
+          layer: 'both',
+          isMultiGroup: true,
+          target: 'resize',
+          corner,
+          rect: multiGroup.unionRect,
+        };
+      }
+      if (isPointInsideBox(canvasX, canvasY, multiGroup.unionRect)) {
+        return {
+          layer: 'both',
+          isMultiGroup: true,
+          target: 'move',
+          rect: multiGroup.unionRect,
+        };
+      }
+    }
 
     // -1. Prioridade absoluta: alças da camada extra selecionada (se visível e desbloqueada)
     if (selectedExtraLayerId) {
@@ -2583,15 +2735,32 @@ export default function AvaMockupStudio({
     }
 
     if (hit.target !== 'none' && hit.rect) {
-      if (hit.extraLayerId) {
-        setSelectedExtraLayerId(hit.extraLayerId);
-      } else {
-        setSelectedExtraLayerId(null);
-        setActiveLayer(hit.layer);
+      const multiGroupMetrics = hit.isMultiGroup ? getMultiGroupMetrics() : null;
+      const multiGroupInit = multiGroupMetrics
+        ? {
+            unionW: multiGroupMetrics.unionRect.w,
+            unionH: multiGroupMetrics.unionRect.h,
+            members: multiGroupMetrics.members.map((m) => ({
+              id: m.id,
+              kind: m.kind,
+              cx: m.cx,
+              cy: m.cy,
+              w: m.w,
+            })),
+          }
+        : undefined;
+
+      if (!hit.isMultiGroup) {
+        if (hit.extraLayerId) {
+          setSelectedExtraLayerId(hit.extraLayerId);
+        } else {
+          setSelectedExtraLayerId(null);
+          setActiveLayer(hit.layer);
+        }
       }
 
       const groupInit =
-        !hit.extraLayerId && hit.layer === 'both' && artRect && logoRect
+        !hit.isMultiGroup && !hit.extraLayerId && hit.layer === 'both' && artRect && logoRect
           ? {
               artCx: artRect.cx,
               artCy: artRect.cy,
@@ -2628,6 +2797,7 @@ export default function AvaMockupStudio({
           anchorY,
           aspect,
           groupInit,
+          multiGroupInit,
         };
         setCanvasCursor(hit.corner === 'nw' || hit.corner === 'se' ? 'nwse-resize' : 'nesw-resize');
         e.currentTarget.setPointerCapture(e.pointerId);
@@ -2648,6 +2818,7 @@ export default function AvaMockupStudio({
         anchorY: hit.rect.cy,
         aspect: hit.rect.w > 0 ? hit.rect.h / hit.rect.w : 1,
         groupInit,
+        multiGroupInit,
       };
       setCanvasCursor('grabbing');
       e.currentTarget.setPointerCapture(e.pointerId);
@@ -2714,6 +2885,55 @@ export default function AvaMockupStudio({
       const nextH = nextW * aspect;
 
       snapGuideXRef.current = false;
+
+      // Redimensionamento proporcional em GRUPO MULTI-SELECIONADO (2+ camadas marcadas com checkbox ☑)
+      if (inter.multiGroupInit && inter.multiGroupInit.unionW > 0) {
+        const mg = inter.multiGroupInit;
+        const ratio = nextW / mg.unionW;
+        const baseMember = mg.members.find((m) => m.kind === 'base');
+        const extraMap = new Map(
+          mg.members
+            .filter((m) => m.kind === 'extra')
+            .map((m) => {
+              const nextCx = inter.anchorX + (m.cx - inter.anchorX) * ratio;
+              const nextCy = inter.anchorY + (m.cy - inter.anchorY) * ratio;
+              return [
+                m.id,
+                {
+                  scalePercent: Math.max(5, Math.min(100, Number((((m.w * ratio) / box.w) * 100).toFixed(1)))),
+                  xPercent: Number((((nextCx - box.x) / box.w) * 100).toFixed(1)),
+                  yPercent: Number((((nextCy - box.y) / box.h) * 100).toFixed(1)),
+                },
+              ];
+            })
+        );
+
+        if (baseMember) {
+          const nextBaseCx = inter.anchorX + (baseMember.cx - inter.anchorX) * ratio;
+          const nextBaseCy = inter.anchorY + (baseMember.cy - inter.anchorY) * ratio;
+          setPlacement((prev) => ({
+            ...prev,
+            [activeSide]: {
+              ...prev[activeSide],
+              enabled: true,
+              scalePercent: Math.max(5, Math.min(100, Number((((baseMember.w * ratio) / box.w) * 100).toFixed(1)))),
+              xPercent: Number((((nextBaseCx - box.x) / box.w) * 100).toFixed(1)),
+              yPercent: Number((((nextBaseCy - box.y) / box.h) * 100).toFixed(1)),
+            },
+          }));
+        }
+
+        if (extraMap.size > 0) {
+          setExtraLayersBySide((prev) => ({
+            ...prev,
+            [activeSide]: prev[activeSide].map((l) => {
+              const upd = extraMap.get(l.id);
+              return upd ? { ...l, ...upd } : l;
+            }),
+          }));
+        }
+        return;
+      }
 
       // Redimensionamento proporcional em GRUPO (Arte + Logo juntas como 1 única imagem!)
       if (inter.layer === 'both' && inter.groupInit && inter.groupInit.unionW > 0) {
@@ -2810,6 +3030,49 @@ export default function AvaMockupStudio({
         snapGuideXRef.current = true;
       } else {
         snapGuideXRef.current = false;
+      }
+
+      // Movimento em GRUPO MULTI-SELECIONADO (2+ camadas marcadas com checkbox ☑)
+      if (inter.multiGroupInit) {
+        const mg = inter.multiGroupInit;
+        const appliedDxPx = ((nextX - inter.startXPercent) / 100) * box.w;
+        const appliedDyPx = ((nextY - inter.startYPercent) / 100) * box.h;
+
+        const baseMember = mg.members.find((m) => m.kind === 'base');
+        const extraMap = new Map(
+          mg.members
+            .filter((m) => m.kind === 'extra')
+            .map((m) => [
+              m.id,
+              {
+                xPercent: Number((((m.cx + appliedDxPx - box.x) / box.w) * 100).toFixed(1)),
+                yPercent: Number((((m.cy + appliedDyPx - box.y) / box.h) * 100).toFixed(1)),
+              },
+            ])
+        );
+
+        if (baseMember) {
+          setPlacement((prev) => ({
+            ...prev,
+            [activeSide]: {
+              ...prev[activeSide],
+              enabled: true,
+              xPercent: Number((((baseMember.cx + appliedDxPx - box.x) / box.w) * 100).toFixed(1)),
+              yPercent: Number((((baseMember.cy + appliedDyPx - box.y) / box.h) * 100).toFixed(1)),
+            },
+          }));
+        }
+
+        if (extraMap.size > 0) {
+          setExtraLayersBySide((prev) => ({
+            ...prev,
+            [activeSide]: prev[activeSide].map((l) => {
+              const upd = extraMap.get(l.id);
+              return upd ? { ...l, ...upd } : l;
+            }),
+          }));
+        }
+        return;
       }
 
       // Movimento em GRUPO (Arte + Logo juntas preservando distância relativa exata!)
@@ -3351,6 +3614,7 @@ export default function AvaMockupStudio({
     unifiedUrlBySideRef.current = { front: null, back: null };
     setPreFlattenSnapshotBySide({ front: null, back: null });
     setSelectedExtraLayerId(null);
+    setCheckedLayerIdsBySide({ front: [], back: [] });
     setExtraLayersTick((t) => t + 1);
     setSavedMockupName('');
     setSelectedSavedMockupId('');
@@ -4356,6 +4620,37 @@ export default function AvaMockupStudio({
                 }
                 e.preventDefault();
                 const step = e.shiftKey ? 2 : 0.5;
+                if (activeCheckedIds.length >= 2) {
+                  const dx = e.key === 'ArrowLeft' ? -step : e.key === 'ArrowRight' ? step : 0;
+                  const dy = e.key === 'ArrowUp' ? -step : e.key === 'ArrowDown' ? step : 0;
+                  if (activeCheckedIds.includes('__BASE__')) {
+                    setPlacement((prev) => {
+                      const cur = prev[activeSide];
+                      return {
+                        ...prev,
+                        [activeSide]: {
+                          ...cur,
+                          enabled: true,
+                          xPercent: Math.max(0, Math.min(100, Number((cur.xPercent + dx).toFixed(2)))),
+                          yPercent: Math.max(0, Math.min(100, Number((cur.yPercent + dy).toFixed(2)))),
+                        },
+                      };
+                    });
+                  }
+                  setExtraLayersBySide((prev) => ({
+                    ...prev,
+                    [activeSide]: prev[activeSide].map((l) =>
+                      activeCheckedIds.includes(l.id) && !l.locked
+                        ? {
+                            ...l,
+                            xPercent: Math.max(0, Math.min(100, Number((l.xPercent + dx).toFixed(2)))),
+                            yPercent: Math.max(0, Math.min(100, Number((l.yPercent + dy).toFixed(2)))),
+                          }
+                        : l
+                    ),
+                  }));
+                  return;
+                }
                 if (selectedExtraLayerId) {
                   const target = (extraLayersBySide[activeSide] || []).find(
                     (l) => l.id === selectedExtraLayerId
@@ -4780,13 +5075,27 @@ export default function AvaMockupStudio({
                   onDuplicateLayer={handleDuplicateExtraLayer}
                   onDeleteLayer={handleDeleteExtraLayer}
                   onCenterLayer={handleCenterExtraLayer}
-                  canFlatten={
-                    (extraLayersBySide[activeSide] || []).length > 0 ||
-                    Boolean(effectiveArtworkImageUrl && placement[activeSide].enabled && currentLogoCfg)
-                  }
-                  onFlattenLayers={handleFlattenActiveSideLayers}
-                  canUnflatten={Boolean(preFlattenSnapshotBySide[activeSide])}
-                  onUnflattenLayers={handleUnflattenActiveSideLayers}
+                  checkedLayerIds={activeCheckedIds}
+                  onToggleCheckLayer={(layerId) => {
+                    setCheckedLayerIdsBySide((prev) => {
+                      const cur = prev[activeSide] || [];
+                      const exists = cur.includes(layerId);
+                      const next = exists ? cur.filter((id) => id !== layerId) : [...cur, layerId];
+                      return { ...prev, [activeSide]: next };
+                    });
+                  }}
+                  onToggleCheckAll={() => {
+                    const hasBase = Boolean(effectiveArtworkImageUrl && placement[activeSide].enabled);
+                    const allIds = [
+                      ...(hasBase ? ['__BASE__'] : []),
+                      ...(extraLayersBySide[activeSide] || []).map((l) => l.id),
+                    ];
+                    setCheckedLayerIdsBySide((prev) => {
+                      const cur = prev[activeSide] || [];
+                      const next = cur.length >= allIds.length ? [] : allIds;
+                      return { ...prev, [activeSide]: next };
+                    });
+                  }}
                   onClearStage={handleClearMockup}
                   clearStageDisabled={savingGrid}
                   beforeImportCheck={ensureObraNamedBeforeImport}

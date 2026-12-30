@@ -23,10 +23,9 @@ interface LayerPanelProps {
   onDuplicateLayer: (id: string) => void;
   onDeleteLayer: (id: string) => void;
   onCenterLayer: (id: string) => void;
-  canFlatten?: boolean;
-  onFlattenLayers?: () => void;
-  canUnflatten?: boolean;
-  onUnflattenLayers?: () => void;
+  checkedLayerIds?: string[];
+  onToggleCheckLayer?: (id: string) => void;
+  onToggleCheckAll?: () => void;
   onClearStage?: () => void;
   clearStageDisabled?: boolean;
   beforeImportCheck?: () => boolean;
@@ -51,10 +50,9 @@ export default function LayerPanel({
   onDuplicateLayer,
   onDeleteLayer,
   onCenterLayer,
-  canFlatten = false,
-  onFlattenLayers,
-  canUnflatten = false,
-  onUnflattenLayers,
+  checkedLayerIds = [],
+  onToggleCheckLayer,
+  onToggleCheckAll,
   onClearStage,
   clearStageDisabled = false,
   beforeImportCheck,
@@ -174,6 +172,7 @@ export default function LayerPanel({
             const isBottom = visualIdx === visualStack.length - 1;
 
             if (item.kind === 'base') {
+              const isBaseChecked = checkedLayerIds.includes('__BASE__');
               return (
                 <div
                   key="__BASE_ART__"
@@ -186,13 +185,29 @@ export default function LayerPanel({
                     padding: '4px 7px',
                     borderRadius: '3px',
                     cursor: 'pointer',
-                    background: isBaseArtSelected ? 'rgba(220, 38, 38, 0.11)' : '#F4F4F5',
-                    border: isBaseArtSelected
-                      ? '1px solid rgba(220, 38, 38, 0.48)'
-                      : '1px solid rgba(0,0,0,0.08)',
+                    background: isBaseChecked
+                      ? 'rgba(124, 58, 237, 0.10)'
+                      : isBaseArtSelected
+                        ? 'rgba(220, 38, 38, 0.11)'
+                        : '#F4F4F5',
+                    border: isBaseChecked
+                      ? '1px solid rgba(124, 58, 237, 0.50)'
+                      : isBaseArtSelected
+                        ? '1px solid rgba(220, 38, 38, 0.48)'
+                        : '1px solid rgba(0,0,0,0.08)',
                   }}
                 >
                   <div style={{ display: 'flex', alignItems: 'center', gap: '6px', minWidth: 0, flex: 1 }}>
+                    {onToggleCheckLayer && (
+                      <input
+                        type="checkbox"
+                        checked={isBaseChecked}
+                        onClick={(e) => e.stopPropagation()}
+                        onChange={() => onToggleCheckLayer('__BASE__')}
+                        title="Marcar para mover e redimensionar em conjunto com outras camadas"
+                        style={{ accentColor: '#7C3AED', cursor: 'pointer', flexShrink: 0 }}
+                      />
+                    )}
                     <span
                       style={{
                         fontSize: '10px',
@@ -250,6 +265,7 @@ export default function LayerPanel({
 
             const { layer } = item;
             const isSelected = selectedLayerId === layer.id;
+            const isChecked = checkedLayerIds.includes(layer.id);
             const label =
               layer.kind === 'text'
                 ? layer.text.trim() || layer.name
@@ -267,14 +283,30 @@ export default function LayerPanel({
                   padding: '4px 7px',
                   borderRadius: '3px',
                   cursor: 'pointer',
-                  background: isSelected ? 'rgba(220, 38, 38, 0.11)' : '#FFFFFF',
-                  border: isSelected
-                    ? '1px solid rgba(220, 38, 38, 0.48)'
-                    : '1px solid rgba(0,0,0,0.09)',
+                  background: isChecked
+                    ? 'rgba(124, 58, 237, 0.10)'
+                    : isSelected
+                      ? 'rgba(220, 38, 38, 0.11)'
+                      : '#FFFFFF',
+                  border: isChecked
+                    ? '1px solid rgba(124, 58, 237, 0.50)'
+                    : isSelected
+                      ? '1px solid rgba(220, 38, 38, 0.48)'
+                      : '1px solid rgba(0,0,0,0.09)',
                   opacity: layer.visible ? 1 : 0.52,
                 }}
               >
                 <div style={{ display: 'flex', alignItems: 'center', gap: '6px', minWidth: 0, flex: 1 }}>
+                  {onToggleCheckLayer && (
+                    <input
+                      type="checkbox"
+                      checked={isChecked}
+                      onClick={(e) => e.stopPropagation()}
+                      onChange={() => onToggleCheckLayer(layer.id)}
+                      title="Marcar para mover e redimensionar em conjunto com outras camadas"
+                      style={{ accentColor: '#7C3AED', cursor: 'pointer', flexShrink: 0 }}
+                    />
+                  )}
                   <span
                     style={{
                       fontSize: '10px',
@@ -426,8 +458,8 @@ export default function LayerPanel({
         </span>
       )}
 
-      {/* Rodapé de Ações das Camadas (Unificar · Desunificar · Limpar Palco) */}
-      {(canFlatten || canUnflatten || onClearStage) && (
+      {/* Rodapé de Ações das Camadas (Agrupar / Selecionar Todas · Limpar Palco) */}
+      {(visualStack.length >= 2 || onClearStage) && (
         <div
           style={{
             borderTop: '1px solid rgba(0,0,0,0.08)',
@@ -440,28 +472,20 @@ export default function LayerPanel({
           }}
         >
           <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
-            {canFlatten && onFlattenLayers && (
+            {visualStack.length >= 2 && onToggleCheckAll && (
               <button
                 type="button"
-                onClick={onFlattenLayers}
-                className={`${studioStyles.studioChipBtn} ${studioStyles.studioChipBtnActive}`}
-                title="Unifica todas as camadas visíveis em 1 única imagem 300 DPI (você pode Desunificar depois)"
+                onClick={onToggleCheckAll}
+                className={`${studioStyles.studioChipBtn} ${
+                  checkedLayerIds.length >= 2 ? studioStyles.studioChipBtnActive : ''
+                }`}
+                title="Seleciona ou desmarca todas as camadas para mover e redimensionar em conjunto (sem perder posição)"
               >
-                Unificar Camadas
-              </button>
-            )}
-            {canUnflatten && onUnflattenLayers && (
-              <button
-                type="button"
-                onClick={onUnflattenLayers}
-                className={studioStyles.studioChipBtn}
-                style={{
-                  color: '#991B1B',
-                  borderColor: 'rgba(220, 38, 38, 0.45)',
-                }}
-                title="Restaura todas as camadas separadas originais e descarta o snapshot automaticamente"
-              >
-                Desunificar
+                {checkedLayerIds.length >= visualStack.length
+                  ? `Desmarcar Todas (${checkedLayerIds.length})`
+                  : checkedLayerIds.length >= 2
+                    ? `Agrupadas (${checkedLayerIds.length}) · Selecionar Todas`
+                    : `Selecionar Todas (${visualStack.length})`}
               </button>
             )}
           </div>
