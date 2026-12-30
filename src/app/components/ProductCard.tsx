@@ -234,11 +234,15 @@ export default function ProductCard({
   const hoverBackImgUrl = safeIndex === 0 && isSecondSlideBack ? imageList[1] : null;
   const showHoverBack = isHovered && Boolean(hoverBackImgUrl);
 
-  const handleMouseEnter = () => {
+  const handleShirtEnter = () => {
     setIsHovered(true);
   };
 
-  const handleMouseLeave = () => {
+  const handleShirtLeave = () => {
+    setIsHovered(false);
+  };
+
+  const handleCardMouseLeave = () => {
     setIsHovered(false);
     setCurrentIndex(0);
     onStopInspect?.();
@@ -273,6 +277,20 @@ export default function ProductCard({
           className={`${styles.hoverBackImage} ${showHoverBack ? styles.hoverBackVisible : ""}`}
         />
       )}
+
+      {/* Zona de detecção do hover restrita à área da camiseta (não dispara nas bordas do card, título ou bolinhas de cor) */}
+      <div
+        onMouseEnter={handleShirtEnter}
+        onMouseLeave={handleShirtLeave}
+        style={{
+          position: "absolute",
+          top: "14%",
+          bottom: "12%",
+          left: "12%",
+          right: "12%",
+          zIndex: 5,
+        }}
+      />
 
       {/* Setas de Navegação Lateral (se houver mais de 1 imagem) */}
       {imageList.length > 1 && (
@@ -315,7 +333,7 @@ export default function ProductCard({
 
   if (isLookbook) {
     return (
-      <div ref={cardRef} className={cardClassName} onMouseLeave={handleMouseLeave}>
+      <div ref={cardRef} className={cardClassName} onMouseLeave={handleCardMouseLeave}>
         {carouselContent}
       </div>
     );
@@ -329,8 +347,7 @@ export default function ProductCard({
     <Link
       ref={cardRef}
       href={productHref}
-      onMouseEnter={handleMouseEnter}
-      onMouseLeave={handleMouseLeave}
+      onMouseLeave={handleCardMouseLeave}
       className={cardClassName}
     >
       {carouselContent}
