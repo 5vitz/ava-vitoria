@@ -103,6 +103,7 @@ export default function ProductBuilderCard({
   const [renameBackupTitle, setRenameBackupTitle] = useState('');
   const [showSavedArtsPicker, setShowSavedArtsPicker] = useState(false);
   const savedArtsPickerRef = useRef<HTMLDivElement | null>(null);
+  const artworkNameInputRef = useRef<HTMLInputElement | null>(null);
 
   // Passo 3 · Referência (Busca Pública Openverse/Wikimedia + Upload Local + Paginação/Fechar)
   const [searchTerm, setSearchTerm] = useState('op art geometric monochrome');
@@ -2252,16 +2253,25 @@ export default function ProductBuilderCard({
             sha256Hash={artSha256}
             juridicoStatus={juridicoStatus}
             activeMixModelIds={activeMixModelIds}
-            treatmentPanelSlot={
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                {/* 1 · IDENTIDADE DA ARTE (Nome + Índice + Salvar/Renomear + Nova Arte) */}
+            onRequireArtworkName={() => {
+              setTimeout(() => {
+                artworkNameInputRef.current?.focus();
+              }, 60);
+            }}
+            onBaseArtUrlUpdated={(nextUrl) => {
+              setGeneratedArtUrl(nextUrl);
+            }}
+            identityPanelSlot={
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                {/* IDENTIDADE DA OBRA (Nome + Índice + Salvar/Renomear + Nova Obra + Abrir Salvas) */}
                 <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '6px' }}>
                   <input
+                    ref={artworkNameInputRef}
                     type="text"
                     value={artworkTitle}
                     readOnly={isNameLocked && !isRenaming}
                     onChange={(e) => setArtworkTitle(e.target.value)}
-                    placeholder="Nome da Arte"
+                    placeholder="Nome da Obra (obrigatório antes de importar)"
                     className={styles.inputField}
                     style={{
                       flex: 1,
@@ -2283,7 +2293,7 @@ export default function ProductBuilderCard({
                       padding: '4px 8px',
                       borderRadius: '3px',
                     }}
-                    title="Código sequencial automático da arte"
+                    title="Código sequencial automático da obra"
                   >
                     {artworkCode || nextArtworkCode}
                   </span>
@@ -2345,84 +2355,15 @@ export default function ProductBuilderCard({
                     </>
                   )}
 
-                  {(generatedArtUrl || creationOrigin !== null) && (
-                    <button
-                      type="button"
-                      onClick={handleStartNewArtwork}
-                      className={studioStyles.studioChipBtn}
-                      title="Limpa o palco para iniciar uma nova arte preservando tudo que foi salvo"
-                    >
-                      + Nova Arte
-                    </button>
-                  )}
-                </div>
+                  <button
+                    type="button"
+                    onClick={handleStartNewArtwork}
+                    className={studioStyles.studioChipBtn}
+                    title="Limpa o palco para iniciar uma nova obra preservando tudo que foi salvo"
+                  >
+                    + Nova Obra
+                  </button>
 
-                {/* 2 · ORIGEM DA ARTE (IA | Recriar | Frase | Importar | Recuperar Salvas) */}
-                <div
-                  style={{
-                    borderTop: '1px solid rgba(0,0,0,0.08)',
-                    paddingTop: '8px',
-                    display: 'flex',
-                    flexWrap: 'wrap',
-                    gap: '6px',
-                    alignItems: 'center',
-                  }}
-                >
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setCreationOrigin('create_image');
-                      setActiveBuilderTab('prompt');
-                    }}
-                    className={studioStyles.studioChipBtn}
-                    title="Criar imagem do zero com IA (Prompt to Image)"
-                  >
-                    Criar com IA
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (savedPrompts.length > 0) {
-                        setCreationOrigin('recreate_image');
-                        setActiveBuilderTab('prompt');
-                      } else if (savedArts.length > 0) {
-                        setShowSavedArtsPicker((v) => !v);
-                      } else {
-                        onNotify?.('Ainda não há prompts ou artes salvas para recriar.');
-                      }
-                    }}
-                    className={studioStyles.studioChipBtn}
-                    title="Recriar imagem a partir de um Prompt de Escrita salvo"
-                  >
-                    Recriar Prompt
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setCreationOrigin('create_phrase');
-                      setActiveBuilderTab('typo');
-                    }}
-                    className={studioStyles.studioChipBtn}
-                    title="Agente Tipográfico AVA: gerar frase com IA ou escrever manualmente com fontes"
-                  >
-                    Criar Frase (IA / Fontes)
-                  </button>
-                  <label
-                    className={studioStyles.studioChipBtn}
-                    style={{ cursor: 'pointer', display: 'inline-flex', alignItems: 'center' }}
-                    title="Importar PNG, JPG ou WEBP pronto (imagem ou frase) direto para o Palco"
-                  >
-                    Importar Arquivo
-                    <input
-                      type="file"
-                      accept="image/*"
-                      style={{ display: 'none' }}
-                      onChange={(e) => {
-                        handleLocalFileUpload(e, true);
-                        e.currentTarget.value = '';
-                      }}
-                    />
-                  </label>
                   {savedArts.length > 0 && (
                     <button
                       type="button"
@@ -2431,12 +2372,12 @@ export default function ProductBuilderCard({
                         showSavedArtsPicker ? studioStyles.studioChipBtnActive : ''
                       }`}
                     >
-                      Salvas ({savedArts.length}) {showSavedArtsPicker ? '▴' : '▾'}
+                      Abrir Salvas ({savedArts.length}) {showSavedArtsPicker ? '▴' : '▾'}
                     </button>
                   )}
                 </div>
 
-                {/* Lista expansível de Artes Iniciais Salvas (01-inicial) */}
+                {/* Lista expansível de Artes Salvas */}
                 {showSavedArtsPicker && savedArts.length > 0 && (
                   <div
                     ref={savedArtsPickerRef}
@@ -2504,7 +2445,7 @@ export default function ProductBuilderCard({
                               }
                               setActiveBuilderTab('studio');
                               setShowSavedArtsPicker(false);
-                              onNotify?.(`Arte "${displayName}" carregada no Palco!`);
+                              onNotify?.(`Obra "${displayName}" carregada no Palco!`);
                             }}
                             style={{
                               display: 'flex',
@@ -2573,17 +2514,74 @@ export default function ProductBuilderCard({
                   </div>
                 )}
 
-                {/* 3 · TRATAMENTO DA ARTE INICIAL */}
-                <div
-                  style={{
-                    borderTop: '1px solid rgba(0,0,0,0.08)',
-                    paddingTop: '8px',
-                    display: 'flex',
-                    flexWrap: 'wrap',
-                    gap: '6px',
+                {step6Status && (
+                  <div className={studioStyles.stepMeta} style={{ fontSize: '10.5px' }}>
+                    {step6Status}
+                  </div>
+                )}
+              </div>
+            }
+            layerCreationSlot={
+              <>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (artworkTitle.trim().length < 2) {
+                      window.alert(
+                        'Nomeie a Obra no Card "1 · Obra & Identidade" antes de criar uma imagem com IA.'
+                      );
+                      artworkNameInputRef.current?.focus();
+                      return;
+                    }
+                    setCreationOrigin('create_image');
+                    setActiveBuilderTab('prompt');
                   }}
+                  className={studioStyles.studioChipBtn}
+                  title="Criar imagem do zero com IA (Prompt to Image)"
                 >
-                  {isImageOrigin && (
+                  Criar com IA
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (savedPrompts.length > 0) {
+                      setCreationOrigin('recreate_image');
+                      setActiveBuilderTab('prompt');
+                    } else if (savedArts.length > 0) {
+                      setShowSavedArtsPicker((v) => !v);
+                    } else {
+                      onNotify?.('Ainda não há prompts ou obras salvas para recriar.');
+                    }
+                  }}
+                  className={studioStyles.studioChipBtn}
+                  title="Recriar imagem a partir de um Prompt de Escrita salvo"
+                >
+                  Recriar Prompt
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (artworkTitle.trim().length < 2) {
+                      window.alert(
+                        'Nomeie a Obra no Card "1 · Obra & Identidade" antes de criar uma frase.'
+                      );
+                      artworkNameInputRef.current?.focus();
+                      return;
+                    }
+                    setCreationOrigin('create_phrase');
+                    setActiveBuilderTab('typo');
+                  }}
+                  className={studioStyles.studioChipBtn}
+                  title="Agente Tipográfico AVA: gerar frase com IA ou escrever manualmente com fontes"
+                >
+                  Criar Frase (IA)
+                </button>
+              </>
+            }
+            aiTreatmentSlot={
+              isImageOrigin ? (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', marginTop: '4px' }}>
+                  <div>
                     <button
                       type="button"
                       disabled={generatingArt || refiningWithChat}
@@ -2592,49 +2590,7 @@ export default function ProductBuilderCard({
                     >
                       {generatingArt ? 'Gerando Arte...' : 'Regerar (IA)'}
                     </button>
-                  )}
-
-                  <button
-                    type="button"
-                    disabled={removingBg || !generatedArtUrl || generatingArt || convertingBw || smoothingEdges}
-                    onClick={handleRemoveBackgroundAi}
-                    className={studioStyles.studioChipBtn}
-                    title="Recorte profissional de fundo por IA mantendo a versão anterior em Salvas"
-                  >
-                    {removingBg ? 'Removendo Fundo...' : 'Remover Fundo (IA)'}
-                  </button>
-
-                  <button
-                    type="button"
-                    disabled={smoothingEdges || !generatedArtUrl || generatingArt || removingBg || convertingBw}
-                    onClick={handleSmoothEdges}
-                    className={studioStyles.studioChipBtn}
-                    title="Suaviza as bordas do contorno transparente para eliminar serrilhado em malhas escuras"
-                  >
-                    {smoothingEdges ? 'Suavizando...' : 'Suavizar Bordas'}
-                  </button>
-
-                  <button
-                    type="button"
-                    disabled={convertingBw || !generatedArtUrl || generatingArt || removingBg || smoothingEdges}
-                    onClick={handleConvertBlackAndWhite}
-                    className={studioStyles.studioChipBtn}
-                    title="Converte exatamente esta imagem para Preto & Branco Alto Contraste preservando 100% da pose e transparência"
-                  >
-                    {convertingBw ? 'Convertendo...' : 'P&B Alto Contraste'}
-                  </button>
-
-                  <button
-                    type="button"
-                    disabled={upscalingArt || !generatedArtUrl}
-                    onClick={handleUpscale300Dpi}
-                    className={studioStyles.studioChipBtn}
-                  >
-                    {upscalingArt ? 'Processando 300 DPI...' : 'Upscale 300 DPI'}
-                  </button>
-                </div>
-
-                {isImageOrigin && (
+                  </div>
                   <div
                     style={{
                       border: '1px solid rgba(0,0,0,0.12)',
@@ -2716,14 +2672,8 @@ export default function ProductBuilderCard({
                       </button>
                     </div>
                   </div>
-                )}
-
-                {step6Status && (
-                  <div className={studioStyles.stepMeta} style={{ fontSize: '10.5px' }}>
-                    {step6Status}
-                  </div>
-                )}
-              </div>
+                </div>
+              ) : null
             }
             onGridSaved={(items, msg) => {
               setGridItems(items);

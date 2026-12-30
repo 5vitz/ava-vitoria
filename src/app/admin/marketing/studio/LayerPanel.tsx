@@ -27,6 +27,10 @@ interface LayerPanelProps {
   onFlattenLayers?: () => void;
   canUnflatten?: boolean;
   onUnflattenLayers?: () => void;
+  onClearStage?: () => void;
+  clearStageDisabled?: boolean;
+  beforeImportCheck?: () => boolean;
+  extraCreationActions?: React.ReactNode;
   embedded?: boolean;
 }
 
@@ -51,9 +55,26 @@ export default function LayerPanel({
   onFlattenLayers,
   canUnflatten = false,
   onUnflattenLayers,
+  onClearStage,
+  clearStageDisabled = false,
+  beforeImportCheck,
+  extraCreationActions,
   embedded = false,
 }: LayerPanelProps) {
+  const [renamingId, setRenamingId] = React.useState<string | null>(null);
+  const [renamingValue, setRenamingValue] = React.useState<string>('');
+  const fileInputRef = React.useRef<HTMLInputElement | null>(null);
   const selectedLayer = layers.find((l) => l.id === selectedLayerId) || null;
+
+  const commitRename = () => {
+    if (!renamingId) return;
+    const trimmed = renamingValue.trim();
+    if (trimmed) {
+      onUpdateLayer(renamingId, { name: trimmed.slice(0, 32) });
+    }
+    setRenamingId(null);
+    setRenamingValue('');
+  };
   // Monta a pilha unificada (de baixo para cima) inserindo a BASE na sua posição Z-index real
   // e inverte para exibição estilo Photoshop: topo da lista = mais à frente no Palco
   const clampedBaseIdx = Math.max(0, Math.min(layers.length, baseLayerIndex));
@@ -91,66 +112,49 @@ export default function LayerPanel({
       }
     >
       {/* Cabeçalho do Painel de Camadas */}
-      <div className={styles.flexRowBetween} style={{ gap: '6px', flexWrap: 'wrap' }}>
-        <span style={{ fontSize: '11.5px', fontWeight: 700, color: '#1D1D1F' }}>
-          Camadas ({side === 'front' ? 'Frente' : 'Costas'}) · {layers.length + (hasBaseArt ? 1 : 0)}
-        </span>
-        <div style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', flexWrap: 'wrap' }}>
-          <label
-            className={studioStyles.artTypeBtn}
-            style={{ cursor: 'pointer', padding: '3px 9px', fontSize: '11px' }}
-            title="Adicionar 1 ou várias imagens PNG/SVG/JPG como camadas independentes no Palco"
-          >
-            + Imagem
-            <input
-              type="file"
-              multiple
-              accept="image/svg+xml,image/png,image/webp,image/jpeg"
-              style={{ display: 'none' }}
-              onChange={(e) => {
-                if (e.target.files && e.target.files.length > 0) {
-                  onAddImageFiles(e.target.files);
-                }
-                e.currentTarget.value = '';
-              }}
-            />
-          </label>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+        <div className={styles.flexRowBetween} style={{ gap: '6px', flexWrap: 'wrap' }}>
+          <span style={{ fontSize: '11.5px', fontWeight: 700, color: '#1D1D1F' }}>
+            Camadas ({side === 'front' ? 'Frente' : 'Costas'}) · {layers.length + (hasBaseArt ? 1 : 0)}
+          </span>
+        </div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
           <button
             type="button"
-            onClick={onAddTextLayer}
-            className={studioStyles.artTypeBtn}
-            style={{ padding: '3px 9px', fontSize: '11px' }}
+            className={studioStyles.studioChipBtn}
+            onClick={() => {
+              if (beforeImportCheck && !beforeImportCheck()) return;
+              fileInputRef.current?.click();
+            }}
+            title="Importar 1 ou vários arquivos PNG/SVG/JPG em lote como camadas independentes no Palco"
+          >
+            + Importar (Lote)
+          </button>
+          <input
+            ref={fileInputRef}
+            type="file"
+            multiple
+            accept="image/svg+xml,image/png,image/webp,image/jpeg"
+            style={{ display: 'none' }}
+            onChange={(e) => {
+              if (e.target.files && e.target.files.length > 0) {
+                onAddImageFiles(e.target.files);
+              }
+              e.currentTarget.value = '';
+            }}
+          />
+          <button
+            type="button"
+            onClick={() => {
+              if (beforeImportCheck && !beforeImportCheck()) return;
+              onAddTextLayer();
+            }}
+            className={studioStyles.studioChipBtn}
             title="Adicionar uma camada de texto editável (reto ou arqueado) direto no Palco"
           >
             + Texto
           </button>
-          {canFlatten && onFlattenLayers && (
-            <button
-              type="button"
-              onClick={onFlattenLayers}
-              className={`${studioStyles.artTypeBtn} ${studioStyles.artTypeBtnActive}`}
-              style={{ padding: '3px 9px', fontSize: '11px' }}
-              title="Unifica todas as camadas visíveis em 1 única imagem 300 DPI (você pode Desunificar depois)"
-            >
-              Unificar Camadas
-            </button>
-          )}
-          {canUnflatten && onUnflattenLayers && (
-            <button
-              type="button"
-              onClick={onUnflattenLayers}
-              className={studioStyles.artTypeBtn}
-              style={{
-                padding: '3px 9px',
-                fontSize: '11px',
-                color: '#991B1B',
-                borderColor: 'rgba(220, 38, 38, 0.45)',
-              }}
-              title="Restaura todas as camadas separadas originais e descarta o snapshot automaticamente"
-            >
-              Desunificar
-            </button>
-          )}
+          {extraCreationActions}
         </div>
       </div>
 
@@ -284,25 +288,68 @@ export default function LayerPanel({
                   >
                     {layer.kind === 'text' ? 'T' : 'IMG'}
                   </span>
-                  <span
-                    style={{
-                      fontSize: '11px',
-                      fontWeight: isSelected ? 700 : 500,
-                      color: isSelected ? '#991B1B' : '#1D1D1F',
-                      overflow: 'hidden',
-                      textOverflow: 'ellipsis',
-                      whiteSpace: 'nowrap',
-                    }}
-                    title={label}
-                  >
-                    {label}
-                  </span>
+                  {renamingId === layer.id ? (
+                    <input
+                      type="text"
+                      autoFocus
+                      value={renamingValue}
+                      onClick={(e) => e.stopPropagation()}
+                      onChange={(e) => setRenamingValue(e.target.value)}
+                      onBlur={commitRename}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') commitRename();
+                        if (e.key === 'Escape') {
+                          setRenamingId(null);
+                          setRenamingValue('');
+                        }
+                      }}
+                      className={styles.inputField}
+                      style={{
+                        flex: 1,
+                        minWidth: '80px',
+                        fontSize: '11px',
+                        padding: '1px 5px',
+                        height: '20px',
+                      }}
+                    />
+                  ) : (
+                    <span
+                      onDoubleClick={(e) => {
+                        e.stopPropagation();
+                        setRenamingId(layer.id);
+                        setRenamingValue(layer.name);
+                      }}
+                      style={{
+                        fontSize: '11px',
+                        fontWeight: isSelected ? 700 : 500,
+                        color: isSelected ? '#991B1B' : '#1D1D1F',
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                        whiteSpace: 'nowrap',
+                      }}
+                      title={`${label} (duplo clique para renomear)`}
+                    >
+                      {label}
+                    </span>
+                  )}
                 </div>
 
                 <div
                   style={{ display: 'inline-flex', alignItems: 'center', gap: '3px', flexShrink: 0 }}
                   onClick={(e) => e.stopPropagation()}
                 >
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setRenamingId(layer.id);
+                      setRenamingValue(layer.name);
+                    }}
+                    className={styles.btnSecondary}
+                    style={{ padding: '1px 5px', fontSize: '10px' }}
+                    title="Renomear camada"
+                  >
+                    ✎
+                  </button>
                   <button
                     type="button"
                     disabled={isTop}
@@ -375,8 +422,61 @@ export default function LayerPanel({
         </div>
       ) : (
         <span style={{ fontSize: '11px', color: '#71717A' }}>
-          Clique em <strong>+ Imagem</strong> (aceita vários PNGs de uma vez) ou <strong>+ Texto</strong> para empilhar camadas no Palco.
+          Clique em <strong>+ Importar (Lote)</strong> (aceita vários PNGs de uma vez) ou <strong>+ Texto</strong> para empilhar camadas no Palco.
         </span>
+      )}
+
+      {/* Rodapé de Ações das Camadas (Unificar · Desunificar · Limpar Palco) */}
+      {(canFlatten || canUnflatten || onClearStage) && (
+        <div
+          style={{
+            borderTop: '1px solid rgba(0,0,0,0.08)',
+            paddingTop: '7px',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '6px',
+            flexWrap: 'wrap',
+          }}
+        >
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+            {canFlatten && onFlattenLayers && (
+              <button
+                type="button"
+                onClick={onFlattenLayers}
+                className={`${studioStyles.studioChipBtn} ${studioStyles.studioChipBtnActive}`}
+                title="Unifica todas as camadas visíveis em 1 única imagem 300 DPI (você pode Desunificar depois)"
+              >
+                Unificar Camadas
+              </button>
+            )}
+            {canUnflatten && onUnflattenLayers && (
+              <button
+                type="button"
+                onClick={onUnflattenLayers}
+                className={studioStyles.studioChipBtn}
+                style={{
+                  color: '#991B1B',
+                  borderColor: 'rgba(220, 38, 38, 0.45)',
+                }}
+                title="Restaura todas as camadas separadas originais e descarta o snapshot automaticamente"
+              >
+                Desunificar
+              </button>
+            )}
+          </div>
+          {onClearStage && (
+            <button
+              type="button"
+              disabled={clearStageDisabled}
+              onClick={onClearStage}
+              className={studioStyles.studioChipBtn}
+              title="Limpa todas as camadas do Palco mantendo você nesta tela"
+            >
+              Limpar Palco
+            </button>
+          )}
+        </div>
       )}
 
       {/* Inspetor Contextual da Camada Selecionada (Texto ou Imagem) */}

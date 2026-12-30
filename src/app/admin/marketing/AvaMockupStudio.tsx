@@ -43,7 +43,12 @@ import {
 } from '@/lib/studio/layerRenderer';
 
 import SavedMockupsTray from './studio/SavedMockupsTray';
-import StudioPhaseActionBar from './studio/StudioPhaseActionBar';
+import {
+  upscaleImageTo300DpiDataUrl,
+  extractTransparentPngOnCanvas,
+  smoothImageEdgesDataUrl,
+  convertImageToHighContrastBwDataUrl,
+} from '@/lib/studio/imageProcessing';
 import { saveCanvasPngWithPicker } from '@/lib/studio/studioImageExport';
 import {
   LiveA3PreviewPayload,
@@ -97,7 +102,11 @@ interface AvaMockupStudioProps {
   }) => Promise<void> | void;
   registeringBlockchain?: boolean;
   onRestoreMockupIdentity?: (info: { artworkTitle: string; artworkCode: string }) => void;
-  treatmentPanelSlot?: React.ReactNode;
+  identityPanelSlot?: React.ReactNode;
+  layerCreationSlot?: React.ReactNode;
+  aiTreatmentSlot?: React.ReactNode;
+  onRequireArtworkName?: () => void;
+  onBaseArtUrlUpdated?: (nextUrl: string) => void;
 }
 
 
@@ -119,7 +128,11 @@ export default function AvaMockupStudio({
   onRegisterBlockchain,
   registeringBlockchain,
   onRestoreMockupIdentity,
-  treatmentPanelSlot,
+  identityPanelSlot,
+  layerCreationSlot,
+  aiTreatmentSlot,
+  onRequireArtworkName,
+  onBaseArtUrlUpdated,
 }: AvaMockupStudioProps) {
   // Template de Fornecedor (Altura, Largura, Resolução e Área Útil)
   const [selectedSupplierId, setSelectedSupplierId] = useState<string>(
@@ -142,26 +155,46 @@ export default function AvaMockupStudio({
   const [studioMode, setStudioMode] = useState<StudioMode>('technical');
   // Controle explícito de lados na aprovação/Grade: Só Frente vs. Frente e Costas
   const [printSidesMode, setPrintSidesMode] = useState<'front_only' | 'front_and_back'>('front_only');
-  // Cards expansíveis da lateral do Palco (regra geral: sempre iniciam recolhidos · abertura livre · 5 Cards)
+  // Cards expansíveis da lateral do Palco (regra geral: sempre iniciam recolhidos · abertura livre · 6 Cards)
   const [expandedCards, setExpandedCards] = useState<{
-    treatment: boolean;
+    identity: boolean;
     piece: boolean;
     layers: boolean;
     appearance: boolean;
     physics: boolean;
+    grade: boolean;
   }>({
-    treatment: false,
+    identity: false,
     piece: false,
     layers: false,
     appearance: false,
     physics: false,
+    grade: false,
   });
   const toggleStudioCard = useCallback(
-    (cardKey: 'treatment' | 'piece' | 'layers' | 'appearance' | 'physics') => {
+    (cardKey: 'identity' | 'piece' | 'layers' | 'appearance' | 'physics' | 'grade') => {
       setExpandedCards((prev) => ({ ...prev, [cardKey]: !prev[cardKey] }));
     },
     []
   );
+  const [treatingLayerAction, setTreatingLayerAction] = useState<
+    null | 'remove_bg_ai' | 'smooth_edges' | 'bw_high_contrast' | 'upscale_300dpi'
+  >(null);
+  const [finalApprovedSignature, setFinalApprovedSignature] = useState<string | null>(null);
+
+  // Gate de Nome Obrigatório: impede importar imagem ou adicionar camada antes de nomear a Obra
+  const ensureObraNamedBeforeImport = useCallback((): boolean => {
+    const trimmed = (artworkTitle || '').trim();
+    if (trimmed.length < 2 || /^sem\s*nome$/i.test(trimmed)) {
+      window.alert(
+        'Nomeie a Obra no Card "1 · Obra & Identidade" antes de importar imagens ou adicionar camadas no Palco.'
+      );
+      setExpandedCards((prev) => ({ ...prev, identity: true }));
+      onRequireArtworkName?.();
+      return false;
+    }
+    return true;
+  }, [artworkTitle, onRequireArtworkName]);
   const [selectedEditorialModelId, setSelectedEditorialModelId] = useState<string>(
     EDITORIAL_MODEL_PRESETS[0].id
   );
@@ -824,6 +857,7 @@ export default function AvaMockupStudio({
   // Adiciona 1 ou vários arquivos de imagem como camadas independentes no lado ativo
   const handleAddExtraImageFiles = useCallback(
     (files: FileList) => {
+      if (!ensureObraNamedBeforeImport()) return;
       const validFiles = Array.from(files).filter((f) => f.type.startsWith('image/'));
       if (validFiles.length === 0) {
         setStatusMsg('Selecione arquivos de imagem válidos (.png, .svg, .webp ou .jpg).');
@@ -869,11 +903,12 @@ export default function AvaMockupStudio({
       );
       canvasRef.current?.focus();
     },
-    [activeSide]
+    [activeSide, ensureObraNamedBeforeImport]
   );
 
   // Adiciona uma nova camada de Texto Editável (reto ou arqueado) direto no Palco
   const handleAddExtraTextLayer = useCallback(() => {
+    if (!ensureObraNamedBeforeImport()) return;
     const existingCount = extraLayersBySide[activeSide].length;
     const newLayer = createTextLayer({
       text: 'VIX CITY',
@@ -899,7 +934,7 @@ export default function AvaMockupStudio({
     setSelectedExtraLayerId(newLayer.id);
     setStatusMsg('Camada de Texto adicionada! Edite o texto, fonte, espaçamento ou arco no painel de Camadas.');
     canvasRef.current?.focus();
-  }, [activeSide, extraLayersBySide]);
+  }, [activeSide, extraLayersBySide, ensureObraNamedBeforeImport]);
 
   const handleUpdateExtraLayer = useCallback(
     (id: string, patch: Partial<StudioLayer>) => {
@@ -2885,18 +2920,10 @@ export default function AvaMockupStudio({
   const handleCanvasDrop = (e: React.DragEvent<HTMLCanvasElement>) => {
     e.preventDefault();
     setIsDraggingFileOver(false);
-    const file = e.dataTransfer.files?.[0];
-    if (!file) return;
-
-    const pt = getCanvasCoords(e.clientX, e.clientY);
-    const box = getPrintBoxForSide(activeSide);
-    let dropCoords: { xPercent: number; yPercent: number } | undefined;
-    if (pt) {
-      const relX = Math.max(8, Math.min(92, Math.round(((pt.x - box.x) / box.w) * 100)));
-      const relY = Math.max(8, Math.min(92, Math.round(((pt.y - box.y) / box.h) * 100)));
-      dropCoords = { xPercent: relX, yPercent: relY };
-    }
-    handleLogoFile(file, dropCoords);
+    if (!ensureObraNamedBeforeImport()) return;
+    const files = e.dataTransfer.files;
+    if (!files || files.length === 0) return;
+    handleAddExtraImageFiles(files);
   };
 
   // Multi-seleção livre de cores: clique marca/desmarca mantendo ao menos 1 cor ativa + veste no palco
@@ -2918,6 +2945,137 @@ export default function AvaMockupStudio({
       return [...prev, color.code];
     });
     setStatusMsg(null);
+  };
+
+  // Assinatura viva do Palco: se qualquer camada/lado/cor mudar após Aprovar Arte Final, pede reaprovação do SHA-256
+  const currentStageApprovalSignature = JSON.stringify({
+    code: artworkCode,
+    title: artworkTitle,
+    sides: printSidesMode,
+    base: effectiveArtworkImageUrl ? `${effectiveArtworkImageUrl.slice(0, 64)}:${effectiveArtworkImageUrl.length}` : '',
+    placement,
+    baseIdx: baseLayerIndexBySide,
+    logos: {
+      front: logoLayers.front ? `${logoLayers.front.xPercent}:${logoLayers.front.yPercent}:${logoLayers.front.scalePercent}` : null,
+      back: logoLayers.back ? `${logoLayers.back.xPercent}:${logoLayers.back.yPercent}:${logoLayers.back.scalePercent}` : null,
+    },
+    extras: {
+      front: extraLayersBySide.front.map((l) => ({
+        id: l.id,
+        kind: l.kind,
+        v: l.visible,
+        x: l.xPercent,
+        y: l.yPercent,
+        s: l.scalePercent,
+        o: l.opacity,
+        t: l.colorTint,
+        b: l.blendMode,
+        srcLen: l.kind === 'image' ? l.src.length : l.text,
+      })),
+      back: extraLayersBySide.back.map((l) => ({
+        id: l.id,
+        kind: l.kind,
+        v: l.visible,
+        x: l.xPercent,
+        y: l.yPercent,
+        s: l.scalePercent,
+        o: l.opacity,
+        t: l.colorTint,
+        b: l.blendMode,
+        srcLen: l.kind === 'image' ? l.src.length : l.text,
+      })),
+    },
+    tint: artColorTint,
+    op: artOpacity,
+    ef: artEdgeFrameCm,
+    efe: artEdgeFeather,
+    rb: removeLightBg,
+    inv: invertDarkBgArt,
+  });
+
+  const hasAnyStageContent = Boolean(
+    effectiveArtworkImageUrl || logoLayers.front || logoLayers.back || hasAnyExtraLayers
+  );
+  const isFinalApprovedForCurrentStage =
+    hasAnyStageContent &&
+    finalApprovedSignature !== null &&
+    finalApprovedSignature === currentStageApprovalSignature;
+
+  // Tratamento de Imagem Universal — atua sobre QUALQUER camada de imagem selecionada (Camada 1, 2, N ou BASE legada)
+  const handleTreatActiveImageLayer = async (
+    actionType: 'remove_bg_ai' | 'smooth_edges' | 'bw_high_contrast' | 'upscale_300dpi'
+  ) => {
+    const isExtraImg = selectedExtraLayer?.kind === 'image';
+    const isBaseImg = !selectedExtraLayer && activeLayer === 'art' && Boolean(effectiveArtworkImageUrl);
+    if (!isExtraImg && !isBaseImg) {
+      setStatusMsg('Selecione uma camada de Imagem no Card 3 (Camadas) para aplicar tratamento.');
+      return;
+    }
+
+    const sourceUrl = isExtraImg ? selectedExtraLayer.src : effectiveArtworkImageUrl;
+    const layerLabel = isExtraImg ? selectedExtraLayer.name : artworkTitle || 'Arte Principal';
+    setTreatingLayerAction(actionType);
+
+    try {
+      let nextDataUrl = '';
+      if (actionType === 'remove_bg_ai') {
+        setStatusMsg(`Removendo fundo da camada "${layerLabel}"...`);
+        try {
+          const res = await fetch('/api/studio/ai', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ action: 'REMOVE_BACKGROUND', imageUrl: sourceUrl }),
+          });
+          const data = await res.json();
+          if (!res.ok || !data.success || !data.dataUrl) {
+            throw new Error('Fallback local');
+          }
+          nextDataUrl = await extractTransparentPngOnCanvas(data.dataUrl, 'chroma_magenta');
+        } catch {
+          nextDataUrl = await extractTransparentPngOnCanvas(sourceUrl, 'auto_corners');
+        }
+      } else if (actionType === 'smooth_edges') {
+        setStatusMsg(`Suavizando bordas da camada "${layerLabel}"...`);
+        nextDataUrl = await smoothImageEdgesDataUrl(sourceUrl);
+      } else if (actionType === 'bw_high_contrast') {
+        setStatusMsg(`Convertendo camada "${layerLabel}" para P&B Alto Contraste...`);
+        nextDataUrl = await convertImageToHighContrastBwDataUrl(sourceUrl);
+      } else if (actionType === 'upscale_300dpi') {
+        setStatusMsg(`Aplicando Upscale 300 DPI na camada "${layerLabel}"...`);
+        nextDataUrl = await upscaleImageTo300DpiDataUrl(sourceUrl);
+      }
+
+      if (!nextDataUrl) return;
+
+      if (isExtraImg && selectedExtraLayer) {
+        const preloaded = new Image();
+        preloaded.crossOrigin = 'anonymous';
+        await new Promise<void>((resolve) => {
+          preloaded.onload = () => {
+            extraLayerImgsRef.current.set(nextDataUrl, preloaded);
+            resolve();
+          };
+          preloaded.onerror = () => resolve();
+          preloaded.src = nextDataUrl;
+        });
+        extraLayerCacheRef.current.clear();
+        handleUpdateExtraLayer(selectedExtraLayer.id, { src: nextDataUrl });
+        setExtraLayersTick((t) => t + 1);
+      } else {
+        processedArtCacheRef.current.clear();
+        tintedArtCacheRef.current = null;
+        edgeFadeArtCacheRef.current = null;
+        setEffectiveArtworkImageUrl(nextDataUrl);
+        onBaseArtUrlUpdated?.(nextDataUrl);
+      }
+
+      setStatusMsg(`Tratamento aplicado na camada "${layerLabel}" com sucesso! (Ctrl+Z desfaz.)`);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Erro ao processar tratamento da camada.';
+      setStatusMsg(msg);
+    } finally {
+      setTreatingLayerAction(null);
+    }
   };
 
   const handleSaveAppliedMockup = async (stage: 'intermediate' | 'final' = 'final') => {
@@ -2997,15 +3155,18 @@ export default function AvaMockupStudio({
         setSavedMockupName(finalName);
 
         // Processo jurídico automático APENAS na aprovação da Arte Final (nunca em rascunho Intermediário)
-        if (stage === 'final' && onRegisterBlockchain) {
-          const w = supplierTemplate.exportWidthPx || 3508;
-          const h = supplierTemplate.exportHeightPx || 4961;
-          const sheet = renderA3SheetCanvas(w, h);
-          if (sheet) {
-            void onRegisterBlockchain({
-              compositionDataUrl: sheet.toDataURL('image/png'),
-              side: activeSide,
-            });
+        if (stage === 'final') {
+          setFinalApprovedSignature(currentStageApprovalSignature);
+          if (onRegisterBlockchain) {
+            const w = supplierTemplate.exportWidthPx || 3508;
+            const h = supplierTemplate.exportHeightPx || 4961;
+            const sheet = renderA3SheetCanvas(w, h);
+            if (sheet) {
+              void onRegisterBlockchain({
+                compositionDataUrl: sheet.toDataURL('image/png'),
+                side: activeSide,
+              });
+            }
           }
         }
 
@@ -3193,6 +3354,7 @@ export default function AvaMockupStudio({
     setExtraLayersTick((t) => t + 1);
     setSavedMockupName('');
     setSelectedSavedMockupId('');
+    setFinalApprovedSignature(null);
     setPlacement({
       front: { xPercent: 50, yPercent: 34, scalePercent: 100, enabled: false },
       back: { xPercent: 50, yPercent: 30, scalePercent: 100, enabled: false },
@@ -4312,26 +4474,26 @@ export default function AvaMockupStudio({
           </span>
         </div>
 
-        {/* Área das Propriedades do AvaMockupStudio — 5 Cards Expansíveis (Estilo Cockpit · Centralizados · Início Recolhido) */}
+        {/* Área das Propriedades do AvaMockupStudio — 6 Cards Expansíveis (Estilo Cockpit · Centralizados · Início Recolhido) */}
         <div className={studioStyles.studioControls}>
           <div className={studioStyles.studioAccordionStack}>
-          {/* CARD 1 · ARTE INICIAL (Identidade + Origem IA/Frase/Importar + Tratamento) */}
+          {/* CARD 1 · OBRA & IDENTIDADE (Índice + Nome + Salvar/Renomear + Rascunho + Nova Obra + Salvas) */}
           <div
             className={`${studioStyles.studioAccordionCard} ${
-              expandedCards.treatment ? studioStyles.studioAccordionCardOpen : ''
+              expandedCards.identity ? studioStyles.studioAccordionCardOpen : ''
             }`}
           >
             <button
               type="button"
-              onClick={() => toggleStudioCard('treatment')}
-              aria-expanded={expandedCards.treatment}
+              onClick={() => toggleStudioCard('identity')}
+              aria-expanded={expandedCards.identity}
               className={studioStyles.studioAccordionHeader}
             >
               <span className={studioStyles.studioAccordionTitle}>
                 <span className={studioStyles.studioAccordionChevron}>
-                  {expandedCards.treatment ? '▾' : '▸'}
+                  {expandedCards.identity ? '▾' : '▸'}
                 </span>
-                1 · Arte Inicial
+                1 · Obra &amp; Identidade
               </span>
               <span className={studioStyles.studioAccordionMeta}>
                 {artworkCode ? `${artworkCode} · ` : ''}
@@ -4339,14 +4501,14 @@ export default function AvaMockupStudio({
               </span>
             </button>
 
-            {expandedCards.treatment && (
+            {expandedCards.identity && (
               <div className={studioStyles.studioAccordionBody}>
-                {treatmentPanelSlot}
+                {identityPanelSlot}
 
                 <div
                   style={{
-                    borderTop: treatmentPanelSlot ? '1px solid rgba(0,0,0,0.08)' : 'none',
-                    paddingTop: treatmentPanelSlot ? '8px' : '0px',
+                    borderTop: identityPanelSlot ? '1px solid rgba(0,0,0,0.08)' : 'none',
+                    paddingTop: identityPanelSlot ? '8px' : '0px',
                     display: 'flex',
                     flexWrap: 'wrap',
                     gap: '6px',
@@ -4354,31 +4516,12 @@ export default function AvaMockupStudio({
                 >
                   <button
                     type="button"
-                    onClick={handleAddExtraTextLayer}
+                    disabled={savingAppliedMockup || savingGrid || !hasAnyStageContent}
+                    onClick={() => void handleSaveAppliedMockup('intermediate')}
                     className={studioStyles.studioChipBtn}
-                    title="Adiciona uma camada de frase/texto editável direto no Palco"
+                    title="Salva o rascunho completo com todas as camadas editáveis para continuar depois (sem protocolar no Jurídico)"
                   >
-                    + Texto no Palco
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setRemoveLightBg((v) => !v)}
-                    className={`${studioStyles.studioChipBtn} ${
-                      removeLightBg ? studioStyles.studioChipBtnActive : ''
-                    }`}
-                    title="Remove fundo branco/claro instantaneamente no Canvas sem alterar o arquivo original"
-                  >
-                    {removeLightBg ? '✓ Remover Fundo Claro' : 'Remover Fundo Claro'}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setInvertDarkBgArt((v) => !v)}
-                    className={`${studioStyles.studioChipBtn} ${
-                      invertDarkBgArt ? studioStyles.studioChipBtnActive : ''
-                    }`}
-                    title="Inverte automaticamente tons escuros para claros em malhas escuras"
-                  >
-                    {invertDarkBgArt ? '✓ Inverter p/ Malha Escura' : 'Inverter p/ Malha Escura'}
+                    {savingAppliedMockup ? 'Salvando...' : 'Salvar Rascunho'}
                   </button>
                 </div>
               </div>
@@ -4644,6 +4787,10 @@ export default function AvaMockupStudio({
                   onFlattenLayers={handleFlattenActiveSideLayers}
                   canUnflatten={Boolean(preFlattenSnapshotBySide[activeSide])}
                   onUnflattenLayers={handleUnflattenActiveSideLayers}
+                  onClearStage={handleClearMockup}
+                  clearStageDisabled={savingGrid}
+                  beforeImportCheck={ensureObraNamedBeforeImport}
+                  extraCreationActions={layerCreationSlot}
                 />
               </div>
             )}
@@ -4810,7 +4957,7 @@ export default function AvaMockupStudio({
                     <span className={studioStyles.studioAccordionChevron}>
                       {expandedCards.appearance ? '▾' : '▸'}
                     </span>
-                    4 · Aparência da Camada
+                    4 · Editar Camada
                   </span>
                   <span
                     style={{
@@ -5039,6 +5186,74 @@ export default function AvaMockupStudio({
                         ))}
                       </div>
                     </div>
+
+                    {/* Tratamento de Imagem — herdado por QUALQUER camada de imagem selecionada (Camada 1, 2, N ou BASE) */}
+                    {(selectedExtraLayer?.kind === 'image' || (!selectedExtraLayer && hasBaseOnSide)) && (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', paddingTop: '7px', borderTop: '1px solid rgba(0,0,0,0.10)' }}>
+                        <span style={{ fontSize: '11px', fontWeight: 700, color: '#27272A' }}>
+                          Tratamento de Imagem · {selectedExtraLayer ? selectedExtraLayer.name : 'Arte Principal'}
+                        </span>
+                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+                          <button
+                            type="button"
+                            disabled={treatingLayerAction !== null}
+                            onClick={() => void handleTreatActiveImageLayer('remove_bg_ai')}
+                            className={studioStyles.studioChipBtn}
+                            title="Recorte profissional de fundo com transparência real na camada selecionada"
+                          >
+                            {treatingLayerAction === 'remove_bg_ai' ? 'Removendo Fundo...' : 'Remover Fundo (IA)'}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={treatingLayerAction !== null}
+                            onClick={() => void handleTreatActiveImageLayer('smooth_edges')}
+                            className={studioStyles.studioChipBtn}
+                            title="Suaviza bordas do contorno transparente para eliminar serrilhado em malhas escuras"
+                          >
+                            {treatingLayerAction === 'smooth_edges' ? 'Suavizando...' : 'Suavizar Bordas'}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={treatingLayerAction !== null}
+                            onClick={() => void handleTreatActiveImageLayer('bw_high_contrast')}
+                            className={studioStyles.studioChipBtn}
+                            title="Converte esta camada para Preto & Branco Alto Contraste preservando transparência"
+                          >
+                            {treatingLayerAction === 'bw_high_contrast' ? 'Convertendo...' : 'P&B Alto Contraste'}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={treatingLayerAction !== null}
+                            onClick={() => void handleTreatActiveImageLayer('upscale_300dpi')}
+                            className={studioStyles.studioChipBtn}
+                            title="Upscale 300 DPI local (padrão Dimona A3) nesta camada"
+                          >
+                            {treatingLayerAction === 'upscale_300dpi' ? 'Processando 300 DPI...' : 'Upscale 300 DPI'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setRemoveLightBg((v) => !v)}
+                            className={`${studioStyles.studioChipBtn} ${
+                              removeLightBg ? studioStyles.studioChipBtnActive : ''
+                            }`}
+                            title="Remove fundo branco/claro instantaneamente no Canvas"
+                          >
+                            {removeLightBg ? '✓ Remover Fundo Claro' : 'Remover Fundo Claro'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setInvertDarkBgArt((v) => !v)}
+                            className={`${studioStyles.studioChipBtn} ${
+                              invertDarkBgArt ? studioStyles.studioChipBtnActive : ''
+                            }`}
+                            title="Inverte automaticamente tons escuros para claros em malhas escuras"
+                          >
+                            {invertDarkBgArt ? '✓ Inverter p/ Malha Escura' : 'Inverter p/ Malha Escura'}
+                          </button>
+                        </div>
+                        {aiTreatmentSlot}
+                      </div>
+                    )}
                   </div>
                 )}
               </div>
@@ -5118,71 +5333,169 @@ export default function AvaMockupStudio({
               </div>
             )}
           </div>
-          </div>
-
-          {/* Seletor explícito de Lados da Estampa (Só Frente vs. Frente e Costas) + Barra de Ações */}
-          <div style={{ marginTop: 'auto', display: 'flex', flexDirection: 'column', gap: '8px' }}>
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: '8px',
-                flexWrap: 'wrap',
-                padding: '7px 10px',
-                background: '#FAFAFC',
-                border: '1px solid rgba(0, 0, 0, 0.12)',
-                borderRadius: '3px',
-              }}
+          {/* CARD 6 · GERAR GRADE (Linha de Montagem em 2 Passos: Passo 1 Aprovar Arte Final SHA-256 -> Passo 2 Gerar Grade + Downloads Avulsos) */}
+          <div
+            className={`${studioStyles.studioAccordionCard} ${
+              expandedCards.grade ? studioStyles.studioAccordionCardOpen : ''
+            }`}
+          >
+            <button
+              type="button"
+              onClick={() => toggleStudioCard('grade')}
+              aria-expanded={expandedCards.grade}
+              className={studioStyles.studioAccordionHeader}
             >
-              <span style={{ fontSize: '11px', fontWeight: 700, color: '#3F3F46', textTransform: 'uppercase', letterSpacing: '0.03em' }}>
-                Estampa na Grade / Produção
+              <span className={studioStyles.studioAccordionTitle}>
+                <span className={studioStyles.studioAccordionChevron}>
+                  {expandedCards.grade ? '▾' : '▸'}
+                </span>
+                6 · Gerar Grade
               </span>
-              <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
-                <button
-                  type="button"
-                  onClick={() => setPrintSidesMode('front_only')}
-                  className={`${studioStyles.studioChipBtn} ${
-                    printSidesMode === 'front_only' ? studioStyles.studioChipBtnActive : ''
-                  }`}
-                  title="Salva e gera Grade/Biblioteca/Dimona somente com a Frente (1 estampa)"
-                >
-                  Só Frente
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setPrintSidesMode('front_and_back')}
-                  className={`${studioStyles.studioChipBtn} ${
-                    printSidesMode === 'front_and_back' ? studioStyles.studioChipBtnActive : ''
-                  }`}
-                  title="Salva e gera Grade/Biblioteca/Dimona com Frente e Costas (2 estampas)"
-                >
-                  Frente e Costas
-                </button>
-              </div>
-            </div>
+              <span className={studioStyles.studioAccordionMeta}>
+                {printSidesMode === 'front_and_back' ? 'Frente e Costas' : 'Só Frente'} · {totalVariationsPreview} var.
+              </span>
+            </button>
 
-            <StudioPhaseActionBar
-              phaseLabel="Fase 2/3 · Palco"
-              stackedRows
-              centerSlot={
-                <>
+            {expandedCards.grade && (
+              <div className={studioStyles.studioAccordionBody}>
+                {/* Seletor explícito de Lados */}
+                <div className={styles.flexRowBetween} style={{ gap: '8px', flexWrap: 'wrap' }}>
+                  <span style={{ fontSize: '11px', fontWeight: 700, color: '#27272A' }}>
+                    Estampa na Grade / Produção
+                  </span>
+                  <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                    <button
+                      type="button"
+                      onClick={() => setPrintSidesMode('front_only')}
+                      className={`${studioStyles.studioChipBtn} ${
+                        printSidesMode === 'front_only' ? studioStyles.studioChipBtnActive : ''
+                      }`}
+                      title="Salva e gera Grade/Biblioteca/Dimona somente com a Frente (1 estampa)"
+                    >
+                      Só Frente
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPrintSidesMode('front_and_back')}
+                      className={`${studioStyles.studioChipBtn} ${
+                        printSidesMode === 'front_and_back' ? studioStyles.studioChipBtnActive : ''
+                      }`}
+                      title="Salva e gera Grade/Biblioteca/Dimona com Frente e Costas (2 estampas)"
+                    >
+                      Frente e Costas
+                    </button>
+                  </div>
+                </div>
+
+                <div style={{ fontSize: '10.5px', color: '#52525B' }}>
+                  Resumo: <strong>{selectedColorCodes.length} cor(es)</strong> ×{' '}
+                  <strong>{selectedSizes.length} tamanho(s)</strong> ={' '}
+                  <strong>{totalVariationsPreview} SKUs</strong> · R2 (Produção + Biblioteca + Atelier)
+                </div>
+
+                {/* PASSO 1 · APROVAR ARTE FINAL (SHA-256 · JURÍDICO) */}
+                <div
+                  style={{
+                    borderTop: '1px solid rgba(0,0,0,0.08)',
+                    paddingTop: '8px',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '6px',
+                  }}
+                >
+                  <div className={styles.flexRowBetween} style={{ gap: '6px' }}>
+                    <span style={{ fontSize: '10.5px', fontWeight: 700, color: '#27272A', textTransform: 'uppercase' }}>
+                      Passo 1 · Fechamento &amp; Registro
+                    </span>
+                    <span
+                      style={{
+                        fontSize: '10px',
+                        fontWeight: 700,
+                        color: isFinalApprovedForCurrentStage ? '#065F46' : '#991B1B',
+                      }}
+                    >
+                      {isFinalApprovedForCurrentStage
+                        ? '✓ Arte Final Aprovada (SHA-256)'
+                        : finalApprovedSignature
+                          ? 'Alterada · Reaprovar'
+                          : 'Pendente'}
+                    </span>
+                  </div>
                   <button
                     type="button"
-                    disabled={savingGrid}
-                    onClick={handleClearMockup}
-                    className={styles.btnSecondary}
-                    title="Limpa a arte e camadas do Palco mantendo você nesta tela"
+                    disabled={savingAppliedMockup || savingGrid || !hasAnyStageContent}
+                    onClick={() => void handleSaveAppliedMockup('final')}
+                    className={`${studioStyles.studioChipBtn} ${
+                      isFinalApprovedForCurrentStage ? '' : studioStyles.studioChipBtnActive
+                    }`}
+                    style={{ width: '100%', justifyContent: 'center', height: '32px', fontWeight: 700 }}
+                    title="Finaliza as camadas, gera o SHA-256 da prancha A3 300 DPI, protocola no Jurídico e habilita o Passo 2 (Gerar Grade)"
                   >
-                    Limpar Palco
+                    {savingAppliedMockup
+                      ? 'Aprovando e gerando SHA-256...'
+                      : isFinalApprovedForCurrentStage
+                        ? '✓ Arte Final Aprovada (Reaprovar se necessário)'
+                        : '✓ Aprovar Arte Final (Gerar SHA-256)'}
                   </button>
+                </div>
 
+                {/* PASSO 2 · GERAR GRADE (HABILITADO SOMENTE APÓS PASSO 1) */}
+                <div
+                  style={{
+                    borderTop: '1px solid rgba(0,0,0,0.08)',
+                    paddingTop: '8px',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '6px',
+                  }}
+                >
+                  <span style={{ fontSize: '10.5px', fontWeight: 700, color: '#27272A', textTransform: 'uppercase' }}>
+                    Passo 2 · Produção, Biblioteca &amp; Atelier
+                  </span>
+                  <button
+                    type="button"
+                    disabled={savingGrid || !isFinalApprovedForCurrentStage}
+                    onClick={() => void handleApplyToMixAndSaveGrid()}
+                    className={
+                      isFinalApprovedForCurrentStage
+                        ? `${studioStyles.studioChipBtn} ${studioStyles.studioChipBtnActive}`
+                        : studioStyles.studioChipBtn
+                    }
+                    style={{
+                      width: '100%',
+                      justifyContent: 'center',
+                      height: '34px',
+                      fontWeight: 700,
+                      opacity: isFinalApprovedForCurrentStage ? 1 : 0.48,
+                    }}
+                    title={
+                      isFinalApprovedForCurrentStage
+                        ? 'Gera todos os arquivos 300 DPI, 3:4, 1:1, 9:16 e SKUs da Grade'
+                        : 'Complete o Passo 1 (Aprovar Arte Final) para habilitar a geração da Grade'
+                    }
+                  >
+                    {savingGrid
+                      ? 'Gerando Grade no R2...'
+                      : `⚡ Gerar Grade (${totalVariationsPreview} variações)`}
+                  </button>
+                </div>
+
+                {/* DOWNLOADS AVULSOS DO PALCO */}
+                <div
+                  style={{
+                    borderTop: '1px solid rgba(0,0,0,0.08)',
+                    paddingTop: '8px',
+                    display: 'flex',
+                    flexWrap: 'wrap',
+                    gap: '6px',
+                  }}
+                >
                   {studioMode === 'quadro' ? (
                     <button
                       type="button"
-                      disabled={!effectiveArtworkImageUrl && !logoLayers.front && !logoLayers.back && !hasAnyExtraLayers}
+                      disabled={!hasAnyStageContent}
                       onClick={() => handleDownloadFactoryA3Png()}
-                      className={styles.btnSecondary}
+                      className={studioStyles.studioChipBtn}
                       title="Exporta a composição do Quadro em 300 DPI transparente (prancha A3 Dimona)"
                     >
                       Baixar Quadro A3 (300 DPI)
@@ -5190,45 +5503,28 @@ export default function AvaMockupStudio({
                   ) : studioMode === 'technical' ? (
                     <button
                       type="button"
-                      disabled={!effectiveArtworkImageUrl && !logoLayers.front && !logoLayers.back && !hasAnyExtraLayers}
+                      disabled={!hasAnyStageContent}
                       onClick={() => handleDownloadFramedMockupPng('technical')}
-                      className={styles.btnSecondary}
-                      title={`Exporta o mockup atual no formato ${stageAspect} sem o tracejado`}
+                      className={studioStyles.studioChipBtn}
+                      title={`Exporta o mockup técnico no formato ${stageAspect} sem o tracejado`}
                     >
-                      Baixar Mockup ({stageAspect})
+                      Baixar Mockup ({stageAspect === '9:16' ? '3:4' : '1:1'})
                     </button>
                   ) : (
                     <button
                       type="button"
-                      disabled={!effectiveArtworkImageUrl && !logoLayers.front && !logoLayers.back && !hasAnyExtraLayers}
+                      disabled={!hasAnyStageContent}
                       onClick={() => handleDownloadFramedMockupPng('artistic')}
-                      className={styles.btnSecondary}
+                      className={studioStyles.studioChipBtn}
                       title={`Exporta o mockup artístico no formato ${stageAspect} sem o tracejado`}
                     >
-                      Baixar Artístico ({stageAspect})
+                      Baixar Artístico ({stageAspect === '9:16' ? '3:4' : '1:1'})
                     </button>
                   )}
-                </>
-              }
-              secondarySaveAction={{
-                label: savingAppliedMockup ? 'Salvando...' : 'Salvar Arte Intermediária',
-                onClick: () => void handleSaveAppliedMockup('intermediate'),
-                disabled:
-                  savingAppliedMockup ||
-                  savingGrid ||
-                  (!effectiveArtworkImageUrl && !logoLayers.front && !logoLayers.back && !hasAnyExtraLayers),
-                title: 'Salva o rascunho completo com todas as camadas editáveis para continuar depois (sem protocolar no Jurídico)',
-              }}
-              primaryAction={{
-                label: savingAppliedMockup ? 'Aprovando...' : 'Aprovar Arte Final',
-                onClick: () => void handleSaveAppliedMockup('final'),
-                disabled:
-                  savingAppliedMockup ||
-                  savingGrid ||
-                  (!effectiveArtworkImageUrl && !logoLayers.front && !logoLayers.back && !hasAnyExtraLayers),
-                title: 'Aprova a Arte Final, gera o SHA-256 da prancha A3 300 DPI e protocola automaticamente no Depto 01 · Jurídico',
-              }}
-            />
+                </div>
+              </div>
+            )}
+          </div>
           </div>
 
           {statusMsg && <div className={studioStyles.stepMeta}>{statusMsg}</div>}
