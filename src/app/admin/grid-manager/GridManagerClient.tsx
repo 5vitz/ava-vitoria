@@ -587,7 +587,7 @@ export default function GridManagerClient({
                       onClick={() => setProdCardType(1)}
                       className={`${styles.typeBtn} ${prodCardType === 1 ? styles.typeBtnActive : ""}`}
                     >
-                      Tipo 1 (360x640)
+                      Tipo 1 (3:4)
                     </button>
                     <button
                       type="button"

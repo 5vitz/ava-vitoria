@@ -69,17 +69,33 @@ export default async function ProductPage({ params, searchParams }: ProductPageP
     ? serializedProduct.images.map((img) => img.image_url)
     : ["/imagens/COLECAO/01.jpg"];
 
+  // Cor padrão da Tela de Compra: ?cor= da Vitrine > Cinza Chumbo > 1ª cor disponível
+  const availableColors = Array.from(new Set(serializedProduct.variants.map((v) => v.color)));
+  const resolvedInitialColor =
+    (initialColor &&
+      availableColors.find((c) => c.toLowerCase() === initialColor.trim().toLowerCase())) ||
+    availableColors.find((c) => c.toLowerCase().includes("chumbo")) ||
+    availableColors[0] ||
+    undefined;
+
   return (
     <div className={styles.pageWrapper}>
       <div className={styles.container}>
         {/* Grid Unificado de 2 Colunas: Fotos 1:1 roláveis à esquerda (trocam por cor) | Compra fixa (sticky) à direita */}
         <div className={styles.unifiedGrid}>
           {/* Coluna 1 (Esquerda): Galeria 1:1 reativa por cor selecionada */}
-          <ProductGalleryColumn defaultImages={images} alt={product.name} />
+          <ProductGalleryColumn
+            defaultImages={images}
+            initialColor={resolvedInitialColor}
+            alt={product.name}
+          />
 
           {/* Coluna 2 (Direita): Detalhes e Compra sempre visíveis (sticky) */}
           <div className={styles.detailsSidebar}>
-            <ProductDetailsClient product={serializedProduct} initialColor={initialColor} />
+            <ProductDetailsClient
+              product={serializedProduct}
+              initialColor={resolvedInitialColor}
+            />
           </div>
         </div>
 

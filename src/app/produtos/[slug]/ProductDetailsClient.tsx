@@ -84,18 +84,116 @@ function formatCepMask(value: string): string {
 
 const SIZE_ORDER = ["PP", "P", "M", "G", "GG", "XG", "XGG", "G1", "G2", "G3", "G4"];
 
+const COLOR_URL_TOKENS: Record<string, string[]> = {
+  "cinza chumbo": ["chumbo", "_chm", "-chm"],
+  "chumbo estonado": ["chumbo", "_chm", "-chm"],
+  chumbo: ["chumbo", "_chm", "-chm"],
+  "verde musgo": ["musgo", "verde", "_mus", "-mus"],
+  musgo: ["musgo", "verde", "_mus", "-mus"],
+  verde: ["verde", "musgo", "_mus", "-mus"],
+  "azul marinho": ["marinho", "azul", "_mar", "-mar"],
+  marinho: ["marinho", "azul", "_mar", "-mar"],
+  azul: ["marinho", "azul", "_mar", "-mar"],
+  marrom: ["marrom", "_mrm", "-mrm"],
+  "vinho uva": ["vinho", "uva", "_vuv", "-vuv", "_vin"],
+  vinho: ["vinho", "uva", "_vuv", "-vuv", "_vin"],
+  preto: ["preto", "preta", "black", "_prt", "-prt", "_est", "-est"],
+  branco: ["branco", "branca", "white", "_brc", "-brc"],
+  "off-white": ["off-white", "offwhite", "off_white", "_off", "-off"],
+  "off white": ["off-white", "offwhite", "off_white", "_off", "-off"],
+  off: ["off-white", "offwhite", "off_white", "_off", "-off"],
+  areia: ["areia", "bege", "_are", "-are"],
+  bege: ["bege", "areia", "_are", "-are"],
+  cinza: ["chumbo", "_chm", "-chm", "cinza", "mescla", "_mes", "-mes"],
+  mescla: ["mescla", "cinza", "_mes", "-mes"],
+  bordo: ["bordo", "_bor", "-bor"],
+};
+
+function normalizeForMatch(value: string): string {
+  return value
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .trim();
+}
+
+/**
+ * Filtra a galeria da Tela de Compra exclusivamente para a cor selecionada,
+ * sem duplicar 3:4 + 1:1 do mesmo mockup, na ordem:
+ * Mockup Técnico Frente -> Mockup Técnico Costas -> Mockup Artístico Frente -> Mockup Artístico Costas -> Quadro A3.
+ */
+function filterGalleryImagesForColor(allUrls: string[], colorName?: string): string[] {
+  if (!colorName || allUrls.length <= 1) return allUrls;
+
+  const normColor = normalizeForMatch(colorName);
+  const firstToken = normColor.split(/[\s-]+/)[0];
+  const tokens =
+    COLOR_URL_TOKENS[normColor] ||
+    COLOR_URL_TOKENS[firstToken] ||
+    [normColor, firstToken].filter((t) => t.length >= 3);
+
+  const isQuadro = (u: string) => /(quadro)/i.test(normalizeForMatch(u));
+  const isBack = (u: string) => /(costas|_back_|_back\.|verso)/i.test(normalizeForMatch(u));
+  const isArtistic = (u: string) => /(artistic_)/i.test(normalizeForMatch(u));
+  const isTechnical = (u: string) => /(mock_)/i.test(normalizeForMatch(u)) && !isArtistic(u);
+
+  const colorMatches = allUrls.filter((u) => {
+    if (isQuadro(u)) return false;
+    const low = normalizeForMatch(u);
+    return tokens.some((tok) => tok.length >= 3 && low.includes(tok));
+  });
+
+  if (colorMatches.length === 0) return allUrls;
+
+  // Escolhe a melhor versão única (prioriza 1:1 na Tela de Compra; fallback 3:4 -> 9:16 -> qualquer)
+  const pickBest = (candidates: string[]): string | null => {
+    if (candidates.length === 0) return null;
+    return (
+      candidates.find((u) => normalizeForMatch(u).includes("1x1")) ||
+      candidates.find((u) => normalizeForMatch(u).includes("3x4")) ||
+      candidates.find((u) => normalizeForMatch(u).includes("9x16")) ||
+      candidates[0]
+    );
+  };
+
+  const techFront = pickBest(colorMatches.filter((u) => isTechnical(u) && !isBack(u)));
+  const techBack = pickBest(colorMatches.filter((u) => isTechnical(u) && isBack(u)));
+  const artFront = pickBest(colorMatches.filter((u) => isArtistic(u) && !isBack(u)));
+  const artBack = pickBest(colorMatches.filter((u) => isArtistic(u) && isBack(u)));
+
+  // Outras fotos específicas da cor que não seguem prefixo mock_/artistic_ (ex.: fotos editoriais/lookbook extras)
+  const otherColorPhotos = colorMatches.filter((u) => !isTechnical(u) && !isArtistic(u));
+  const quadroUrls = allUrls.filter((u) => isQuadro(u));
+
+  const ordered = [
+    techFront,
+    techBack,
+    artFront,
+    artBack,
+    ...otherColorPhotos,
+    ...quadroUrls,
+  ].filter((u): u is string => Boolean(u));
+
+  const uniqueOrdered = Array.from(new Set(ordered));
+  return uniqueOrdered.length > 0 ? uniqueOrdered : allUrls;
+}
+
 export function ProductGalleryColumn({
   defaultImages,
+  initialColor,
   alt,
 }: {
   defaultImages: string[];
+  initialColor?: string;
   alt: string;
 }) {
-  const [galleryImages, setGalleryImages] = useState<string[]>(defaultImages);
+  const [galleryImages, setGalleryImages] = useState<string[]>(() =>
+    filterGalleryImagesForColor(defaultImages, initialColor)
+  );
 
   useEffect(() => {
-    setGalleryImages(defaultImages);
-  }, [defaultImages]);
+    setGalleryImages(filterGalleryImagesForColor(defaultImages, initialColor));
+  }, [defaultImages, initialColor]);
 
   useEffect(() => {
     const onColorGallery = (e: Event) => {
@@ -155,12 +253,13 @@ export default function ProductDetailsClient({ product, initialColor }: ProductD
   });
   const availableColors = Array.from(new Set(product.variants.map((v) => v.color)));
   const matchedInitialColor =
-    initialColor &&
-    availableColors.find((c) => c.toLowerCase() === initialColor.trim().toLowerCase());
+    (initialColor &&
+      availableColors.find((c) => c.toLowerCase() === initialColor.trim().toLowerCase())) ||
+    availableColors.find((c) => c.toLowerCase().includes("chumbo")) ||
+    availableColors[0] ||
+    "";
 
-  const [selectedColor, setSelectedColor] = useState<string>(
-    matchedInitialColor || availableColors[0] || ""
-  );
+  const [selectedColor, setSelectedColor] = useState<string>(matchedInitialColor);
   const [selectedSize, setSelectedSize] = useState<string>(availableSizes[0] || "");
   const [quantity, setQuantity] = useState<number>(1);
   const [mounted, setMounted] = useState(false);
@@ -187,65 +286,15 @@ export default function ProductDetailsClient({ product, initialColor }: ProductD
     setMounted(true);
   }, []);
 
-  // Ao clicar em uma bolinha de cor, troca a foto SOMENTE se houver foto específica daquela cor (priorizando Frente)
+  // Ao selecionar uma cor, filtra a galeria exclusivamente para o grupo daquela cor
   const handleSelectColor = (color: string) => {
     setSelectedColor(color);
     if (product.images.length <= 1) return;
 
-    const normalized = color
-      .toLowerCase()
-      .normalize("NFD")
-      .replace(/[\u0300-\u036f]/g, "")
-      .trim();
+    const allUrls = product.images.map((img) => img.image_url);
+    const orderedUrls = filterGalleryImagesForColor(allUrls, color);
 
-    const firstToken = normalized.split(/[\s-]+/)[0];
-    const COLOR_CODE_ALIASES: Record<string, string[]> = {
-      preto: ["preto", "preta", "black", "_prt", "-prt", "_est", "-est"],
-      branco: ["branco", "branca", "white", "_brc", "-brc"],
-      off: ["off-white", "offwhite", "off_white", "_off", "-off"],
-      chumbo: ["chumbo", "_chm", "-chm"],
-      verde: ["verde", "musgo", "_mus", "-mus"],
-      musgo: ["musgo", "verde", "_mus", "-mus"],
-      azul: ["marinho", "azul", "_mar", "-mar"],
-      marinho: ["marinho", "azul", "_mar", "-mar"],
-      marrom: ["marrom", "_mrm", "-mrm"],
-      vinho: ["vinho", "uva", "_vuv", "-vuv", "_vin"],
-      areia: ["areia", "bege", "_are", "-are"],
-      bege: ["bege", "areia", "_are", "-are"],
-      cinza: ["chumbo", "_chm", "-chm", "cinza", "mescla", "_mes", "-mes"],
-      mescla: ["mescla", "cinza", "_mes", "-mes"],
-      bordo: ["bordo", "_bor", "-bor"],
-    };
-
-    const tokens = COLOR_CODE_ALIASES[firstToken] || [firstToken];
-    const normalizeUrl = (u: string) =>
-      u
-        .toLowerCase()
-        .normalize("NFD")
-        .replace(/[\u0300-\u036f]/g, "");
-
-    const isBackPhoto = (u: string) =>
-      /(costas|back|verso)/i.test(normalizeUrl(u));
-    const isQuadroPhoto = (u: string) =>
-      /(quadro)/i.test(normalizeUrl(u));
-
-    const matchingImages = product.images.filter((img) => {
-      const url = normalizeUrl(img.image_url);
-      return tokens.some((tok) => tok.length >= 3 && url.includes(tok));
-    });
-    const sharedQuadroImages = product.images.filter((img) => isQuadroPhoto(img.image_url));
-
-    if (matchingImages.length > 0) {
-      // Ordena: Frente primeiro -> Costas -> Lookbook -> Quadro A3 (compartilhado entre cores)
-      const fronts = matchingImages.filter((i) => !isBackPhoto(i.image_url));
-      const backs = matchingImages.filter((i) => isBackPhoto(i.image_url));
-      const orderedUrls = Array.from(
-        new Set([
-          ...fronts.map((i) => i.image_url),
-          ...backs.map((i) => i.image_url),
-          ...sharedQuadroImages.map((i) => i.image_url),
-        ])
-      );
+    if (orderedUrls.length > 0) {
       window.dispatchEvent(
         new CustomEvent("ava:product-color-image", {
           detail: { imageUrl: orderedUrls[0], images: orderedUrls },
@@ -254,7 +303,7 @@ export default function ProductDetailsClient({ product, initialColor }: ProductD
     }
   };
 
-  // Se veio da Vitrine com ?cor= selecionada, sincroniza a galeria 1:1 imediatamente ao montar
+  // Sincroniza a galeria imediatamente ao montar para a cor inicial (?cor= da Vitrine ou Cinza Chumbo default)
   useEffect(() => {
     if (matchedInitialColor) {
       handleSelectColor(matchedInitialColor);
@@ -298,8 +347,13 @@ export default function ProductDetailsClient({ product, initialColor }: ProductD
       // Silencioso
     }
 
+    const activeColorGallery = filterGalleryImagesForColor(
+      product.images.map((img) => img.image_url),
+      selectedColor
+    );
     const imageUrl =
-      product.images.length > 0 ? product.images[0].image_url : "/imagens/COLECAO/01.jpg";
+      activeColorGallery[0] ||
+      (product.images.length > 0 ? product.images[0].image_url : "/imagens/COLECAO/01.jpg");
 
     addToCart({
       id: product.id,

@@ -271,7 +271,7 @@
 }
 
 .cardImageContainer {
-  aspect-ratio: 9 / 16;
+  aspect-ratio: 3 / 4;
   position: relative;
   overflow: hidden;
   background-color: #FFFFFF;
@@ -370,8 +370,8 @@
 }
 
 .playerFrameFixedTipo1 {
-  width: 170px;
-  aspect-ratio: 9 / 16;
+  width: 210px;
+  aspect-ratio: 3 / 4;
   margin: 15px auto;
   border: 1px solid #000000;
   background-color: #FFFFFF;
@@ -638,9 +638,22 @@
 .linkedMediaCarousel {
   display: flex;
   gap: 10px;
-  overflow-x: auto;
-  padding: 8px 0;
-  scrollbar-width: thin;
+  overflow-x: scroll;
+  padding: 8px 0 12px 0;
+  scrollbar-width: auto;
+  scrollbar-color: #111111 #E5E7EB;
+}
+
+.linkedMediaCarousel::-webkit-scrollbar {
+  height: 8px;
+}
+
+.linkedMediaCarousel::-webkit-scrollbar-track {
+  background: #E5E7EB;
+}
+
+.linkedMediaCarousel::-webkit-scrollbar-thumb {
+  background: #111111;
 }
 
 .carouselItem {
@@ -648,8 +661,8 @@
 }
 
 .carouselThumb {
-  width: 70px;
-  aspect-ratio: 9 / 16;
+  width: 75px;
+  aspect-ratio: 3 / 4;
   background-color: #FFFFFF;
   position: relative;
   border: 1px solid #000000;
