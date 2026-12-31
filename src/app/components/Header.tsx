@@ -40,7 +40,7 @@ export default function Header() {
         <Link href="/">
           <Image
             src="/imagens/LOGO/logo_ava_transparent.png"
-            alt="AVA Vitória Logo"
+            alt="AVA Sem Limites"
             width={400}
             height={200}
             className={styles.logoImage}
