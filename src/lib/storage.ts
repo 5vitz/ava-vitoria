@@ -240,9 +240,12 @@ export async function deleteMediaFromStorage(fileUrl: string): Promise<boolean> 
 }
 
 /**
- * Remove todos os objetos sob `{storeId}/` nos buckets público e privado do Cloudflare R2.
+ * Remove objetos sob `{storeId}/` (ou `{storeId}/{subPrefix}/`) nos buckets público e privado do Cloudflare R2.
  */
-export async function purgeStoreMediaFromR2(storeId = 'ava'): Promise<{
+export async function purgeStoreMediaFromR2(
+  storeId = 'ava',
+  subPrefix?: string
+): Promise<{
   publicDeleted: number;
   privateDeleted: number;
 }> {
@@ -252,7 +255,10 @@ export async function purgeStoreMediaFromR2(storeId = 'ava'): Promise<{
     return { publicDeleted: 0, privateDeleted: 0 };
   }
 
-  const prefix = `${sanitizeSegment(storeId, 'ava')}/`;
+  const cleanSub = (subPrefix || '').replace(/^\/+|\/+$/g, '');
+  const prefix = cleanSub
+    ? `${sanitizeSegment(storeId, 'ava')}/${cleanSub}/`
+    : `${sanitizeSegment(storeId, 'ava')}/`;
   const emptyBucket = async (bucket: string): Promise<number> => {
     let deleted = 0;
     let continuationToken: string | undefined = undefined;

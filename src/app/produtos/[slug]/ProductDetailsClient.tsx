@@ -445,6 +445,9 @@ export default function ProductDetailsClient({ product, initialColor }: ProductD
                 </button>
               ))}
             </div>
+            <p className={styles.colorDisclaimer}>
+              As tonalidades podem apresentar sutis variações conforme a iluminação, o processo artesanal estonado e a calibração da sua tela.
+            </p>
           </div>
 
           {/* 2. Seletor de Tamanhos */}

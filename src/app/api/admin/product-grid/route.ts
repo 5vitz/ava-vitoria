@@ -1596,27 +1596,29 @@ export async function POST(req: NextRequest) {
         });
       }
 
-      // MODO 2: "Todas as Coleções" — Zera TUDO (MediaAsset + Pastas + Grade + Artes + R2 -> A001)
+      // MODO 2: "Todas as Coleções" — Zera APENAS Grades + Biblioteca de Mídias + R2 (05-grade / 04-grade)
+      // PRESERVA 100% intactas as Artes da Bandeja do Studio (01-inicial, 02-intermediaria, 03-final, 04-aplicada), Prompts e Códigos (A00X)!
       const allAssets = await prisma.mediaAsset.findMany();
       for (const asset of allAssets) {
         unlinkAssetLocalFile(asset.file_url);
+        await deleteMediaFromStorage(asset.file_url);
       }
       const deletedAllMedia = await prisma.mediaAsset.deleteMany({});
 
-      const r2Result = await purgeStoreMediaFromR2('ava');
+      const r2Grade5 = await purgeStoreMediaFromR2('ava', '05-grade');
+      const r2Grade4Legacy = await purgeStoreMediaFromR2('ava', '04-grade');
+      const r2PublicDeleted = r2Grade5.publicDeleted + r2Grade4Legacy.publicDeleted;
+      const r2PrivateDeleted = r2Grade5.privateDeleted + r2Grade4Legacy.privateDeleted;
 
       let localRemoved = 0;
       if (fs.existsSync(MEDIA_DIR)) {
         for (const entry of fs.readdirSync(MEDIA_DIR, { withFileTypes: true })) {
           const full = path.join(MEDIA_DIR, entry.name);
           if (entry.isDirectory()) {
-            if (entry.name.startsWith('_backup')) {
-              fs.rmSync(full, { recursive: true, force: true });
-              localRemoved++;
-            }
             continue;
           }
-          if (/^(art|applied|typo|mock|artistic|design|quadro|lookbook|grid)/i.test(entry.name)) {
+          // Remove apenas arquivos de Grade/Mockups gerados, preservando artes da bandeja (art/applied/typo)
+          if (/^(mock|artistic|design|quadro|lookbook|grid)/i.test(entry.name)) {
             try {
               fs.unlinkSync(full);
               localRemoved++;
@@ -1629,11 +1631,7 @@ export async function POST(req: NextRequest) {
 
       const resets: Array<[string, any]> = [
         [PRODUCT_GRID_KEY, []],
-        [SAVED_MOCKUPS_KEY, []],
-        [SAVED_ARTS_META_KEY, {}],
-        [WRITING_PROMPTS_KEY, {}],
         [MEDIA_LIBRARY_KEY, []],
-        [ARTWORK_CODE_SEQ_KEY, { nextSeq: 1, registry: {} }],
       ];
       for (const [key, val] of resets) {
         await prisma.siteSettings.upsert({
@@ -1647,11 +1645,11 @@ export async function POST(req: NextRequest) {
         success: true,
         scope: 'all',
         deletedAssetsCount: deletedAllMedia.count,
-        r2PublicDeleted: r2Result.publicDeleted,
-        r2PrivateDeleted: r2Result.privateDeleted,
+        r2PublicDeleted,
+        r2PrivateDeleted,
         localRemoved,
         folders: [],
-        message: `Tudo zerado! (${deletedAllMedia.count} mídia(s) da Biblioteca, ${r2Result.publicDeleted + r2Result.privateDeleted} no R2). Contador reiniciado em A001.`,
+        message: `Grades e Biblioteca zeradas! (${deletedAllMedia.count} mídia(s), ${r2PublicDeleted + r2PrivateDeleted} no R2). Artes da Bandeja do Studio preservadas.`,
       });
     }
 

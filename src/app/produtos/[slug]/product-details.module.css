@@ -176,6 +176,14 @@
   gap: 8px;
 }
 
+.colorDisclaimer {
+  font-family: var(--font-body);
+  font-size: 0.72rem;
+  line-height: 1.45;
+  color: rgba(0, 0, 0, 0.56);
+  margin: 4px 0 0 0;
+}
+
 .sizeButton {
   background: transparent;
   border: 1px solid rgba(0, 0, 0, 0.2);

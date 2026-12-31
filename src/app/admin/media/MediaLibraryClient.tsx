@@ -101,8 +101,8 @@ export default function MediaLibraryClient({
     const selectedColName = selectedColObj?.name || "";
 
     const confirmMsg = isAllCollections
-      ? "ATENÇÃO: Como 'Todas as Coleções' está selecionado, isso vai zerar TODAS as mídias de TODAS as coleções, todas as pastas do Studio, Grade, Artes Salvas, Prompts e Cloudflare R2, reiniciando o contador em A001.\n\nDeseja continuar?"
-      : `ATENÇÃO: Isso vai apagar todas as mídias e pastas da coleção "${selectedColName}" (incluindo arquivos no Cloudflare R2).\n\nAs demais coleções serão preservadas.\n\nDeseja continuar?`;
+      ? "ATENÇÃO: Como 'Todas as Coleções' está selecionado, isso vai zerar todas as Grades e Mídias da Biblioteca (incluindo pastas de Grade no Cloudflare R2).\n\nSuas Artes da Bandeja do Studio (Iniciais, Intermediárias, Finais e Aplicadas), Prompts e Códigos serão 100% PRESERVADOS para regerar as grades.\n\nDeseja continuar?"
+      : `ATENÇÃO: Isso vai apagar todas as mídias e pastas de Grade da coleção "${selectedColName}" (preservando suas Artes da Bandeja do Studio e as demais coleções).\n\nDeseja continuar?`;
 
     if (!confirm(confirmMsg)) {
       return;
@@ -393,15 +393,15 @@ export default function MediaLibraryClient({
               }}
               title={
                 isCollectionSelected
-                  ? "Apaga todas as mídias e pastas da coleção selecionada (preservando as demais)"
-                  : "Zera TODAS as mídias de todas as coleções, pastas do Studio, Grade, Artes Salvas, Cloudflare R2 e reinicia em A001"
+                  ? "Apaga apenas as mídias e pastas de Grade da coleção selecionada (preservando as Artes da Bandeja e demais coleções)"
+                  : "Zera apenas as Grades e Mídias da Biblioteca (preservando 100% das Artes da Bandeja do Studio, Prompts e Códigos)"
               }
             >
               {resettingStudio
                 ? "Zerando..."
                 : isCollectionSelected
                   ? "Zerar Coleção"
-                  : "Zerar Tudo & R2"}
+                  : "Zerar Grades & Biblioteca"}
             </button>
             <input
               type="file"
