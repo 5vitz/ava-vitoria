@@ -124,9 +124,6 @@ export default function AtendimentoSection({ showTabs = false }: { showTabs?: bo
       <div className={styles.inner}>
         <div className={styles.header}>
           <h2 className={styles.title}>Atendimento ao Cliente</h2>
-          <p className={styles.subtitle}>
-            Precisa de ajuda com seu pedido, troca ou dúvida? Resolva de forma simples e direta.
-          </p>
         </div>
 
         {showTabs && (
