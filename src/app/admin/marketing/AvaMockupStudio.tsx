@@ -77,6 +77,7 @@ import {
   prepareArtisticGarmentAssets,
   buildDisplacedLayerCanvas,
   drawGarmentBase,
+  renderTintedTechnicalGarment,
 } from '@/lib/studio/studioCanvasPhysics';
 
 export type { LiveA3PreviewPayload };
@@ -1415,8 +1416,13 @@ export default function AvaMockupStudio({
     (side: 'front' | 'back', modeOverride?: StudioMode) => {
       const effectiveMode = modeOverride ?? studioMode;
       if (effectiveMode === 'quadro') {
-        // Prancha A3 29×42 cm (razão 0.6927) em tamanho máximo limpo sobre o Palco (600×800)
-        return { x: 52, y: 42, w: 496, h: 716 };
+        // Prancha A3 29×42 cm (razão 29/42) 100% visível dentro do palco (600×740 em 3:4 ou 600×600 em 1:1)
+        const topPad = 32;
+        const bottomPad = 24;
+        const h = Math.max(200, stageLogicalH - topPad - bottomPad);
+        const w = Math.round(h * (29 / 42));
+        const x = Math.round((CANVAS_W - w) / 2);
+        return { x, y: topPad, w, h };
       }
       if (effectiveMode === 'artistic' && modelSpec.garmentSilhouette === 'tshirt') {
         // Proporção exata Dimona A3 (29×42 cm = 0.6905) na escala 5.28 px/cm:
@@ -1429,7 +1435,7 @@ export default function AvaMockupStudio({
       if (modelSpec.garmentSilhouette === 'cropped') return supplierTemplate.boxes.cropped[side];
       return supplierTemplate.boxes.tshirt[side];
     },
-    [studioMode, modelSpec.garmentSilhouette, supplierTemplate]
+    [studioMode, stageLogicalH, modelSpec.garmentSilhouette, supplierTemplate]
   );
 
   const computeLayerRect = useCallback(
@@ -1579,31 +1585,17 @@ export default function AvaMockupStudio({
           targetCtx.fillRect(0, 0, CANVAS_W, CANVAS_H);
         }
 
-        const tintKey = `${effectiveMode}_${side}_${colorHex}_${baseLoadedTick}`;
+        const isStoneWashModel = selectedModelId.startsWith('estonada');
+        const tintKey = `${effectiveMode}_${side}_${colorHex}_${isStoneWashModel ? 'sw' : 'std'}_${baseLoadedTick}`;
         let tinted = tintedGarmentCacheRef.current.get(tintKey);
         if (!tinted) {
-          const off = document.createElement('canvas');
-          off.width = cutoutBase.width;
-          off.height = cutoutBase.height;
-          const offCtx = off.getContext('2d');
-          if (offCtx) {
-            offCtx.drawImage(cutoutBase, 0, 0);
-            offCtx.globalCompositeOperation = 'source-in';
-            offCtx.fillStyle = colorHex;
-            offCtx.fillRect(0, 0, off.width, off.height);
-
-            offCtx.globalCompositeOperation = 'multiply';
-            offCtx.drawImage(cutoutBase, 0, 0);
-
-            if (isHexDark(colorHex)) {
-              offCtx.globalCompositeOperation = 'screen';
-              offCtx.globalAlpha = effectiveMode === 'artistic' ? 0.18 : 0.14;
-              offCtx.drawImage(cutoutBase, 0, 0);
-              offCtx.globalAlpha = 1;
-            }
-
-            offCtx.globalCompositeOperation = 'source-over';
-            tinted = off;
+          const built = renderTintedTechnicalGarment(cutoutBase, colorHex, {
+            isStoneWash: isStoneWashModel,
+            isDark: isHexDark(colorHex),
+            isArtisticFallback: effectiveMode === 'artistic',
+          });
+          if (built) {
+            tinted = built;
             if (tintedGarmentCacheRef.current.size > 32) {
               tintedGarmentCacheRef.current.clear();
             }
@@ -1872,6 +1864,7 @@ export default function AvaMockupStudio({
       inkOpacity,
       artOpacity,
       getPrintBoxForSide,
+      selectedModelId,
       modelSpec.garmentSilhouette,
       placement,
       baseLoadedTick,

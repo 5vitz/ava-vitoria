@@ -859,3 +859,175 @@ export function drawGarmentBase(
   ctx.stroke();
   ctx.restore();
 }
+
+// Cache único da textura procedural de lavagem estonada (determinística, 0 custo por frame)
+let cachedStoneWashTexture: HTMLCanvasElement | null = null;
+
+function getStoneWashTextureCanvas(): HTMLCanvasElement | null {
+  if (typeof document === 'undefined') return null;
+  if (cachedStoneWashTexture) return cachedStoneWashTexture;
+
+  const w = 128;
+  const h = 160;
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  const ctx = c.getContext('2d');
+  if (!ctx) return null;
+
+  const img = ctx.createImageData(w, h);
+  const d = img.data;
+
+  // Value noise suave determinístico em 3 oitavas para simular nuvens orgânicas de lavagem estonada
+  const hash = (ix: number, iy: number, seed: number) => {
+    const n = Math.sin(ix * 127.1 + iy * 311.7 + seed * 74.7) * 43758.5453123;
+    return n - Math.floor(n);
+  };
+  const smoothNoise = (x: number, y: number, seed: number) => {
+    const ix = Math.floor(x);
+    const iy = Math.floor(y);
+    const fx = x - ix;
+    const fy = y - iy;
+    const ux = fx * fx * (3 - 2 * fx);
+    const uy = fy * fy * (3 - 2 * fy);
+    const a = hash(ix, iy, seed);
+    const b = hash(ix + 1, iy, seed);
+    const c1 = hash(ix, iy + 1, seed);
+    const d1 = hash(ix + 1, iy + 1, seed);
+    return a + (b - a) * ux + (c1 - a) * uy + (a - b - c1 + d1) * ux * uy;
+  };
+
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const n1 = smoothNoise(x / 22, y / 22, 1); // manchas grandes suaves
+      const n2 = smoothNoise(x / 10, y / 10, 2); // micro-nuvens de lavagem
+      const n3 = smoothNoise(x / 4.5, y / 4.5, 3); // trama/grão sutil de algodão lavado
+      const v = n1 * 0.55 + n2 * 0.30 + n3 * 0.15; // 0..1 centrado em ~0.5
+      // Centraliza em 128 com contraste controlado para soft-light
+      const lum = Math.max(0, Math.min(255, Math.round(128 + (v - 0.5) * 150)));
+      const idx = (y * w + x) * 4;
+      d[idx] = lum;
+      d[idx + 1] = lum;
+      d[idx + 2] = lum;
+      d[idx + 3] = 255;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  cachedStoneWashTexture = c;
+  return c;
+}
+
+function parseHexRgb(hex: string): [number, number, number] {
+  const clean = hex.replace('#', '').trim();
+  if (clean.length !== 6) return [70, 71, 71];
+  const r = parseInt(clean.slice(0, 2), 16);
+  const g = parseInt(clean.slice(2, 4), 16);
+  const b = parseInt(clean.slice(4, 6), 16);
+  return [
+    Number.isFinite(r) ? r : 70,
+    Number.isFinite(g) ? g : 71,
+    Number.isFinite(b) ? b : 71,
+  ];
+}
+
+/**
+ * Tinge a camiseta técnica 4K preservando costuras/gola.
+ * Para modelos Estonados (isStoneWash = true):
+ * 1) Compensa o tom off-white da base 4K para bater 1:1 no hex oficial do Artístico;
+ * 2) Aplica luz difusa de estúdio + microvariações sutis de lavagem estonada sem interferir na Arte.
+ */
+export function renderTintedTechnicalGarment(
+  cutoutBase: HTMLCanvasElement,
+  colorHex: string,
+  options: {
+    isStoneWash: boolean;
+    isDark: boolean;
+    isArtisticFallback?: boolean;
+  }
+): HTMLCanvasElement | null {
+  const off = document.createElement('canvas');
+  off.width = cutoutBase.width;
+  off.height = cutoutBase.height;
+  const offCtx = off.getContext('2d');
+  if (!offCtx) return null;
+
+  offCtx.drawImage(cutoutBase, 0, 0);
+  offCtx.globalCompositeOperation = 'source-in';
+
+  if (options.isStoneWash) {
+    // Base 4K off-white tem média RGB ~[0.899, 0.880, 0.840]; compensamos para o resultado final
+    // após multiply + screen(0.06) bater exatamente na cor real das fotos Artísticas da Dimona.
+    const [tr, tg, tb] = parseHexRgb(colorHex);
+    const baseMean: [number, number, number] = [0.899, 0.88, 0.84];
+    const screenAmt = 0.06;
+    const calibrate = (ch255: number, b: number) => {
+      const t = ch255 / 255;
+      const mReq = (t - screenAmt * b) / (1 - screenAmt * b);
+      const cIn = Math.max(0, Math.min(1, mReq / b));
+      return Math.round(cIn * 255);
+    };
+    const cr = calibrate(tr, baseMean[0]);
+    const cg = calibrate(tg, baseMean[1]);
+    const cb = calibrate(tb, baseMean[2]);
+
+    offCtx.fillStyle = `rgb(${cr}, ${cg}, ${cb})`;
+    offCtx.fillRect(0, 0, off.width, off.height);
+
+    offCtx.globalCompositeOperation = 'multiply';
+    offCtx.drawImage(cutoutBase, 0, 0);
+
+    offCtx.globalCompositeOperation = 'screen';
+    offCtx.globalAlpha = screenAmt;
+    offCtx.drawImage(cutoutBase, 0, 0);
+    offCtx.globalAlpha = 1;
+
+    // Microvariações sutis de lavagem estonada + luz difusa de estúdio
+    const washTex = getStoneWashTextureCanvas();
+    if (washTex) {
+      offCtx.save();
+      offCtx.globalCompositeOperation = 'soft-light';
+      offCtx.globalAlpha = 0.24;
+      offCtx.imageSmoothingEnabled = true;
+      offCtx.imageSmoothingQuality = 'high';
+      offCtx.drawImage(washTex, 0, 0, off.width, off.height);
+
+      // Luz difusa de estúdio (brilho suave no peito/ombros + queda delicada nas bordas)
+      const lightGrad = offCtx.createRadialGradient(
+        off.width * 0.5,
+        off.height * 0.34,
+        off.width * 0.06,
+        off.width * 0.5,
+        off.height * 0.48,
+        off.width * 0.62
+      );
+      lightGrad.addColorStop(0, 'rgba(255, 255, 255, 0.22)');
+      lightGrad.addColorStop(0.55, 'rgba(128, 128, 128, 0.0)');
+      lightGrad.addColorStop(1, 'rgba(0, 0, 0, 0.24)');
+      offCtx.globalAlpha = 0.55;
+      offCtx.fillStyle = lightGrad;
+      offCtx.fillRect(0, 0, off.width, off.height);
+
+      // Reaplica máscara alpha exata da camiseta para manter fundo 100% transparente
+      offCtx.globalAlpha = 1;
+      offCtx.globalCompositeOperation = 'destination-in';
+      offCtx.drawImage(cutoutBase, 0, 0);
+      offCtx.restore();
+    }
+  } else {
+    offCtx.fillStyle = colorHex;
+    offCtx.fillRect(0, 0, off.width, off.height);
+
+    offCtx.globalCompositeOperation = 'multiply';
+    offCtx.drawImage(cutoutBase, 0, 0);
+
+    if (options.isDark) {
+      offCtx.globalCompositeOperation = 'screen';
+      offCtx.globalAlpha = options.isArtisticFallback ? 0.18 : 0.14;
+      offCtx.drawImage(cutoutBase, 0, 0);
+      offCtx.globalAlpha = 1;
+    }
+  }
+
+  offCtx.globalCompositeOperation = 'source-over';
+  return off;
+}
