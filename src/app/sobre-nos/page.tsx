@@ -93,20 +93,26 @@ export default function SobreNos() {
         </div>
 
         <div className={styles.boardsStack}>
-          {muralImages.map((src, index) => (
-            <figure key={src} className={styles.boardItem}>
-              <Image
-                src={src}
-                alt={`Mural AVA Sem Limites — Prancha ${index + 1}`}
-                width={1024}
-                height={574}
-                sizes="100vw"
-                className={styles.boardImage}
-                priority={index < 2}
-              />
-              {SILENT_FILM_BOARD_INDICES.has(index) && <SilentFilmFrame />}
-            </figure>
-          ))}
+          {muralImages.map((src, index) => {
+            const isChapterBoard = SILENT_FILM_BOARD_INDICES.has(index);
+            return (
+              <figure
+                key={src}
+                className={`${styles.boardItem} ${isChapterBoard ? styles.chapterBoard : ""}`}
+              >
+                <Image
+                  src={src}
+                  alt={`Mural AVA Sem Limites — Prancha ${index + 1}`}
+                  width={1024}
+                  height={574}
+                  sizes="100vw"
+                  className={`${styles.boardImage} ${isChapterBoard ? styles.chapterBoardImage : ""}`}
+                  priority={index < 2}
+                />
+                {isChapterBoard && <SilentFilmFrame />}
+              </figure>
+            );
+          })}
         </div>
       </main>
     </div>

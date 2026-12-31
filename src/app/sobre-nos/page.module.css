@@ -62,13 +62,22 @@
   overflow: hidden;
 }
 
+.chapterBoard {
+  background: #000000;
+}
+
 .boardImage {
   display: block;
   width: 100%;
   height: auto;
 }
 
-/* Moldura ornamental estilo Cinema Mudo (Intertítulo clássico sobre pranchas pretas) */
+/* Reduz o brilho do texto branco para cinza suave preservando o fundo 100% preto absoluto */
+.chapterBoardImage {
+  opacity: 0.62;
+}
+
+/* Moldura ornamental estilo Cinema Mudo (acinzentada na mesma opacidade do texto) */
 .silentFilmFrame {
   position: absolute;
   inset: 0;
@@ -76,6 +85,7 @@
   height: 100%;
   pointer-events: none;
   z-index: 2;
+  opacity: 0.58;
 }
 
 @media (max-width: 768px) {
