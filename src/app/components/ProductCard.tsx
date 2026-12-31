@@ -192,8 +192,8 @@ export default function ProductCard({
   }, []);
 
   const rawImageList = images && images.length > 0
-    ? images.map((img) => img.image_url)
-    : ["/imagens/COLECAO/01.jpg"];
+    ? images.map((img) => img.image_url).filter(Boolean)
+    : [];
 
   // Carrossel filtrado exclusivamente para a cor ativa (Cinza Chumbo por padrão ou a cor selecionada)
   const imageList = buildVitrineColorSlides(rawImageList, activeColor);
@@ -250,7 +250,10 @@ export default function ProductCard({
 
   const isLookbook = Number(product.price) === 0;
 
-  const currentImgUrl = imageList[safeIndex] || imageList[0];
+  const currentImgUrl = imageList[safeIndex] || imageList[0] || "";
+  if (!currentImgUrl) {
+    return <div className={styles.emptyCard} />;
+  }
 
   const cardClassName = `${styles.card} ${isInspected ? styles.activeBorder : ""} ${
     isMilky ? styles.milkyGlass : ""

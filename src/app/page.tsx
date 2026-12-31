@@ -68,8 +68,10 @@ export default async function Home() {
     console.error("Erro ao buscar produtos do PostgreSQL:", error);
   }
 
-  // Serializar os produtos para converter objetos Decimal do Prisma em numbers simples
-  const serializedProducts = products.map((product) => ({
+  // Serializar apenas produtos que já tenham ao menos 1 imagem vinculada (Cards Vazios em rascunho não aparecem na Vitrine)
+  const serializedProducts = products
+    .filter((product) => Array.isArray(product.images) && product.images.length > 0)
+    .map((product) => ({
     id: product.id,
     name: product.name,
     slug: product.slug,
