@@ -403,34 +403,9 @@ export default function ProductBuilderCard({
       });
       const data = await res.json();
       if (data.duplicate) {
-        const confirmOverwrite = window.confirm(
-          `Já existe uma arte cadastrada com o nome "${data.existingName}" (Código ${data.existingCode}).\n\nDeseja SOBRESCREVER / CONTINUAR esta arte mantendo o mesmo código ${data.existingCode}?`
+        onNotify?.(
+          `Já existe uma obra chamada "${data.existingName}" (${data.existingCode}). Escolha outro nome.`
         );
-        if (!confirmOverwrite) {
-          onNotify?.('Escolha um nome único para a arte.');
-          return false;
-        }
-        const owRes = await fetch('/api/admin/product-grid', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            action: 'RESERVE_ARTWORK_IDENTITY',
-            name: trimmed,
-            overwrite: true,
-            checkOnly,
-            renameOnly,
-          }),
-        });
-        const owData = await owRes.json();
-        if (owData.success && owData.code) {
-          setArtworkCode(owData.code);
-          if (!checkOnly) setIdentityReservedFor(norm);
-          if (owData.nextArtworkCode) setNextArtworkCode(owData.nextArtworkCode);
-          setIsNameLocked(true);
-          setIsRenaming(false);
-          onNotify?.(`Continuando arte "${trimmed}" com o código original ${owData.code}.`);
-          return true;
-        }
         return false;
       }
       if (data.success && data.code) {
