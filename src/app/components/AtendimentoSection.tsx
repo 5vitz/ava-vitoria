@@ -5,13 +5,9 @@ import Link from "next/link";
 import styles from "./AtendimentoSection.module.css";
 
 type TabId = "duvidas" | "trocas" | "politicas";
+type QuickTopicId = "tamanhos" | "prazos" | "trocas" | "lavagem";
 
-interface Message {
-  sender: "bot" | "user";
-  text: string;
-}
-
-const RESPOSTAS_RAPIDAS: Record<string, string> = {
+const RESPOSTAS_RAPIDAS: Record<QuickTopicId | "rastreio", string> = {
   tamanhos:
     "Nossas camisetas são feitas em algodão penteado de alta gramatura: a linha Estonada tem lavagem especial pré-encolhida (não encolhe ao lavar), a Prime 180g tem toque macio e caimento reto, e a Oversized 220g tem modelagem mais larga. Em caso de dúvida entre dois tamanhos, escolha o maior.",
   prazos:
@@ -26,13 +22,10 @@ const RESPOSTAS_RAPIDAS: Record<string, string> = {
 
 export default function AtendimentoSection({ showTabs = false }: { showTabs?: boolean }) {
   const [activeTab, setActiveTab] = useState<TabId>("duvidas");
-
-  const [messages, setMessages] = useState<Message[]>([
-    {
-      sender: "bot",
-      text: "Olá! Como podemos ajudar você hoje?",
-    },
-  ]);
+  const [activeTopic, setActiveTopic] = useState<QuickTopicId | null>(null);
+  const [currentAnswer, setCurrentAnswer] = useState<string>(
+    "Olá! Como podemos ajudar você hoje?"
+  );
   const [inputText, setInputText] = useState("");
 
   const [trocaForm, setTrocaForm] = useState({
@@ -53,65 +46,68 @@ export default function AtendimentoSection({ showTabs = false }: { showTabs?: bo
     }
   }, []);
 
-  const handleSendMessage = (textToSend?: string) => {
-    const text = (textToSend ?? inputText).trim();
-    if (!text) return;
-
-    setMessages((prev) => [...prev, { sender: "user", text }]);
-    if (!textToSend) setInputText("");
-
-    setTimeout(() => {
-      const lower = text.toLowerCase();
-      let reply =
-        "Recebemos sua mensagem! Para atendimento direto com nossa equipe, envie seu pedido ou dúvida para contato@avasemlimites.com.br ou use a página Fale Conosco.";
-
-      if (
-        lower.includes("tamanho") ||
-        lower.includes("medida") ||
-        lower.includes("tecido") ||
-        lower.includes("modelagem") ||
-        lower.includes("estonada")
-      ) {
-        reply = RESPOSTAS_RAPIDAS.tamanhos;
-      } else if (
-        lower.includes("rastreio") ||
-        lower.includes("rastrear") ||
-        lower.includes("codigo") ||
-        lower.includes("código")
-      ) {
-        reply = RESPOSTAS_RAPIDAS.rastreio;
-      } else if (
-        lower.includes("prazo") ||
-        lower.includes("entrega") ||
-        lower.includes("frete") ||
-        lower.includes("demora") ||
-        lower.includes("envio")
-      ) {
-        reply = RESPOSTAS_RAPIDAS.prazos;
-      } else if (
-        lower.includes("troca") ||
-        lower.includes("devol") ||
-        lower.includes("garantia") ||
-        lower.includes("defeito") ||
-        lower.includes("reembolso")
-      ) {
-        reply = RESPOSTAS_RAPIDAS.trocas;
-      } else if (
-        lower.includes("lavar") ||
-        lower.includes("lavagem") ||
-        lower.includes("cuidar") ||
-        lower.includes("passar")
-      ) {
-        reply = RESPOSTAS_RAPIDAS.lavagem;
-      }
-
-      setMessages((prev) => [...prev, { sender: "bot", text: reply }]);
-    }, 350);
+  const handleQuickTopic = (topic: QuickTopicId) => {
+    setActiveTopic(topic);
+    setCurrentAnswer(RESPOSTAS_RAPIDAS[topic]);
   };
 
   const handleChatSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    handleSendMessage();
+    const text = inputText.trim();
+    if (!text) return;
+
+    const lower = text.toLowerCase();
+    let reply =
+      "Recebemos sua dúvida! Para falar direto com nossa equipe, escreva para contato@avasemlimites.com.br ou use a página Contato.";
+    let matchedTopic: QuickTopicId | null = null;
+
+    if (
+      lower.includes("tamanho") ||
+      lower.includes("medida") ||
+      lower.includes("tecido") ||
+      lower.includes("modelagem") ||
+      lower.includes("estonada")
+    ) {
+      reply = RESPOSTAS_RAPIDAS.tamanhos;
+      matchedTopic = "tamanhos";
+    } else if (
+      lower.includes("rastreio") ||
+      lower.includes("rastrear") ||
+      lower.includes("codigo") ||
+      lower.includes("código")
+    ) {
+      reply = RESPOSTAS_RAPIDAS.rastreio;
+    } else if (
+      lower.includes("prazo") ||
+      lower.includes("entrega") ||
+      lower.includes("frete") ||
+      lower.includes("demora") ||
+      lower.includes("envio")
+    ) {
+      reply = RESPOSTAS_RAPIDAS.prazos;
+      matchedTopic = "prazos";
+    } else if (
+      lower.includes("troca") ||
+      lower.includes("devol") ||
+      lower.includes("garantia") ||
+      lower.includes("defeito") ||
+      lower.includes("reembolso")
+    ) {
+      reply = RESPOSTAS_RAPIDAS.trocas;
+      matchedTopic = "trocas";
+    } else if (
+      lower.includes("lavar") ||
+      lower.includes("lavagem") ||
+      lower.includes("cuidar") ||
+      lower.includes("passar")
+    ) {
+      reply = RESPOSTAS_RAPIDAS.lavagem;
+      matchedTopic = "lavagem";
+    }
+
+    setActiveTopic(matchedTopic);
+    setCurrentAnswer(reply);
+    setInputText("");
   };
 
   const handleTrocaSubmit = (e: React.FormEvent) => {
@@ -161,43 +157,36 @@ export default function AtendimentoSection({ showTabs = false }: { showTabs?: bo
         <div className={styles.card}>
           {activeTab === "duvidas" && (
             <div className={styles.chatBox}>
-              <div className={styles.messagesList}>
-                {messages.map((m, idx) => (
-                  <div
-                    key={idx}
-                    className={`${styles.msg} ${m.sender === "bot" ? styles.msgBot : styles.msgUser}`}
-                  >
-                    {m.text}
-                  </div>
-                ))}
+              <div className={styles.answerBox} role="status" aria-live="polite">
+                <p className={styles.answerText}>{currentAnswer}</p>
               </div>
 
               <div className={styles.quickRow}>
                 <button
                   type="button"
-                  onClick={() => handleSendMessage("Como são os tamanhos e tecidos?")}
-                  className={styles.quickBtn}
+                  onClick={() => handleQuickTopic("tamanhos")}
+                  className={`${styles.quickBtn} ${activeTopic === "tamanhos" ? styles.quickBtnActive : ""}`}
                 >
                   Tamanhos e tecidos
                 </button>
                 <button
                   type="button"
-                  onClick={() => handleSendMessage("Qual o prazo de entrega?")}
-                  className={styles.quickBtn}
+                  onClick={() => handleQuickTopic("prazos")}
+                  className={`${styles.quickBtn} ${activeTopic === "prazos" ? styles.quickBtnActive : ""}`}
                 >
                   Prazo de entrega
                 </button>
                 <button
                   type="button"
-                  onClick={() => handleSendMessage("Como funciona a troca ou devolução?")}
-                  className={styles.quickBtn}
+                  onClick={() => handleQuickTopic("trocas")}
+                  className={`${styles.quickBtn} ${activeTopic === "trocas" ? styles.quickBtnActive : ""}`}
                 >
                   Como trocar
                 </button>
                 <button
                   type="button"
-                  onClick={() => handleSendMessage("Como devo lavar minha camiseta?")}
-                  className={styles.quickBtn}
+                  onClick={() => handleQuickTopic("lavagem")}
+                  className={`${styles.quickBtn} ${activeTopic === "lavagem" ? styles.quickBtnActive : ""}`}
                 >
                   Cuidados na lavagem
                 </button>
