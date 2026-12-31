@@ -5247,7 +5247,6 @@ export default function AvaMockupStudio({
                 className={`${studioStyles.studioAccordionCard} ${
                   expandedCards.appearance ? studioStyles.studioAccordionCardOpen : ''
                 }`}
-                style={{ opacity: hasActiveTarget ? 1 : 0.68 }}
               >
                 <button
                   type="button"

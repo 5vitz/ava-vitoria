@@ -54,16 +54,28 @@
 }
 
 .boardItem {
+  position: relative;
   width: 100%;
   margin: 0;
   padding: 0;
   line-height: 0;
+  overflow: hidden;
 }
 
 .boardImage {
   display: block;
   width: 100%;
   height: auto;
+}
+
+/* Moldura ornamental estilo Cinema Mudo (Intertítulo clássico sobre pranchas pretas) */
+.silentFilmFrame {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 2;
 }
 
 @media (max-width: 768px) {
