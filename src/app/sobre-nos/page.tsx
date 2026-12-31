@@ -1,41 +1,16 @@
-'use client';
+import React from "react";
+import Image from "next/image";
+import styles from "./page.module.css";
 
-import React, { useState } from 'react';
-import Link from 'next/link';
-import Image from 'next/image';
-import styles from './page.module.css';
-
-const muralImages = Array.from({ length: 32 }, (_, i) => `/imagens/mural/mural_${i + 1}.png`);
+const muralImages = Array.from(
+  { length: 32 },
+  (_, i) => `/imagens/mural/mural_${i + 1}.png`
+);
 
 export default function SobreNos() {
-  const [activeImageIndex, setActiveImageIndex] = useState<number | null>(null);
-
-  const openLightbox = (index: number) => {
-    setActiveImageIndex(index);
-  };
-
-  const closeLightbox = () => {
-    setActiveImageIndex(null);
-  };
-
-  const showNext = (e: React.MouseEvent) => {
-    e.stopPropagation();
-    if (activeImageIndex !== null) {
-      setActiveImageIndex((activeImageIndex + 1) % muralImages.length);
-    }
-  };
-
-  const showPrev = (e: React.MouseEvent) => {
-    e.stopPropagation();
-    if (activeImageIndex !== null) {
-      setActiveImageIndex((activeImageIndex - 1 + muralImages.length) % muralImages.length);
-    }
-  };
-
   return (
     <div className={styles.page}>
       <main className={styles.main}>
-        {/* Cabeçalho da Seção */}
         <div className={styles.sectionHeader}>
           <h1 className={styles.sectionTitle}>Mural Ava</h1>
           <p className={styles.sectionSubtitle}>
@@ -43,62 +18,22 @@ export default function SobreNos() {
           </p>
         </div>
 
-        {/* Grid de Imagens do Mural */}
-        <div className={styles.grid}>
+        <div className={styles.boardsStack}>
           {muralImages.map((src, index) => (
-            <div 
-              key={index} 
-              className={styles.card}
-              onClick={() => openLightbox(index)}
-            >
-              <div className={styles.imageContainer}>
-                <Image
-                  src={src}
-                  alt={`Mural AVA - Registro ${index + 1}`}
-                  fill
-                  sizes="(max-width: 768px) 100vw, (max-width: 1024px) 50vw, 33vw"
-                  className={styles.image}
-                  loading="lazy"
-                />
-                <div className={styles.overlay}>
-                  <span className={styles.overlayText}>Ver Registro {index + 1}</span>
-                </div>
-              </div>
-            </div>
+            <figure key={src} className={styles.boardItem}>
+              <Image
+                src={src}
+                alt={`Mural AVA Sem Limites — Prancha ${index + 1}`}
+                width={1024}
+                height={574}
+                sizes="100vw"
+                className={styles.boardImage}
+                priority={index < 2}
+              />
+            </figure>
           ))}
         </div>
       </main>
-
-      {/* Lightbox / Visualizador de Imagens */}
-      {activeImageIndex !== null && (
-        <div className={styles.lightbox} onClick={closeLightbox}>
-          <button className={styles.closeButton} onClick={closeLightbox} aria-label="Fechar">
-            &times;
-          </button>
-          
-          <button className={styles.navButtonPrev} onClick={showPrev} aria-label="Anterior">
-            &#10094;
-          </button>
-
-          <div className={styles.lightboxContent} onClick={(e) => e.stopPropagation()}>
-            <Image
-              src={muralImages[activeImageIndex]}
-              alt={`Mural AVA - Registro Ampliado ${activeImageIndex + 1}`}
-              width={1200}
-              height={800}
-              style={{ objectFit: 'contain', width: '100%', height: 'auto', maxHeight: '85vh' }}
-              priority
-            />
-            <div className={styles.lightboxCaption}>
-              Registro {activeImageIndex + 1} de {muralImages.length}
-            </div>
-          </div>
-
-          <button className={styles.navButtonNext} onClick={showNext} aria-label="Próximo">
-            &#10095;
-          </button>
-        </div>
-      )}
     </div>
   );
 }

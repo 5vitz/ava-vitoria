@@ -1,291 +1,86 @@
+/* Sobre Nós / Mural AVA — 32 Pranchas Abertas em Fluxo Vertical Contínuo (100% Largura) */
+
 .page {
   min-height: 100vh;
   display: flex;
   flex-direction: column;
-  color: var(--color-text-primary);
-}
-
-/* Header */
-.header {
-  width: 100%;
-  background-color: #000000;
-  border-bottom: 1px solid var(--color-border);
-  padding: 20px 32px;
-  position: sticky;
-  top: 0;
-  z-index: 50;
-}
-
-.navigation {
-  display: flex;
-  gap: 36px;
-}
-
-.logoContainer {
-  display: flex;
-  align-items: center;
-}
-
-.logoImage {
-  filter: invert(1); /* Torna o logo preto em branco para contrastar no header escuro */
-}
-
-/* Main Content */
-.main {
-  flex: 1;
-  max-width: 1488px;
-  width: 100%;
-  margin: 0 auto;
-  padding: 60px 32px;
-  display: flex;
-  flex-direction: column;
-  gap: 40px;
-}
-
-.sectionHeader {
-  border-bottom: 1px solid var(--color-border);
-  padding-bottom: 20px;
-}
-
-.sectionTitle {
-  font-family: 'Stardos Stencil', serif;
-  font-weight: 400;
-  font-size: 72px;
-  text-transform: uppercase;
-  color: #000000; /* Preto como o título da vitrine */
-  margin: 0 0 10px 0;
-}
-
-.sectionSubtitle {
-  font-family: var(--font-body), sans-serif;
-  font-size: 1.1rem;
-  color: #333333; /* Escurecido para melhor contraste */
-  max-width: 600px;
-  line-height: 1.6;
-}
-
-/* Grid */
-.grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 480px));
-  gap: 24px;
-  justify-content: center;
-  width: 100%;
-}
-
-.card {
-  background: #000000;
-  border: 1px solid var(--color-border);
-  transition: border-color 0.3s ease;
-  overflow: hidden;
-  position: relative;
-  cursor: pointer;
-}
-
-.card:hover {
-  border-color: var(--color-accent);
-}
-
-.imageContainer {
-  position: relative;
-  width: 100%;
-  aspect-ratio: 4 / 3; /* Proporção padrão retangular */
-  background: #0d0d0d;
-}
-
-.image {
-  object-fit: contain; /* Não corta as fotos originais do mural, preserva a composição */
-  padding: 10px; /* Leve recuo */
-  transition: transform 0.5s cubic-bezier(0.16, 1, 0.3, 1);
-}
-
-.card:hover .image {
-  transform: scale(1.03);
-}
-
-.overlay {
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  background: rgba(0, 0, 0, 0.6);
-  opacity: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  transition: opacity 0.3s ease;
-  z-index: 10;
-}
-
-.card:hover .overlay {
-  opacity: 1;
-}
-
-.overlayText {
-  font-family: var(--font-body), sans-serif;
-  font-size: 0.9rem;
-  font-weight: 500;
-  letter-spacing: 1px;
-  text-transform: uppercase;
-  color: #ffffff;
-  border: 1px solid #ffffff;
-  padding: 8px 16px;
-  background: rgba(0, 0, 0, 0.4);
-}
-
-/* Lightbox */
-.lightbox {
-  position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  background: rgba(0, 0, 0, 0.95);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  z-index: 100;
-  cursor: zoom-out;
-}
-
-.lightboxContent {
-  max-width: 90%;
-  max-height: 90vh;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 15px;
-}
-
-.lightboxCaption {
-  font-family: var(--font-body), sans-serif;
-  font-size: 0.95rem;
-  color: #8E8F96;
-}
-
-.closeButton {
-  position: absolute;
-  top: 30px;
-  right: 40px;
-  background: transparent;
-  border: none;
-  color: #ffffff;
-  font-size: 40px;
-  cursor: pointer;
-  z-index: 110;
-  opacity: 0.7;
-  transition: opacity 0.3s;
-}
-
-.closeButton:hover {
-  opacity: 1;
-}
-
-.navButtonPrev,
-.navButtonNext {
-  position: absolute;
-  top: 50%;
-  transform: translateY(-50%);
-  background: rgba(0, 0, 0, 0.5);
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  color: #ffffff;
-  font-size: 30px;
-  width: 60px;
-  height: 60px;
-  border-radius: 50%;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  z-index: 110;
-  transition: background 0.3s, border-color 0.3s;
-}
-
-.navButtonPrev:hover,
-.navButtonNext:hover {
-  background: rgba(255, 255, 255, 0.1);
-  border-color: #ffffff;
-}
-
-.navButtonPrev {
-  left: 40px;
-}
-
-.navButtonNext {
-  right: 40px;
-}
-
-/* Footer */
-.footer {
-  width: 100%;
-  border-top: 1px solid var(--color-border);
-  padding: 30px 32px;
-  text-align: center;
-  font-family: var(--font-body), sans-serif;
-  font-size: 0.8rem;
+  background: linear-gradient(180deg, #e2e2e4 0%, #c0c0c5 100%);
   color: #000000;
 }
 
-/* Responsividade */
-@media (max-width: 1024px) {
-  .main {
-    padding: 40px 24px;
-  }
-  .header {
-    padding: 20px 24px;
-  }
-  .grid {
-    grid-template-columns: repeat(2, minmax(0, 480px));
-  }
-  .sectionTitle {
-    font-size: 52px;
-  }
-  .navButtonPrev {
-    left: 20px;
-  }
-  .navButtonNext {
-    right: 20px;
-  }
+.main {
+  flex: 1;
+  width: 100%;
+  padding: 40px 0 0 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.sectionHeader {
+  width: 100%;
+  padding: 0 24px 32px 24px;
+  text-align: center;
+  box-sizing: border-box;
+}
+
+.sectionTitle {
+  margin: 0;
+  font-family: var(--font-collection-title, 'Exotc350', sans-serif);
+  font-weight: 400;
+  font-size: 36px;
+  letter-spacing: 2px;
+  text-transform: none;
+  color: #000000;
+}
+
+.sectionSubtitle {
+  margin: 10px auto 0 auto;
+  font-family: var(--font-body), sans-serif;
+  font-size: 0.92rem;
+  color: rgba(0, 0, 0, 0.62);
+  max-width: 600px;
+  line-height: 1.5;
+}
+
+/* Fluxo vertical contínuo das 32 pranchas — coladas sem espaço, 100% da largura horizontal */
+.boardsStack {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid rgba(0, 0, 0, 0.12);
+}
+
+.boardItem {
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  line-height: 0;
+}
+
+.boardImage {
+  display: block;
+  width: 100%;
+  height: auto;
 }
 
 @media (max-width: 768px) {
-  .navigation {
-    width: 100%;
-    justify-content: space-between;
-    gap: 10px;
-  }
-  .logoContainer {
-    width: 100%;
-    justify-content: center;
-  }
   .main {
-    padding: 30px 16px;
+    padding: 28px 0 0 0;
   }
-  .grid {
-    grid-template-columns: repeat(1, minmax(0, 480px));
+
+  .sectionHeader {
+    padding: 0 16px 24px 16px;
   }
+
   .sectionTitle {
-    font-size: 32px;
+    font-size: 26px;
+    letter-spacing: 1px;
   }
-  .imageContainer {
-    aspect-ratio: 4 / 3;
-  }
-  .closeButton {
-    top: 15px;
-    right: 20px;
-    font-size: 30px;
-  }
-  .navButtonPrev,
-  .navButtonNext {
-    width: 40px;
-    height: 40px;
-    font-size: 20px;
-  }
-  .navButtonPrev {
-    left: 10px;
-  }
-  .navButtonNext {
-    right: 10px;
+
+  .sectionSubtitle {
+    font-size: 0.85rem;
   }
 }
