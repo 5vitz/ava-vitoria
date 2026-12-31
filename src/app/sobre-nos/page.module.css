@@ -64,17 +64,33 @@
 
 .chapterBoard {
   background: #000000;
+  min-height: 360px;
+  padding: 68px 11%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  line-height: normal;
+}
+
+.chapterText {
+  position: relative;
+  z-index: 3;
+  margin: 0;
+  max-width: 780px;
+  text-align: center;
+  font-family: 'Cormorant Garamond', Georgia, serif;
+  font-weight: 300;
+  font-size: clamp(1.25rem, 1.85vw, 1.65rem);
+  line-height: 1.65;
+  letter-spacing: 0.02em;
+  color: rgba(255, 255, 255, 0.72);
 }
 
 .boardImage {
   display: block;
   width: 100%;
   height: auto;
-}
-
-/* Reduz o brilho do texto branco para cinza suave preservando o fundo 100% preto absoluto */
-.chapterBoardImage {
-  opacity: 0.62;
 }
 
 /* Moldura ornamental estilo Cinema Mudo (acinzentada na mesma opacidade do texto) */
@@ -104,5 +120,15 @@
 
   .sectionSubtitle {
     font-size: 0.85rem;
+  }
+
+  .chapterBoard {
+    min-height: 280px;
+    padding: 52px 12%;
+  }
+
+  .chapterText {
+    font-size: 1.1rem;
+    line-height: 1.55;
   }
 }

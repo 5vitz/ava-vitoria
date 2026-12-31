@@ -116,7 +116,7 @@ export default async function RootLayout({
     dynamicGoogleFamilies.push(`family=${bodyFontFamily.replace(/ /g, "+")}:wght@200;300;400;500`);
   }
 
-  const googleFontsUrl = `https://fonts.googleapis.com/css2?${dynamicGoogleFamilies.join("&")}${dynamicGoogleFamilies.length ? "&" : ""}family=Gruppo&family=Syncopate:wght@700&family=Unbounded:wght@700;900&family=Stardos+Stencil:wght@400&family=Rubik+Spray+Paint&family=Rock+Salt&family=WindSong:wght@400;500&family=Raleway+Dots&family=Sedgwick+Ave+Display&family=Geostar&display=swap`;
+  const googleFontsUrl = `https://fonts.googleapis.com/css2?${dynamicGoogleFamilies.join("&")}${dynamicGoogleFamilies.length ? "&" : ""}family=Cormorant+Garamond:ital,wght@0,300;0,400;1,300;1,400&family=Gruppo&family=Syncopate:wght@700&family=Unbounded:wght@700;900&family=Stardos+Stencil:wght@400&family=Rubik+Spray+Paint&family=Rock+Salt&family=WindSong:wght@400;500&family=Raleway+Dots&family=Sedgwick+Ave+Display&family=Geostar&display=swap`;
 
   const customFontFaceCss = customFonts
     .map(

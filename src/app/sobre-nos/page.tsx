@@ -7,8 +7,10 @@ const muralImages = Array.from(
   (_, i) => `/imagens/mural/mural_${i + 1}.png`
 );
 
-// Teste piloto da moldura estilo Cinema Mudo apenas na 1ª prancha (índice 0)
-const SILENT_FILM_BOARD_INDICES = new Set<number>([0]);
+// Capítulos (Cards Divisores estilo Cinema Mudo · Década de 1920)
+const CHAPTER_CARDS: Record<number, string> = {
+  0: "Tudo começou há 20 anos, quando cinco amigos de regiões diferentes do Brasil se juntaram para fazer uma viagem de férias em um clássico verão canarinho. O destino era a famosa praia da Guarda do Embaú, em Santa Catarina. Motivados pela amizade, esses amigos sentiram a necessidade de criar algo que representasse esse sentimento. Eles nomearam de “AVANOWRES”. O nome era muito grande para escrever no bico da prancha — tiveram que abreviar, e assim surgiu a AVA...",
+};
 
 function SilentFilmFrame() {
   return (
@@ -94,22 +96,30 @@ export default function SobreNos() {
 
         <div className={styles.boardsStack}>
           {muralImages.map((src, index) => {
-            const isChapterBoard = SILENT_FILM_BOARD_INDICES.has(index);
+            const chapterText = CHAPTER_CARDS[index];
+            if (chapterText) {
+              return (
+                <figure
+                  key={src}
+                  className={`${styles.boardItem} ${styles.chapterBoard}`}
+                >
+                  <SilentFilmFrame />
+                  <p className={styles.chapterText}>{chapterText}</p>
+                </figure>
+              );
+            }
+
             return (
-              <figure
-                key={src}
-                className={`${styles.boardItem} ${isChapterBoard ? styles.chapterBoard : ""}`}
-              >
+              <figure key={src} className={styles.boardItem}>
                 <Image
                   src={src}
                   alt={`Mural AVA Sem Limites — Prancha ${index + 1}`}
                   width={1024}
                   height={574}
                   sizes="100vw"
-                  className={`${styles.boardImage} ${isChapterBoard ? styles.chapterBoardImage : ""}`}
+                  className={styles.boardImage}
                   priority={index < 2}
                 />
-                {isChapterBoard && <SilentFilmFrame />}
               </figure>
             );
           })}
