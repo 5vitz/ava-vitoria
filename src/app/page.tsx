@@ -133,14 +133,6 @@ export default async function Home() {
         {/* Autoridade Nacional — Os 10 Canais de Venda */}
         <SalesChannelsSection />
       </main>
-
-      <footer id="footer" className={styles.footer}>
-        <span>© {new Date().getFullYear()} AVA SEM LIMITES. Todos os direitos reservados.</span>
-        {" · "}
-        <a href="/rastreio" style={{ color: "inherit", textDecoration: "underline", textUnderlineOffset: "3px" }}>
-          Rastrear Pedido
-        </a>
-      </footer>
     </div>
   );
 }

@@ -1,0 +1,205 @@
+/* Footer Global Editorial — AVA Sem Limites (Inspiração Barra Crew · Estética da Subtração) */
+
+.footer {
+  width: 100%;
+  background: #efefef;
+  border-top: 1px solid rgba(0, 0, 0, 0.12);
+  color: #111111;
+  font-family: var(--font-body), sans-serif;
+}
+
+.inner {
+  max-width: 1440px;
+  margin: 0 auto;
+  padding: 56px 48px 36px 48px;
+  box-sizing: border-box;
+}
+
+/* Grade principal de 5 colunas: Logo | Termos | Atendimento | Marca | Redes */
+.columns {
+  display: grid;
+  grid-template-columns: 1.35fr 1.25fr 1fr 0.9fr 0.7fr;
+  gap: 40px;
+  align-items: start;
+}
+
+.brandCol {
+  display: flex;
+  align-items: flex-start;
+}
+
+.logoLink {
+  display: inline-flex;
+  align-items: center;
+  height: 54px;
+  overflow: hidden;
+  text-decoration: none;
+}
+
+.logoImage {
+  height: 92px;
+  width: auto;
+  object-fit: contain;
+  display: block;
+  margin-top: -6px;
+}
+
+.column {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.columnTitle {
+  margin: 0;
+  font-family: var(--font-body), sans-serif;
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #000000;
+}
+
+.linkList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.link {
+  color: #262626;
+  text-decoration: none;
+  font-size: 0.78rem;
+  font-weight: 400;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  transition: opacity 0.2s ease, color 0.2s ease;
+  display: inline-block;
+}
+
+.link:hover {
+  color: #000000;
+  opacity: 0.65;
+}
+
+.socialCol {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.socialTitle {
+  margin: 0;
+  font-family: var(--font-body), sans-serif;
+  font-size: 0.78rem;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  color: #111111;
+}
+
+.socialIconLink {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #000000;
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+
+.socialIconLink:hover {
+  opacity: 0.65;
+  transform: translateY(-1px);
+}
+
+/* Faixa inferior: Dados empresariais + Voltar ao topo */
+.bottomBar {
+  margin-top: 56px;
+  padding-top: 22px;
+  border-top: 1px solid rgba(0, 0, 0, 0.08);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+}
+
+.legalSpacer {
+  width: 38px;
+  flex-shrink: 0;
+}
+
+.legalInfo {
+  margin: 0;
+  flex: 1;
+  text-align: center;
+  font-size: 0.76rem;
+  font-weight: 400;
+  letter-spacing: 0.02em;
+  color: #3a3a3a;
+  line-height: 1.5;
+}
+
+.scrollTopBtn {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  border: 1px solid #000000;
+  background: #000000;
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background 0.2s ease, color 0.2s ease, transform 0.2s ease;
+}
+
+.scrollTopBtn:hover {
+  background: #262626;
+  transform: translateY(-2px);
+}
+
+/* Responsivo: Tablet */
+@media (max-width: 1024px) {
+  .inner {
+    padding: 44px 28px 30px 28px;
+  }
+
+  .columns {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 32px;
+  }
+
+  .brandCol {
+    grid-column: 1 / -1;
+  }
+}
+
+/* Responsivo: Mobile */
+@media (max-width: 640px) {
+  .inner {
+    padding: 36px 20px 28px 20px;
+  }
+
+  .columns {
+    grid-template-columns: 1fr;
+    gap: 28px;
+  }
+
+  .bottomBar {
+    margin-top: 36px;
+    flex-direction: column;
+    align-items: center;
+    gap: 16px;
+  }
+
+  .legalSpacer {
+    display: none;
+  }
+
+  .legalInfo {
+    font-size: 0.72rem;
+  }
+}

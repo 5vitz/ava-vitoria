@@ -259,10 +259,6 @@ export default function AtendimentoPage() {
           )}
         </div>
       </main>
-
-      <footer className={styles.footer}>
-        © {new Date().getFullYear()} AVA VITÓRIA — Sem Limites. Todos os direitos reservados.
-      </footer>
     </div>
   );
 }

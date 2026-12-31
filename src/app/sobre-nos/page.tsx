@@ -99,11 +99,6 @@ export default function SobreNos() {
           </button>
         </div>
       )}
-
-      {/* Footer da Página */}
-      <footer className={styles.footer}>
-        © {new Date().getFullYear()} AVA VITÓRIA. Todos os direitos reservados.
-      </footer>
     </div>
   );
 }
