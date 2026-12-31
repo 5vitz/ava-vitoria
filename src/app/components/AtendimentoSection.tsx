@@ -118,10 +118,6 @@ export default function AtendimentoSection({ showTabs = false }: { showTabs?: bo
   return (
     <section id="atendimento" className={styles.section} aria-label="Atendimento ao Cliente">
       <div className={styles.inner}>
-        <div className={styles.header}>
-          <h2 className={styles.title}>Atendimento ao Cliente</h2>
-        </div>
-
         {showTabs && (
           <div className={styles.tabs} role="tablist" aria-label="Opções de atendimento">
             <button
@@ -155,6 +151,9 @@ export default function AtendimentoSection({ showTabs = false }: { showTabs?: bo
         )}
 
         <div className={styles.card}>
+          <div className={styles.header}>
+            <h2 className={styles.title}>Atendimento ao Cliente</h2>
+          </div>
           {activeTab === "duvidas" && (
             <div className={styles.chatBox}>
               <div className={styles.answerBox} role="status" aria-live="polite">
