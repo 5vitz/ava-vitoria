@@ -2303,7 +2303,7 @@ export default function ProductBuilderCard({
                       type="button"
                       disabled={savingArtName || reservingIdentity || artworkTitle.trim().length < 2}
                       onClick={async () => {
-                        const ok = await ensureArtworkIdentity(false, !generatedArtUrl, false);
+                        const ok = await ensureArtworkIdentity(false, false, false);
                         if (ok && generatedArtUrl) {
                           await handleSaveArtName();
                         }

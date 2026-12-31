@@ -216,19 +216,45 @@ function formatArtworkCode(seq: number): string {
 }
 
 async function readArtworkSequenceState(): Promise<ArtworkCodeSequenceState> {
+  let nextSeq = 1;
+  let registry: Record<string, ArtworkIdentityRecord> = {};
   try {
-    const row = await prisma.siteSettings.findUnique({
-      where: { config_key: ARTWORK_CODE_SEQ_KEY },
-    });
-    if (row?.config_value && typeof row.config_value === 'object') {
-      const val = row.config_value as unknown as Partial<ArtworkCodeSequenceState>;
-      return {
-        nextSeq: typeof val.nextSeq === 'number' && val.nextSeq >= 1 ? val.nextSeq : 1,
-        registry: val.registry && typeof val.registry === 'object' ? val.registry : {},
-      };
+    const [seqRow, mockupsRow, artsMetaRow] = await Promise.all([
+      prisma.siteSettings.findUnique({ where: { config_key: ARTWORK_CODE_SEQ_KEY } }),
+      prisma.siteSettings.findUnique({ where: { config_key: SAVED_MOCKUPS_KEY } }),
+      prisma.siteSettings.findUnique({ where: { config_key: SAVED_ARTS_META_KEY } }),
+    ]);
+
+    if (seqRow?.config_value && typeof seqRow.config_value === 'object') {
+      const val = seqRow.config_value as unknown as Partial<ArtworkCodeSequenceState>;
+      if (typeof val.nextSeq === 'number' && val.nextSeq >= 1) nextSeq = val.nextSeq;
+      if (val.registry && typeof val.registry === 'object') registry = val.registry;
+    }
+
+    const extractSeq = (code: unknown): number => {
+      const m = String(code || '').trim().toUpperCase().match(/^A(\d+)$/);
+      return m ? parseInt(m[1], 10) : 0;
+    };
+
+    let maxUsed = 0;
+    for (const rec of Object.values(registry)) {
+      maxUsed = Math.max(maxUsed, extractSeq(rec?.code));
+    }
+    if (Array.isArray(mockupsRow?.config_value)) {
+      for (const mk of mockupsRow.config_value as Array<Record<string, unknown>>) {
+        maxUsed = Math.max(maxUsed, extractSeq(mk?.artworkCode));
+      }
+    }
+    if (artsMetaRow?.config_value && typeof artsMetaRow.config_value === 'object') {
+      for (const meta of Object.values(artsMetaRow.config_value as Record<string, SavedArtMeta>)) {
+        maxUsed = Math.max(maxUsed, extractSeq(meta?.artworkCode));
+      }
+    }
+    if (maxUsed >= nextSeq) {
+      nextSeq = maxUsed + 1;
     }
   } catch {}
-  return { nextSeq: 1, registry: {} };
+  return { nextSeq, registry };
 }
 
 async function writeArtworkSequenceState(state: ArtworkCodeSequenceState): Promise<void> {

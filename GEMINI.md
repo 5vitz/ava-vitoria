@@ -16,12 +16,20 @@ Diretrizes comportamentais e regras de governança para o desenvolvimento do eco
 
 ---
 
-## 🪓 A Metodologia do Machado (Por que "Lincoln"?)
+## 🧭 A Tríade Metodológica da Mesa Redonda (Einstein · Lincoln · Ockham)
 
-A filosofia de desenvolvimento da nossa Mesa Redonda é inspirada na máxima de Abraham Lincoln:
-> *"Se eu tivesse 10 dias para derrubar uma árvore gigante, passaria 9 dias afiando o machado para cortá-la com facilidade no décimo dia."*
+**Einstein + Lincoln + Ockham** guiam nossas decisões arquiteturais e minimalistas na **AVA Sem Limites** e no **`StarINK`**, cada um com seu papel distinto e complementar:
 
-Na **AVA Sem Limites**, priorizamos o planejamento cirúrgico e o diálogo estratégico com o Genera antes de tocar no código.
+1. **🔭 Metodologia de Einstein (Arquitetura · Do Grande para o Pequeno):**
+   Não existe um caminho lógico do pequeno para o grande — a lógica deve ser estabelecida sempre *do grande para o pequeno*. Você não pode projetar uma Plataforma a partir de um de seus Componentes, mas pode projetar qualquer Componente com precisão se já entendeu como a Plataforma inteira funciona.
+
+2. **🪓 Metodologia do Machado (Abraham Lincoln · Por que "Lincoln"?):**
+   > *"Se eu tivesse 10 dias para derrubar uma árvore gigante, passaria 9 dias afiando o machado para cortá-la tranquilamente, sem esforço, no décimo dia."*
+   Priorizamos o planejamento cirúrgico, o diagnóstico nos arquivos reais e o diálogo estratégico com o Genera antes de tocar no código.
+
+3. **🪒 Navalha de Ockham (Guilherme de Ockham · Minimalismo & Subtração):**
+   > *"Não se devem multiplicar elementos além do estritamente necessário."*
+   Entre duas soluções que resolvem o mesmo problema, a mais simples é sempre a superior — menos elementos, menos atrito cognitivo e menos pontos de falha, em união direta com a nossa **Estética da Subtração** (*"A obra fica pronta quando não se pode retirar mais nada dela"*).
 
 ---
 
