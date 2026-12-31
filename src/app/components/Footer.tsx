@@ -8,20 +8,20 @@ import styles from "./Footer.module.css";
 
 export interface FooterBrandProps {
   brandName?: string;
-  legalName?: string;
   cnpj?: string;
   location?: string;
   instagramUrl?: string;
   logoSrc?: string;
+  poweredBy?: string;
 }
 
 export default function Footer({
   brandName = "AVA Sem Limites",
-  legalName = "AVA Sem Limites",
   cnpj = "55.197.681/0001-11",
-  location = "Vitória · Espírito Santo - Brasil",
+  location = "Vitória | Espírito Santo | Brasil",
   instagramUrl = "https://instagram.com/avasemlimites",
   logoSrc = "/imagens/LOGO/logo_ava_transparent.png",
+  poweredBy = "StarINK",
 }: FooterBrandProps) {
   const pathname = usePathname();
 
@@ -34,11 +34,12 @@ export default function Footer({
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
-  const legalParts: string[] = [];
-  if (legalName) legalParts.push(legalName);
-  if (cnpj) legalParts.push(`CNPJ: ${cnpj}`);
-  const leftMeta = legalParts.join(" - ");
-  const fullLegalLine = location ? `${leftMeta} | ${location}` : leftMeta;
+  const lineParts: string[] = [];
+  if (cnpj) lineParts.push(`CNPJ: ${cnpj}`);
+  if (brandName) lineParts.push(brandName);
+  if (location) lineParts.push(location);
+  if (poweredBy) lineParts.push(`Powered by ${poweredBy}`);
+  const fullLegalLine = lineParts.join(" - ");
 
   return (
     <footer id="footer" className={styles.footer}>
@@ -120,7 +121,7 @@ export default function Footer({
 
           {/* Coluna 5: Redes Sociais */}
           <div className={styles.socialCol}>
-            <h3 className={styles.socialTitle}>Siga:</h3>
+            <h3 className={styles.columnTitle}>Social</h3>
             <a
               href={instagramUrl}
               target="_blank"

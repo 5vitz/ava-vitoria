@@ -3,7 +3,7 @@ import Image from "next/image";
 import { prisma } from "@/lib/db";
 import ProductGrid from "@/app/components/ProductGrid";
 import CartStatus from "@/app/components/CartStatus";
-import SalesChannelsSection from "@/app/components/SalesChannelsSection";
+import AtendimentoSection from "@/app/components/AtendimentoSection";
 import HeroSlideshow from "@/app/components/HeroSlideshow";
 import styles from "./page.module.css";
 
@@ -130,8 +130,8 @@ export default async function Home() {
           <ProductGrid products={serializedProducts} />
         </section>
 
-        {/* Autoridade Nacional — Os 10 Canais de Venda */}
-        <SalesChannelsSection />
+        {/* Atendimento ao Cliente (Português direto, logo abaixo da Vitrine) */}
+        <AtendimentoSection />
       </main>
     </div>
   );

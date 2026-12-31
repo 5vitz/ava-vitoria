@@ -50,9 +50,8 @@ export default async function RootLayout({
   let customFonts: Array<{ name: string; url: string; format: string }> = [];
   let footerBrand = {
     brandName: "AVA Sem Limites",
-    legalName: "AVA Sem Limites",
     cnpj: "55.197.681/0001-11",
-    location: "Vitória · Espírito Santo - Brasil",
+    location: "Vitória | Espírito Santo | Brasil",
   };
 
   try {
@@ -78,10 +77,7 @@ export default async function RootLayout({
       const c = companyDocsRow.config_value as Record<string, unknown>;
       const str = (v: unknown) => (typeof v === "string" ? v.trim() : "");
       if (str(c.nomeFantasia)) footerBrand.brandName = str(c.nomeFantasia);
-      if (str(c.razaoSocial)) footerBrand.legalName = str(c.razaoSocial);
-      else if (str(c.nomeFantasia)) footerBrand.legalName = str(c.nomeFantasia);
       if (str(c.cnpj)) footerBrand.cnpj = str(c.cnpj);
-      if (str(c.cidadeUf)) footerBrand.location = `${str(c.cidadeUf)} - Brasil`;
     }
 
     if (settings) {
@@ -196,7 +192,6 @@ export default async function RootLayout({
               {children}
               <Footer
                 brandName={footerBrand.brandName}
-                legalName={footerBrand.legalName}
                 cnpj={footerBrand.cnpj}
                 location={footerBrand.location}
               />
