@@ -24,13 +24,13 @@ const RESPOSTAS_RAPIDAS: Record<string, string> = {
     "Você pode acompanhar a produção e a entrega do seu pedido na página Rastrear Pedido usando apenas o número do pedido e o seu CPF.",
 };
 
-export default function AtendimentoSection() {
+export default function AtendimentoSection({ showTabs = false }: { showTabs?: boolean }) {
   const [activeTab, setActiveTab] = useState<TabId>("duvidas");
 
   const [messages, setMessages] = useState<Message[]>([
     {
       sender: "bot",
-      text: "Olá! Como podemos ajudar você hoje? Escolha um assunto abaixo ou escreva sua dúvida para resolvermos rápido.",
+      text: "Olá! Como podemos ajudar você hoje?",
     },
   ]);
   const [inputText, setInputText] = useState("");
@@ -129,35 +129,37 @@ export default function AtendimentoSection() {
           </p>
         </div>
 
-        <div className={styles.tabs} role="tablist" aria-label="Opções de atendimento">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === "duvidas"}
-            onClick={() => setActiveTab("duvidas")}
-            className={`${styles.tabBtn} ${activeTab === "duvidas" ? styles.tabBtnActive : ""}`}
-          >
-            Tirar Dúvidas
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === "trocas"}
-            onClick={() => setActiveTab("trocas")}
-            className={`${styles.tabBtn} ${activeTab === "trocas" ? styles.tabBtnActive : ""}`}
-          >
-            Trocas e Devoluções
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === "politicas"}
-            onClick={() => setActiveTab("politicas")}
-            className={`${styles.tabBtn} ${activeTab === "politicas" ? styles.tabBtnActive : ""}`}
-          >
-            Políticas e Prazos
-          </button>
-        </div>
+        {showTabs && (
+          <div className={styles.tabs} role="tablist" aria-label="Opções de atendimento">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === "duvidas"}
+              onClick={() => setActiveTab("duvidas")}
+              className={`${styles.tabBtn} ${activeTab === "duvidas" ? styles.tabBtnActive : ""}`}
+            >
+              Tirar Dúvidas
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === "trocas"}
+              onClick={() => setActiveTab("trocas")}
+              className={`${styles.tabBtn} ${activeTab === "trocas" ? styles.tabBtnActive : ""}`}
+            >
+              Trocas e Devoluções
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === "politicas"}
+              onClick={() => setActiveTab("politicas")}
+              className={`${styles.tabBtn} ${activeTab === "politicas" ? styles.tabBtnActive : ""}`}
+            >
+              Políticas e Prazos
+            </button>
+          </div>
+        )}
 
         <div className={styles.card}>
           {activeTab === "duvidas" && (
@@ -210,11 +212,11 @@ export default function AtendimentoSection() {
               <form onSubmit={handleChatSubmit} className={styles.chatForm}>
                 <input
                   type="text"
-                  placeholder="Escreva sua dúvida aqui..."
+                  placeholder="Sua dúvida aqui..."
                   value={inputText}
                   onChange={(e) => setInputText(e.target.value)}
                   className={styles.chatInput}
-                  aria-label="Escreva sua dúvida"
+                  aria-label="Sua dúvida aqui"
                 />
                 <button type="submit" className={styles.primaryBtn}>
                   Enviar

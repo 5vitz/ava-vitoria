@@ -19,11 +19,11 @@
 
 .title {
   margin: 0 0 8px 0;
-  font-family: var(--font-title), sans-serif;
-  font-size: 1.75rem;
-  font-weight: 600;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
+  font-family: var(--font-collection-title, 'Exotc350', sans-serif);
+  font-size: 36px;
+  font-weight: 400;
+  letter-spacing: 2px;
+  text-transform: none;
   color: #000000;
 }
 
@@ -345,7 +345,8 @@
   }
 
   .title {
-    font-size: 1.35rem;
+    font-size: 26px;
+    letter-spacing: 1px;
   }
 
   .formGrid,

@@ -8,7 +8,7 @@ export default function AtendimentoPage() {
   return (
     <div className={styles.page}>
       <main className={styles.main}>
-        <AtendimentoSection />
+        <AtendimentoSection showTabs />
       </main>
     </div>
   );
