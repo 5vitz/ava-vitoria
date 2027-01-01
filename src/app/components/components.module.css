@@ -18,11 +18,11 @@
 }
 
 .headerScrolled {
-  background: linear-gradient(180deg, rgba(226, 226, 228, 0.89) 0%, rgba(196, 196, 201, 0.86) 100%);
-  backdrop-filter: blur(28px);
-  -webkit-backdrop-filter: blur(28px);
+  background: linear-gradient(180deg, rgba(226, 226, 228, 0.95) 0%, rgba(196, 196, 201, 0.93) 100%);
+  backdrop-filter: blur(36px);
+  -webkit-backdrop-filter: blur(36px);
   border-bottom-color: rgba(0, 0, 0, 0.15);
-  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.12);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.14);
 }
 
 .logoContainer {
