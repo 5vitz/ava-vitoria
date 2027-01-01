@@ -2,7 +2,7 @@
 
 .section {
   width: 100%;
-  padding: 4px 0 4px 0;
+  padding: 2px 0 2px 0;
   box-sizing: border-box;
 }
 
@@ -324,7 +324,7 @@
 
 @media (max-width: 768px) {
   .section {
-    padding: 4px 0 4px 0;
+    padding: 2px 0 2px 0;
   }
 
   .card {
