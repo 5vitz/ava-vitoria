@@ -6,7 +6,7 @@
   position: relative;
   overflow: hidden;
   width: 100%;
-  margin-top: 24px;
+  margin-top: 4px;
   border-top: 1px solid rgba(0, 0, 0, 0.12);
   border-bottom: 1px solid rgba(0, 0, 0, 0.12);
   background: rgba(0, 0, 0, 0.12); /* Cria as divisórias finas de 1px entre os 4 cards */
