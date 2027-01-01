@@ -1,7 +1,7 @@
 /* Faixa Editorial de Pilares da Peça — Ponte entre a Vitrine e o Atendimento */
 
 .section {
-  --sheen-duration: 15s;
+  --sheen-duration: 11s;
   --sheen-opacity: 0.72;
   position: relative;
   overflow: hidden;
@@ -30,7 +30,7 @@
     transparent 66%,
     transparent 100%
   );
-  transform: translateX(-115%);
+  transform: translateX(-72%);
   animation: galleryLightSweep var(--sheen-duration) linear infinite;
   will-change: transform;
 }
@@ -79,54 +79,51 @@
 /* Sincroniza o micro-realce de cada coluna com a passagem lenta do feixe (01 → 02 → 03 → 04) */
 .card:nth-child(1) .index,
 .card:nth-child(1) .icon {
-  animation-delay: 1.6s;
+  animation-delay: 1.5s;
 }
 
 .card:nth-child(2) .index,
 .card:nth-child(2) .icon {
-  animation-delay: 4.6s;
+  animation-delay: 3.4s;
 }
 
 .card:nth-child(3) .index,
 .card:nth-child(3) .icon {
-  animation-delay: 7.6s;
+  animation-delay: 5.3s;
 }
 
 .card:nth-child(4) .index,
 .card:nth-child(4) .icon {
-  animation-delay: 10.6s;
+  animation-delay: 7.2s;
 }
 
 @keyframes galleryLightSweep {
   0% {
-    transform: translateX(-115%);
-  }
-  88% {
-    transform: translateX(115%);
+    transform: translateX(-72%);
   }
   100% {
-    transform: translateX(115%);
+    transform: translateX(72%);
   }
 }
 
 @keyframes indexWhisper {
   0%,
-  24%,
+  26%,
   100% {
     color: rgba(0, 0, 0, 0.42);
   }
-  12% {
+  13% {
     color: rgba(0, 0, 0, 0.78);
   }
 }
 
 @keyframes iconWhisper {
   0%,
-  24%,
+  26%,
   100% {
     opacity: 0.78;
   }
-  12% {
+  13% {
     opacity: 1;
   }
 }
