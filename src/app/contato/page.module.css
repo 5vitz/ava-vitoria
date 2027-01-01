@@ -1,7 +1,6 @@
 /* Página de Contato — Estética da Subtração AVA Sem Limites (100% Full-Bleed Horizontal) */
 
 .page {
-  min-height: calc(100vh - 135px);
   display: flex;
   flex-direction: column;
   background: linear-gradient(180deg, #e2e2e4 0%, #c0c0c5 100%);
@@ -11,7 +10,7 @@
 .main {
   flex: 1;
   width: 100%;
-  padding: 20px 0 36px 0;
+  padding: 20px 0 4px 0;
   box-sizing: border-box;
 }
 
@@ -34,7 +33,7 @@
 .gridWrapper {
   width: 100%;
   border-top: 1px solid rgba(0, 0, 0, 0.12);
-  border-bottom: 1px solid rgba(0, 0, 0, 0.12);
+  border-bottom: none;
   background: rgba(0, 0, 0, 0.12);
 }
 
@@ -292,7 +291,7 @@
 
 @media (max-width: 640px) {
   .main {
-    padding: 28px 0 40px 0;
+    padding: 24px 0 4px 0;
   }
 
   .title {
