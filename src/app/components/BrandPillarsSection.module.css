@@ -1,11 +1,38 @@
 /* Faixa Editorial de Pilares da Peça — Ponte entre a Vitrine e o Atendimento */
 
 .section {
+  --sheen-duration: 9.5s;
+  --sheen-opacity: 0.72;
+  position: relative;
+  overflow: hidden;
   width: 100%;
   margin-top: 24px;
   border-top: 1px solid rgba(0, 0, 0, 0.12);
   border-bottom: 1px solid rgba(0, 0, 0, 0.12);
   background: rgba(0, 0, 0, 0.12); /* Cria as divisórias finas de 1px entre os 4 cards */
+}
+
+/* Feixe diagonal de luz natural de galeria — ultra-sutil, atravessa 01 → 04 e descansa */
+.section::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  opacity: var(--sheen-opacity);
+  background: linear-gradient(
+    112deg,
+    transparent 0%,
+    transparent 34%,
+    rgba(160, 148, 128, 0.045) 42%,
+    rgba(255, 255, 255, 0.72) 50%,
+    rgba(160, 148, 128, 0.045) 58%,
+    transparent 66%,
+    transparent 100%
+  );
+  transform: translateX(-120%);
+  animation: galleryLightSweep var(--sheen-duration) cubic-bezier(0.37, 0, 0.63, 1) infinite;
+  will-change: transform;
 }
 
 .grid {
@@ -37,13 +64,87 @@
   font-weight: 600;
   letter-spacing: 0.14em;
   color: rgba(0, 0, 0, 0.42);
+  animation: indexWhisper var(--sheen-duration) ease-in-out infinite;
 }
 
 .icon {
   color: #000000;
+  opacity: 0.78;
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  animation: iconWhisper var(--sheen-duration) ease-in-out infinite;
+}
+
+/* Sincroniza o micro-realce de cada coluna com a passagem do feixe (01 → 02 → 03 → 04) */
+.card:nth-child(1) .index,
+.card:nth-child(1) .icon {
+  animation-delay: 0.6s;
+}
+
+.card:nth-child(2) .index,
+.card:nth-child(2) .icon {
+  animation-delay: 1.55s;
+}
+
+.card:nth-child(3) .index,
+.card:nth-child(3) .icon {
+  animation-delay: 2.5s;
+}
+
+.card:nth-child(4) .index,
+.card:nth-child(4) .icon {
+  animation-delay: 3.45s;
+}
+
+@keyframes galleryLightSweep {
+  0% {
+    transform: translateX(-115%);
+  }
+  52% {
+    transform: translateX(115%);
+  }
+  100% {
+    transform: translateX(115%);
+  }
+}
+
+@keyframes indexWhisper {
+  0%,
+  18%,
+  100% {
+    color: rgba(0, 0, 0, 0.42);
+  }
+  9% {
+    color: rgba(0, 0, 0, 0.78);
+  }
+}
+
+@keyframes iconWhisper {
+  0%,
+  18%,
+  100% {
+    opacity: 0.78;
+  }
+  9% {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .section::after,
+  .index,
+  .icon {
+    animation: none;
+  }
+
+  .section::after {
+    display: none;
+  }
+
+  .icon {
+    opacity: 1;
+  }
 }
 
 .title {
