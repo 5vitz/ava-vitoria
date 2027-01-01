@@ -13,6 +13,7 @@ interface ProductCardProps {
     price: number;
     sku_master?: string | null;
     colors?: string[];
+    initialColor?: string;
   };
   images: Array<{
     image_url: string;
@@ -152,10 +153,7 @@ export default function ProductCard({
   isInspected,
   isMilky,
 }: ProductCardProps) {
-  const defaultColor =
-    product.colors?.find((c) => c.toLowerCase().includes("chumbo")) ||
-    product.colors?.[0] ||
-    "";
+  const defaultColor = product.initialColor || product.colors?.[0] || "";
   const [currentIndex, setCurrentIndex] = useState(0);
   const [selectedColor, setSelectedColor] = useState<string>("");
   const activeColor = selectedColor || defaultColor;
@@ -195,7 +193,7 @@ export default function ProductCard({
     ? images.map((img) => img.image_url).filter(Boolean)
     : [];
 
-  // Carrossel filtrado exclusivamente para a cor ativa (Cinza Chumbo por padrão ou a cor selecionada)
+  // Carrossel filtrado exclusivamente para a cor ativa (sorteada na abertura ou escolhida pelo cliente)
   const imageList = buildVitrineColorSlides(rawImageList, activeColor);
   const safeIndex = currentIndex < imageList.length ? currentIndex : 0;
 
@@ -342,8 +340,8 @@ export default function ProductCard({
     );
   }
 
-  const productHref = selectedColor
-    ? `/produtos/${product.slug}?cor=${encodeURIComponent(selectedColor)}`
+  const productHref = activeColor
+    ? `/produtos/${product.slug}?cor=${encodeURIComponent(activeColor)}`
     : `/produtos/${product.slug}`;
 
   return (

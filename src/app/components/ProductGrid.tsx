@@ -11,7 +11,9 @@ interface ProductGridProps {
     name: string;
     slug: string;
     price: number;
+    sku_master?: string | null;
     colors?: string[];
+    initialColor?: string;
     images: Array<{
       image_url: string;
     }>;

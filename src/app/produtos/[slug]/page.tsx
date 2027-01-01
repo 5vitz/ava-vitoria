@@ -70,14 +70,16 @@ export default async function ProductPage({ params, searchParams }: ProductPageP
     ? serializedProduct.images.map((img) => img.image_url)
     : ["/imagens/COLECAO/01.jpg"];
 
-  // Cor padrão da Tela de Compra: ?cor= da Vitrine > Cinza Chumbo > 1ª cor disponível
+  // Cor padrão da Tela de Compra: ?cor= da Vitrine > sorteio randômico entre as cores disponíveis
   const availableColors = Array.from(new Set(serializedProduct.variants.map((v) => v.color)));
+  const randomFallbackColor =
+    availableColors.length > 0
+      ? availableColors[Math.floor(Math.random() * availableColors.length)]
+      : undefined;
   const resolvedInitialColor =
     (initialColor &&
       availableColors.find((c) => c.toLowerCase() === initialColor.trim().toLowerCase())) ||
-    availableColors.find((c) => c.toLowerCase().includes("chumbo")) ||
-    availableColors[0] ||
-    undefined;
+    randomFallbackColor;
 
   return (
     <div className={styles.pageWrapper}>

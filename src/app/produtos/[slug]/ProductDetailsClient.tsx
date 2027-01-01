@@ -255,7 +255,6 @@ export default function ProductDetailsClient({ product, initialColor }: ProductD
   const matchedInitialColor =
     (initialColor &&
       availableColors.find((c) => c.toLowerCase() === initialColor.trim().toLowerCase())) ||
-    availableColors.find((c) => c.toLowerCase().includes("chumbo")) ||
     availableColors[0] ||
     "";
 

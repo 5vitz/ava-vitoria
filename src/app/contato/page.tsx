@@ -1,7 +1,6 @@
 "use client";
 
 import React, { useState } from "react";
-import Link from "next/link";
 import styles from "./page.module.css";
 
 const ASSUNTOS = ["Pedido", "Dúvida", "Parceria", "Outros"] as const;
@@ -45,8 +44,8 @@ export default function Contato() {
               <div className={styles.infoList}>
                 <div className={styles.infoItem}>
                   <span className={styles.infoLabel}>E-mail</span>
-                  <a href="mailto:contato@avasemlimites.com.br" className={styles.infoLink}>
-                    contato@avasemlimites.com.br
+                  <a href="mailto:avasemlimites@gmail.com" className={styles.infoLink}>
+                    avasemlimites@gmail.com
                   </a>
                 </div>
 
@@ -66,15 +65,6 @@ export default function Contato() {
                     @avasemlimites
                   </a>
                 </div>
-              </div>
-
-              <div className={styles.quickShortcuts}>
-                <Link href="/rastreio" className={styles.shortcutBtn}>
-                  Rastrear Pedido
-                </Link>
-                <Link href="/atendimento?aba=trocas" className={styles.shortcutBtn}>
-                  Trocas e Devoluções
-                </Link>
               </div>
             </aside>
 
@@ -170,7 +160,7 @@ export default function Contato() {
                         value={formData.mensagem}
                         onChange={handleChange}
                         required
-                        rows={5}
+                        rows={4}
                         placeholder="Como podemos ajudar?"
                         className={styles.textarea}
                       />

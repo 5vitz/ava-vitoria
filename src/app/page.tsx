@@ -69,31 +69,52 @@ export default async function Home() {
   }
 
   // Serializar apenas produtos que já tenham ao menos 1 imagem vinculada (Cards Vazios em rascunho não aparecem na Vitrine)
+  // Sorteia a cor inicial de cada peça no servidor (randômico a cada visita, evitando repetir a cor do card vizinho)
+  let previousInitialColor = "";
   const serializedProducts = products
     .filter((product) => Array.isArray(product.images) && product.images.length > 0)
-    .map((product) => ({
-    id: product.id,
-    name: product.name,
-    slug: product.slug,
-    price: Number(product.price),
-    sku_master: product.sku_master || null,
-    card_type: product.card_type,
-    colors: Array.from(
-      new Set(
-        (product.variants || [])
-          .map((v: any) => String(v.color || "").trim())
-          .filter(Boolean)
-      )
-    ) as string[],
-    images: product.images.map((img: any) => ({
-      image_url:
-        typeof img.image_url === "string" &&
-        img.image_url.startsWith("/uploads/") &&
-        !img.image_url.startsWith("/uploads/boardroom-docs/")
-          ? `/api/media/${encodeURIComponent(img.image_url.slice("/uploads/".length))}`
-          : img.image_url,
-    })),
-  }));
+    .map((product) => {
+      const colors = Array.from(
+        new Set(
+          (product.variants || [])
+            .map((v: any) => String(v.color || "").trim())
+            .filter(Boolean)
+        )
+      ) as string[];
+
+      let initialColor = "";
+      if (colors.length === 1) {
+        initialColor = colors[0];
+      } else if (colors.length > 1) {
+        const pool = colors.filter(
+          (c) => c.toLowerCase() !== previousInitialColor.toLowerCase()
+        );
+        const candidates = pool.length > 0 ? pool : colors;
+        initialColor = candidates[Math.floor(Math.random() * candidates.length)];
+      }
+      if (initialColor) {
+        previousInitialColor = initialColor;
+      }
+
+      return {
+        id: product.id,
+        name: product.name,
+        slug: product.slug,
+        price: Number(product.price),
+        sku_master: product.sku_master || null,
+        card_type: product.card_type,
+        colors,
+        initialColor: initialColor || undefined,
+        images: product.images.map((img: any) => ({
+          image_url:
+            typeof img.image_url === "string" &&
+            img.image_url.startsWith("/uploads/") &&
+            !img.image_url.startsWith("/uploads/boardroom-docs/")
+              ? `/api/media/${encodeURIComponent(img.image_url.slice("/uploads/".length))}`
+              : img.image_url,
+        })),
+      };
+    });
 
   return (
     <div className={styles.page}>

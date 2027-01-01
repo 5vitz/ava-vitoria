@@ -11,13 +11,13 @@
 .main {
   flex: 1;
   width: 100%;
-  padding: 40px 0 56px 0;
+  padding: 20px 0 36px 0;
   box-sizing: border-box;
 }
 
 .header {
   text-align: center;
-  padding: 0 24px 28px 24px;
+  padding: 0 24px 18px 24px;
 }
 
 .title {
@@ -48,18 +48,18 @@
 /* Coluna Esquerda: Canais Diretos */
 .infoCol {
   background: #fefcf5;
-  padding: 48px 48px;
+  padding: 28px 48px 32px 48px;
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
-  gap: 36px;
+  justify-content: flex-start;
+  gap: 28px;
   box-sizing: border-box;
 }
 
 .infoList {
   display: flex;
   flex-direction: column;
-  gap: 28px;
+  gap: 24px;
 }
 
 .infoItem {
@@ -102,45 +102,17 @@
   border-color: #000000;
 }
 
-.quickShortcuts {
-  padding-top: 24px;
-  border-top: 1px solid rgba(0, 0, 0, 0.1);
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-}
-
-.shortcutBtn {
-  background: #ffffff;
-  border: 1px solid rgba(0, 0, 0, 0.18);
-  padding: 9px 16px;
-  font-family: var(--font-body), sans-serif;
-  font-size: 0.76rem;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: #111111;
-  text-decoration: none;
-  transition: background 0.2s ease, color 0.2s ease, border-color 0.2s ease;
-}
-
-.shortcutBtn:hover {
-  background: #000000;
-  border-color: #000000;
-  color: #ffffff;
-}
-
 /* Coluna Direita: Formulário Editorial */
 .formCol {
   background: #fefcf5;
-  padding: 48px 48px;
+  padding: 28px 48px 32px 48px;
   box-sizing: border-box;
 }
 
 .form {
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: 14px;
 }
 
 .topicRow {
@@ -152,7 +124,7 @@
 .topicChip {
   background: #ffffff;
   border: 1px solid rgba(0, 0, 0, 0.18);
-  padding: 8px 16px;
+  padding: 7px 14px;
   font-family: var(--font-body), sans-serif;
   font-size: 0.76rem;
   font-weight: 600;
@@ -181,7 +153,7 @@
 .fieldsGrid {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 16px;
+  gap: 12px;
 }
 
 .fieldFull {
@@ -191,7 +163,7 @@
 .field {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 5px;
 }
 
 .label {
@@ -209,9 +181,9 @@
   box-sizing: border-box;
   background: #ffffff;
   border: 1px solid rgba(0, 0, 0, 0.2);
-  padding: 12px 14px;
+  padding: 8px 12px;
   font-family: var(--font-body), sans-serif;
-  font-size: 0.92rem;
+  font-size: 0.9rem;
   color: #000000;
   outline: none;
   transition: border-color 0.2s ease;
@@ -224,20 +196,21 @@
 
 .textarea {
   resize: vertical;
-  min-height: 120px;
+  padding: 10px 12px;
+  min-height: 92px;
 }
 
 .actionsRow {
   display: flex;
   justify-content: flex-end;
-  padding-top: 4px;
+  padding-top: 2px;
 }
 
 .submitButton {
   background: #000000;
   color: #ffffff;
   border: 1px solid #000000;
-  padding: 13px 28px;
+  padding: 11px 26px;
   font-family: var(--font-body), sans-serif;
   font-size: 0.78rem;
   font-weight: 600;
