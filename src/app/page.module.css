@@ -185,7 +185,7 @@
   gap: 1px; /* O gap de 1px funciona como a linha divisória compartilhada única */
   background: rgba(0, 0, 0, 0.12); /* Cor da linha cinza sutil compartilhada */
   border-top: 1px solid rgba(0, 0, 0, 0.12);
-  border-bottom: 1px solid rgba(0, 0, 0, 0.12);
+  border-bottom: none;
   border-left: none;
   border-right: none;
   justify-content: center;
