@@ -11,14 +11,14 @@
 .main {
   flex: 1;
   width: 100%;
-  padding: 40px 0 0 0;
+  padding: 48px 0 0 0;
   display: flex;
   flex-direction: column;
 }
 
 .sectionHeader {
   width: 100%;
-  padding: 0 24px 32px 24px;
+  padding: 0 24px 48px 24px;
   text-align: center;
   box-sizing: border-box;
 }
@@ -73,6 +73,11 @@
   line-height: normal;
 }
 
+/* Primeiro capítulo fecha a 1ª dobra inteira sem vazar spoiler das fotos abaixo */
+.chapterBoard:first-child {
+  min-height: max(400px, calc(100vh - 250px));
+}
+
 .chapterText {
   position: relative;
   z-index: 3;
@@ -125,6 +130,10 @@
   .chapterBoard {
     min-height: 280px;
     padding: 52px 12%;
+  }
+
+  .chapterBoard:first-child {
+    min-height: max(340px, calc(100vh - 220px));
   }
 
   .chapterText {
