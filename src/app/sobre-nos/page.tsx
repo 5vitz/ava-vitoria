@@ -57,18 +57,6 @@ function SilentFilmFrame() {
         </g>
       </defs>
 
-      {/* Moldura externa fina contínua */}
-      <rect
-        x="18"
-        y="16"
-        width="988"
-        height="542"
-        fill="none"
-        stroke="#FFFFFF"
-        strokeWidth="1"
-        opacity="0.32"
-      />
-
       {/* Linhas horizontais principais (topo e base) conectando os cantos */}
       <line x1="176" y1="30" x2="848" y2="30" stroke="#FFFFFF" strokeWidth="2.4" strokeLinecap="round" />
       <line x1="210" y1="36" x2="814" y2="36" stroke="#FFFFFF" strokeWidth="0.9" opacity="0.7" />
