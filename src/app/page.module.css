@@ -247,6 +247,21 @@
   }
 }
 
+/* BANNER EDITORIAL DA GOLA — FUSÃO ENTRE A VITRINE E OS DIFERENCIAIS */
+.collarBannerSection {
+  width: 100%;
+  margin-top: 4px;
+  overflow: hidden;
+  line-height: 0;
+}
+
+.collarBannerImage {
+  width: 100%;
+  height: auto;
+  display: block;
+  object-fit: cover;
+}
+
 /* RODAPÉ MINIMALISTA */
 .footer {
   border-top: none; /* Divisor removido */

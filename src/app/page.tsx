@@ -99,6 +99,7 @@ export default async function Home() {
       return {
         id: product.id,
         name: product.name,
+        description: product.description || null,
         slug: product.slug,
         price: Number(product.price),
         sku_master: product.sku_master || null,
@@ -152,6 +153,21 @@ export default async function Home() {
           </div>
           {/* Grid de 3 colunas com controle de inspeção ativa e vidro fumê nos 8 vizinhos */}
           <ProductGrid products={serializedProducts} />
+        </section>
+
+        {/* Banner Editorial Full-Width da Gola — Fusão entre o final da Vitrine e os Diferenciais */}
+        <section
+          className={styles.collarBannerSection}
+          aria-label="Detalhe da Gola AVA Sem Limites"
+        >
+          <Image
+            src="/imagens/HERO/hero-gola-ava-prata.jpg"
+            alt="AVA Sem Limites — Detalhe Gola Algodão Fio 30.1"
+            width={2230}
+            height={705}
+            sizes="100vw"
+            className={styles.collarBannerImage}
+          />
         </section>
 
         {/* Faixa Editorial de Diferenciais (Ponte entre a Vitrine e o Atendimento) */}

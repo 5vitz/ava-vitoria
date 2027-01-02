@@ -1,0 +1,1403 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>StarINK — Plataforma White-Label de Moda &amp; Print-on-Demand com IA</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg-dark: #0B0B0D;
+      --bg-panel: #131317;
+      --bg-light: #F5F5F7;
+      --bg-white: #FFFFFF;
+      --ink-dark: #111114;
+      --ink-muted: #666670;
+      --ink-light: #F4F4F6;
+      --ink-light-muted: #A1A1AA;
+      --accent: #DC2626;
+      --accent-soft: rgba(220, 38, 38, 0.14);
+      --accent-border: rgba(220, 38, 38, 0.45);
+      --border-dark: rgba(255, 255, 255, 0.1);
+      --border-light: rgba(17, 17, 20, 0.1);
+      --max-w: 1220px;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html {
+      scroll-behavior: smooth;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background: var(--bg-dark);
+      color: var(--ink-light);
+      -webkit-font-smoothing: antialiased;
+    }
+
+    body {
+      overflow-x: hidden;
+    }
+
+    .container {
+      width: 100%;
+      max-width: var(--max-w);
+      margin: 0 auto;
+      padding: 0 32px;
+    }
+
+    /* HEADER */
+    .header {
+      position: sticky;
+      top: 0;
+      z-index: 50;
+      background: rgba(11, 11, 13, 0.86);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      border-bottom: 1px solid var(--border-dark);
+    }
+
+    .header-inner {
+      height: 72px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 24px;
+    }
+
+    .brand {
+      font-family: 'Space Grotesk', sans-serif;
+      font-size: 22px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-decoration: none;
+      color: #FFFFFF;
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .brand span {
+      color: var(--accent);
+    }
+
+    .brand-tag {
+      font-family: 'Inter', sans-serif;
+      font-size: 10px;
+      font-weight: 600;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--ink-light-muted);
+      border: 1px solid var(--border-dark);
+      padding: 3px 7px;
+    }
+
+    .nav {
+      display: flex;
+      align-items: center;
+      gap: 28px;
+    }
+
+    .nav a {
+      color: var(--ink-light-muted);
+      text-decoration: none;
+      font-size: 13px;
+      font-weight: 500;
+      letter-spacing: 0.02em;
+      transition: color 0.2s;
+    }
+
+    .nav a:hover {
+      color: #FFFFFF;
+    }
+
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      font-size: 13px;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      text-decoration: none;
+      padding: 11px 20px;
+      border: 1px solid transparent;
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+
+    .btn-ghost {
+      color: var(--ink-light);
+      border-color: var(--border-dark);
+      background: transparent;
+    }
+
+    .btn-ghost:hover {
+      border-color: rgba(255, 255, 255, 0.35);
+      background: rgba(255, 255, 255, 0.04);
+    }
+
+    .btn-primary {
+      color: #FFFFFF;
+      background: var(--accent);
+      border-color: var(--accent);
+    }
+
+    .btn-primary:hover {
+      background: #B91C1C;
+      border-color: #B91C1C;
+    }
+
+    .btn-dark {
+      color: #FFFFFF;
+      background: var(--ink-dark);
+      border-color: var(--ink-dark);
+    }
+
+    .btn-dark:hover {
+      background: #27272A;
+    }
+
+    /* HERO */
+    .hero {
+      padding: 88px 0 80px;
+      background:
+        radial-gradient(60% 50% at 50% 0%, rgba(220, 38, 38, 0.14) 0%, rgba(11, 11, 13, 0) 70%),
+        var(--bg-dark);
+      border-bottom: 1px solid var(--border-dark);
+    }
+
+    .hero-top {
+      max-width: 860px;
+      margin: 0 auto 56px;
+      text-align: center;
+    }
+
+    .eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      color: #FCA5A5;
+      background: var(--accent-soft);
+      border: 1px solid var(--accent-border);
+      padding: 6px 14px;
+      margin-bottom: 24px;
+    }
+
+    .eyebrow-dot {
+      width: 6px;
+      height: 6px;
+      background: var(--accent);
+      border-radius: 50%;
+    }
+
+    .hero h1 {
+      font-family: 'Space Grotesk', sans-serif;
+      font-size: clamp(36px, 5.2vw, 60px);
+      font-weight: 700;
+      line-height: 1.06;
+      letter-spacing: -0.025em;
+      color: #FFFFFF;
+      margin-bottom: 22px;
+    }
+
+    .hero h1 em {
+      font-style: normal;
+      color: var(--accent);
+    }
+
+    .hero-sub {
+      font-size: 17px;
+      line-height: 1.65;
+      color: var(--ink-light-muted);
+      max-width: 680px;
+      margin: 0 auto 32px;
+    }
+
+    .hero-ctas {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 14px;
+      flex-wrap: wrap;
+    }
+
+    /* MOCKUP WINDOW (SITE STUDIO PREVIEW) */
+    .studio-window {
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      background: #141418;
+      box-shadow: 0 32px 80px rgba(0, 0, 0, 0.65);
+    }
+
+    .studio-topbar {
+      height: 44px;
+      padding: 0 16px;
+      background: #1B1B21;
+      border-bottom: 1px solid var(--border-dark);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12px;
+    }
+
+    .window-dots {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+    }
+
+    .window-dots i {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: #3F3F46;
+      display: block;
+    }
+
+    .studio-url {
+      font-family: 'Inter', monospace;
+      font-size: 11px;
+      color: var(--ink-light-muted);
+      background: #111115;
+      border: 1px solid var(--border-dark);
+      padding: 4px 14px;
+    }
+
+    .studio-top-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .pill-mini {
+      font-size: 10px;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      padding: 4px 9px;
+      border: 1px solid var(--border-dark);
+      color: var(--ink-light-muted);
+    }
+
+    .pill-mini.active {
+      background: var(--accent-soft);
+      border-color: var(--accent-border);
+      color: #FCA5A5;
+    }
+
+    .pill-mini.pub {
+      background: #FFFFFF;
+      color: #111114;
+      border-color: #FFFFFF;
+    }
+
+    .studio-body {
+      display: grid;
+      grid-template-columns: 360px 1fr;
+      min-height: 460px;
+    }
+
+    .studio-sidebar {
+      border-right: 1px solid var(--border-dark);
+      background: #121216;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .mode-tabs {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      border-bottom: 1px solid var(--border-dark);
+    }
+
+    .mode-tab {
+      padding: 12px 8px;
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      text-align: center;
+      color: var(--ink-light-muted);
+      border-right: 1px solid var(--border-dark);
+      background: transparent;
+      border-top: 0;
+      border-bottom: 0;
+      border-left: 0;
+      cursor: pointer;
+    }
+
+    .mode-tab:last-child { border-right: 0; }
+
+    .mode-tab.active {
+      color: #FFFFFF;
+      background: rgba(220, 38, 38, 0.16);
+      box-shadow: inset 0 -2px 0 var(--accent);
+    }
+
+    .chat-feed {
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      flex: 1;
+    }
+
+    .msg {
+      font-size: 12.5px;
+      line-height: 1.5;
+      padding: 12px 14px;
+      border: 1px solid var(--border-dark);
+    }
+
+    .msg-user {
+      background: #1C1C22;
+      color: #FFFFFF;
+      margin-left: 16px;
+    }
+
+    .msg-ai {
+      background: rgba(220, 38, 38, 0.08);
+      border-color: rgba(220, 38, 38, 0.3);
+      color: #E4E4E7;
+      margin-right: 8px;
+    }
+
+    .msg-label {
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--ink-light-muted);
+      margin-bottom: 5px;
+      display: block;
+    }
+
+    .msg-ai .msg-label { color: #FCA5A5; }
+
+    .tool-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 10px;
+    }
+
+    .tool-chip {
+      font-size: 10px;
+      font-family: monospace;
+      background: #0E0E11;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      color: #A7F3D0;
+      padding: 3px 7px;
+    }
+
+    .chat-input-bar {
+      padding: 12px 14px;
+      border-top: 1px solid var(--border-dark);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12px;
+      color: var(--ink-light-muted);
+      background: #0E0E11;
+    }
+
+    /* LIVE STORE PREVIEW INSIDE MOCKUP */
+    .studio-preview {
+      background: #E5E5EA;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .preview-canvas {
+      background: #FEFCF5;
+      color: #111114;
+      border: 1px solid rgba(0, 0, 0, 0.12);
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .pv-header {
+      height: 44px;
+      padding: 0 22px;
+      border-bottom: 1px solid rgba(0, 0, 0, 0.08);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: rgba(235, 235, 240, 0.9);
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+    }
+
+    .pv-hero {
+      padding: 34px 28px;
+      background: #111114;
+      color: #FEFCF5;
+      display: grid;
+      grid-template-columns: 1.3fr 1fr;
+      gap: 20px;
+      align-items: center;
+      border-bottom: 3px solid #D4D4DC;
+      position: relative;
+    }
+
+    .pv-hero-badge {
+      position: absolute;
+      top: 10px;
+      right: 12px;
+      font-size: 9px;
+      font-weight: 700;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      background: var(--accent);
+      color: #FFFFFF;
+      padding: 3px 8px;
+    }
+
+    .pv-hero h3 {
+      font-family: 'Space Grotesk', sans-serif;
+      font-size: 24px;
+      line-height: 1.1;
+      margin-bottom: 8px;
+      letter-spacing: -0.01em;
+    }
+
+    .pv-hero p {
+      font-size: 12px;
+      color: #B4B4BC;
+      line-height: 1.5;
+      margin-bottom: 14px;
+    }
+
+    .pv-btn {
+      display: inline-block;
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      border: 1px solid #FEFCF5;
+      padding: 7px 14px;
+      color: #FEFCF5;
+    }
+
+    .pv-hero-art {
+      height: 124px;
+      background: linear-gradient(135deg, #27272A 0%, #3F3F46 50%, #18181B 100%);
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      font-size: 10px;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: #D4D4D8;
+    }
+
+    .pv-grid {
+      padding: 18px 22px;
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 14px;
+    }
+
+    .pv-card {
+      border: 1px solid rgba(0, 0, 0, 0.08);
+      background: #FFFFFF;
+      padding: 10px;
+    }
+
+    .pv-shirt {
+      height: 92px;
+      background: #F0EFEA;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 10px;
+      font-weight: 600;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: #52525B;
+      margin-bottom: 8px;
+    }
+
+    .pv-card-title {
+      font-size: 11px;
+      font-weight: 600;
+      color: #111114;
+    }
+
+    .pv-card-meta {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-top: 5px;
+      font-size: 10px;
+      color: #71717A;
+    }
+
+    .dots-row {
+      display: flex;
+      gap: 4px;
+    }
+
+    .dots-row span {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      display: inline-block;
+    }
+
+    /* LIGHT SECTION — 4 PILLARS */
+    .section-light {
+      background: var(--bg-white);
+      color: var(--ink-dark);
+      padding: 84px 0;
+      border-bottom: 1px solid var(--border-light);
+    }
+
+    .section-head {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 32px;
+      margin-bottom: 48px;
+    }
+
+    .section-kicker {
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      color: var(--accent);
+      margin-bottom: 10px;
+    }
+
+    .section-title {
+      font-family: 'Space Grotesk', sans-serif;
+      font-size: clamp(28px, 3.6vw, 42px);
+      font-weight: 700;
+      line-height: 1.1;
+      letter-spacing: -0.02em;
+      max-width: 640px;
+    }
+
+    .section-desc {
+      font-size: 15px;
+      line-height: 1.6;
+      color: var(--ink-muted);
+      max-width: 420px;
+    }
+
+    .pillars-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      border-top: 1px solid var(--border-light);
+      border-left: 1px solid var(--border-light);
+    }
+
+    .pillar {
+      padding: 32px 26px;
+      border-right: 1px solid var(--border-light);
+      border-bottom: 1px solid var(--border-light);
+      background: #FFFFFF;
+    }
+
+    .pillar-num {
+      font-family: 'Space Grotesk', sans-serif;
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--accent);
+      letter-spacing: 0.1em;
+      margin-bottom: 18px;
+    }
+
+    .pillar h3 {
+      font-family: 'Space Grotesk', sans-serif;
+      font-size: 18px;
+      font-weight: 700;
+      margin-bottom: 10px;
+      line-height: 1.25;
+    }
+
+    .pillar p {
+      font-size: 13.5px;
+      line-height: 1.6;
+      color: var(--ink-muted);
+    }
+
+    /* HYBRID MODES SECTION */
+    .section-silver {
+      background: #ECECF0;
+      color: var(--ink-dark);
+      padding: 84px 0;
+      border-bottom: 1px solid var(--border-light);
+    }
+
+    .modes-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 20px;
+    }
+
+    .mode-card {
+      background: #FFFFFF;
+      border: 1px solid rgba(17, 17, 20, 0.12);
+      padding: 30px 26px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .mode-card.featured {
+      background: #111114;
+      color: #FFFFFF;
+      border-color: var(--accent);
+    }
+
+    .mode-badge {
+      align-self: flex-start;
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      padding: 4px 10px;
+      background: #F4F4F6;
+      color: #111114;
+    }
+
+    .mode-card.featured .mode-badge {
+      background: var(--accent);
+      color: #FFFFFF;
+    }
+
+    .mode-card h3 {
+      font-family: 'Space Grotesk', sans-serif;
+      font-size: 21px;
+      font-weight: 700;
+    }
+
+    .mode-card p {
+      font-size: 14px;
+      line-height: 1.6;
+      color: var(--ink-muted);
+    }
+
+    .mode-card.featured p {
+      color: var(--ink-light-muted);
+    }
+
+    .mode-list {
+      list-style: none;
+      margin-top: 6px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      font-size: 13px;
+    }
+
+    .mode-list li::before {
+      content: "→ ";
+      color: var(--accent);
+      font-weight: 700;
+    }
+
+    /* CASE STUDY — AVA SEM LIMITES */
+    .section-dark {
+      background: var(--bg-dark);
+      color: var(--ink-light);
+      padding: 84px 0;
+      border-bottom: 1px solid var(--border-dark);
+    }
+
+    .case-box {
+      display: grid;
+      grid-template-columns: 1.15fr 1fr;
+      gap: 44px;
+      align-items: center;
+      border: 1px solid var(--border-dark);
+      background: var(--bg-panel);
+      padding: 44px;
+    }
+
+    .case-metrics {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 16px;
+      margin: 28px 0;
+      padding: 20px 0;
+      border-top: 1px solid var(--border-dark);
+      border-bottom: 1px solid var(--border-dark);
+    }
+
+    .metric strong {
+      display: block;
+      font-family: 'Space Grotesk', sans-serif;
+      font-size: 24px;
+      color: #FFFFFF;
+      margin-bottom: 4px;
+    }
+
+    .metric span {
+      font-size: 11px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--ink-light-muted);
+    }
+
+    .case-preview-card {
+      background: #FEFCF5;
+      color: #111114;
+      padding: 24px;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+    }
+
+    .case-preview-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding-bottom: 14px;
+      margin-bottom: 16px;
+      border-bottom: 1px solid rgba(0, 0, 0, 0.1);
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+    }
+
+    .case-preview-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+
+    .case-mini-tile {
+      height: 110px;
+      background: #ECEAE2;
+      border: 1px solid rgba(0, 0, 0, 0.08);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      font-size: 10px;
+      font-weight: 600;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: #3F3F46;
+      gap: 6px;
+    }
+
+    .case-preview-foot {
+      font-size: 10px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: #52525B;
+      display: flex;
+      justify-content: space-between;
+    }
+
+    /* PRICING PREVIEW */
+    .pricing-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 20px;
+    }
+
+    .price-card {
+      background: #FFFFFF;
+      border: 1px solid rgba(17, 17, 20, 0.12);
+      padding: 32px 28px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 24px;
+    }
+
+    .price-card.highlight {
+      border: 2px solid var(--accent);
+      box-shadow: 0 20px 50px rgba(17, 17, 20, 0.08);
+    }
+
+    .price-name {
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--accent);
+      margin-bottom: 8px;
+    }
+
+    .price-value {
+      font-family: 'Space Grotesk', sans-serif;
+      font-size: 36px;
+      font-weight: 700;
+      color: var(--ink-dark);
+      margin-bottom: 6px;
+    }
+
+    .price-value span {
+      font-size: 14px;
+      font-weight: 500;
+      color: var(--ink-muted);
+    }
+
+    .price-sub {
+      font-size: 13px;
+      color: var(--ink-muted);
+      margin-bottom: 18px;
+    }
+
+    .price-features {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+      font-size: 13px;
+      color: #27272A;
+    }
+
+    .price-features li::before {
+      content: "✓ ";
+      color: var(--accent);
+      font-weight: 700;
+    }
+
+    /* FOOTER */
+    .footer {
+      background: #070709;
+      color: var(--ink-light-muted);
+      padding: 56px 0 36px;
+    }
+
+    .footer-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 40px;
+      padding-bottom: 36px;
+      border-bottom: 1px solid var(--border-dark);
+      margin-bottom: 24px;
+    }
+
+    .footer-cols {
+      display: flex;
+      gap: 56px;
+    }
+
+    .footer-col h4 {
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: #FFFFFF;
+      margin-bottom: 12px;
+    }
+
+    .footer-col a {
+      display: block;
+      font-size: 13px;
+      color: var(--ink-light-muted);
+      text-decoration: none;
+      margin-bottom: 8px;
+    }
+
+    .footer-bottom {
+      display: flex;
+      justify-content: space-between;
+      font-size: 12px;
+      color: #71717A;
+    }
+
+    @media (max-width: 980px) {
+      .studio-body { grid-template-columns: 1fr; }
+      .pillars-grid { grid-template-columns: 1fr 1fr; }
+      .modes-grid, .pricing-grid, .case-box { grid-template-columns: 1fr; }
+      .nav { display: none; }
+      .section-head { flex-direction: column; align-items: flex-start; }
+    }
+
+    @media print {
+      * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+      .header { position: static; }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- HEADER -->
+  <header class="header">
+    <div class="container header-inner">
+      <a href="#" class="brand">
+        STAR<span>INK</span>
+        <span class="brand-tag">SaaS PoD</span>
+      </a>
+      <nav class="nav">
+        <a href="#plataforma">Plataforma</a>
+        <a href="#site-studio">Site Studio IA</a>
+        <a href="#case-ava">Case Real</a>
+        <a href="#planos">Planos</a>
+      </nav>
+      <div class="header-actions">
+        <a href="#planos" class="btn btn-ghost">Entrar</a>
+        <a href="#site-studio" class="btn btn-primary">Criar Minha Loja</a>
+      </div>
+    </div>
+  </header>
+
+  <!-- HERO -->
+  <section class="hero">
+    <div class="container">
+      <div class="hero-top">
+        <div class="eyebrow">
+          <span class="eyebrow-dot"></span>
+          Infraestrutura White-Label para Marcas Autorais
+        </div>
+        <h1>
+          Sua marca de roupa.<br />
+          <em>Sem cara de template.</em><br />
+          Do traço à nota fiscal.
+        </h1>
+        <p class="hero-sub">
+          Crie sua loja exclusiva conversando com nossa IA ou editando cada detalhe manualmente, gere estampas em 300 DPI com mockups de estúdio e venda sob demanda com PIX, NF-e e produção automatizados.
+        </p>
+        <div class="hero-ctas">
+          <a href="#site-studio" class="btn btn-primary">Explorar o Site Studio IA</a>
+          <a href="#case-ava" class="btn btn-ghost">Ver Case Fundador · AVA</a>
+        </div>
+      </div>
+
+      <!-- INTERACTIVE MOCKUP OF STARINK SITE STUDIO -->
+      <div class="studio-window">
+        <div class="studio-topbar">
+          <div class="window-dots">
+            <i></i><i></i><i></i>
+            <span style="margin-left:10px; font-weight:700; color:#fff; letter-spacing:0.06em;">STAR<span style="color:#DC2626;">INK</span> SITE STUDIO</span>
+          </div>
+          <div class="studio-url">suamarca.com.br · Rascunho v4</div>
+          <div class="studio-top-actions">
+            <span class="pill-mini">↶ Ctrl+Z</span>
+            <span class="pill-mini active">Desktop</span>
+            <span class="pill-mini">Mobile</span>
+            <span class="pill-mini pub">Publicar</span>
+          </div>
+        </div>
+
+        <div class="studio-body">
+          <!-- LEFT PANEL -->
+          <div class="studio-sidebar">
+            <div class="mode-tabs">
+              <button class="mode-tab active" type="button" data-tab="ia">✨ Copiloto IA</button>
+              <button class="mode-tab" type="button" data-tab="manual">🎛️ Manual</button>
+              <button class="mode-tab" type="button" data-tab="misto">⚡ Misto</button>
+            </div>
+
+            <!-- TAB IA -->
+            <div class="chat-feed tab-pane" data-pane="ia">
+              <div class="msg msg-user">
+                <span class="msg-label">Lojista</span>
+                Crie um Hero escuro minimalista para minha marca de streetwear conceitual e gere uma logo limpa no topo.
+              </div>
+              <div class="msg msg-ai">
+                <span class="msg-label">Copiloto StarINK</span>
+                Pronto! Apliquei o bloco <strong>Hero Editorial Escuro</strong> com contraste calibrado, posicionei a nova logo no Header em vidro prata e mantive sua Vitrine 3:4 logo abaixo.
+                <div class="tool-chips">
+                  <span class="tool-chip">✓ set_logo()</span>
+                  <span class="tool-chip">✓ add_section(hero)</span>
+                  <span class="tool-chip">✓ sync_preview()</span>
+                </div>
+              </div>
+              <div class="msg msg-user">
+                <span class="msg-label">Lojista</span>
+                Perfeito! Agora vou subir minha própria foto editorial no Hero manualmente.
+              </div>
+            </div>
+
+            <!-- TAB MANUAL -->
+            <div class="chat-feed tab-pane" data-pane="manual" style="display:none;">
+              <div class="msg msg-user" style="margin-left:0;">
+                <span class="msg-label">Seções da Home (Arraste para Reordenar)</span>
+                <div style="display:flex; flex-direction:column; gap:6px; margin-top:6px; font-size:12px;">
+                  <div style="padding:7px 9px; background:#0E0E11; border:1px solid rgba(255,255,255,0.12);">01 · Header (Vidro Prata)</div>
+                  <div style="padding:7px 9px; background:rgba(220,38,38,0.16); border:1px solid rgba(220,38,38,0.5);">02 · Hero Editorial Escuro ✓</div>
+                  <div style="padding:7px 9px; background:#0E0E11; border:1px solid rgba(255,255,255,0.12);">03 · Vitrine 3 Colunas (3:4)</div>
+                  <div style="padding:7px 9px; background:#0E0E11; border:1px solid rgba(255,255,255,0.12);">04 · Faixa 4 Diferenciais</div>
+                  <div style="padding:7px 9px; background:#0E0E11; border:1px solid rgba(255,255,255,0.12);">05 · Rodapé Global</div>
+                </div>
+              </div>
+              <div class="msg msg-user" style="margin-left:0;">
+                <span class="msg-label">Bloco Ativo · Hero Editorial</span>
+                Fundo: <strong>#111114</strong> · Altura: <strong>Compacta</strong> · Mídia: <strong>Upload R2 Próprio</strong>
+              </div>
+            </div>
+
+            <!-- TAB MISTO -->
+            <div class="chat-feed tab-pane" data-pane="misto" style="display:none;">
+              <div class="msg msg-ai" style="margin-right:0;">
+                <span class="msg-label">Modo Híbrido Ativo</span>
+                Você subiu <strong>foto_campanha_verao.jpg</strong> manualmente. Quer que eu ajuste o contraste do texto e crie 3 opções de manifesto para essa foto?
+                <div class="tool-chips">
+                  <span class="tool-chip">✓ upload_r2(manual)</span>
+                  <span class="tool-chip">⚡ copy_ia(pronto)</span>
+                </div>
+              </div>
+              <div class="msg msg-user" style="margin-left:0;">
+                <span class="msg-label">Estado Compartilhado (JSON Único)</span>
+                Qualquer ajuste manual ou da IA edita o mesmo bloco — zero código quebrado e 100% reversível no <strong>Ctrl+Z</strong>.
+              </div>
+            </div>
+
+            <div class="chat-input-bar">
+              <span>Peça uma alteração ou clique em qualquer bloco...</span>
+              <strong style="color:#DC2626;">ENVIAR ↵</strong>
+            </div>
+          </div>
+
+          <!-- RIGHT PREVIEW -->
+          <div class="studio-preview">
+            <div class="preview-canvas">
+              <div class="pv-header">
+                <span>SUA MARCA</span>
+                <span style="display:flex; gap:16px; font-weight:500; color:#52525B;">
+                  <span>Loja</span><span>Sobre Nós</span><span>Contato</span><span>Sacola (0)</span>
+                </span>
+              </div>
+              <div class="pv-hero">
+                <span class="pv-hero-badge">Bloco Selecionado · Editável</span>
+                <div>
+                  <h3>COLEÇÃO VERÃO 2027</h3>
+                  <p>Algodão estonado de alta gramatura, tiragem sob demanda e estética autoral feita para durar.</p>
+                  <span class="pv-btn">Explorar Peças</span>
+                </div>
+                <div class="pv-hero-art">
+                  <span>Foto Editorial 3:4</span>
+                  <span style="font-size:9px; color:#A1A1AA;">Gerada por IA ou Upload Próprio</span>
+                </div>
+              </div>
+              <div class="pv-grid">
+                <div class="pv-card">
+                  <div class="pv-shirt">Camiseta A001 · 3:4</div>
+                  <div class="pv-card-title">Estonada Prime · Manifesto</div>
+                  <div class="pv-card-meta">
+                    <span>R$ 169,90</span>
+                    <div class="dots-row">
+                      <span style="background:#464747;"></span>
+                      <span style="background:#4B5564;"></span>
+                      <span style="background:#5B5D51;"></span>
+                    </div>
+                  </div>
+                </div>
+                <div class="pv-card">
+                  <div class="pv-shirt">Camiseta A002 · 3:4</div>
+                  <div class="pv-card-title">Estonada Prime · Horizonte</div>
+                  <div class="pv-card-meta">
+                    <span>R$ 169,90</span>
+                    <div class="dots-row">
+                      <span style="background:#8D684C;"></span>
+                      <span style="background:#5E545B;"></span>
+                      <span style="background:#464747;"></span>
+                    </div>
+                  </div>
+                </div>
+                <div class="pv-card">
+                  <div class="pv-shirt">Camiseta A003 · 3:4</div>
+                  <div class="pv-card-title">Estonada Prime · Essência</div>
+                  <div class="pv-card-meta">
+                    <span>R$ 169,90</span>
+                    <div class="dots-row">
+                      <span style="background:#4B5564;"></span>
+                      <span style="background:#5B5D51;"></span>
+                      <span style="background:#8D684C;"></span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 4 PILLARS -->
+  <section id="plataforma" class="section-light">
+    <div class="container">
+      <div class="section-head">
+        <div>
+          <div class="section-kicker">01 · Ecossistema Completo</div>
+          <h2 class="section-title">Tudo o que uma marca de moda precisa em um único motor.</h2>
+        </div>
+        <p class="section-desc">
+          Enquanto plataformas genéricas entregam apenas uma lojinha engessada, a StarINK une design editorial, estúdio 300 DPI e operação fiscal real.
+        </p>
+      </div>
+
+      <div class="pillars-grid">
+        <div class="pillar">
+          <div class="pillar-num">01</div>
+          <h3>Site Studio Híbrido</h3>
+          <p>Liberdade criativa dentro de blocos editoriais à prova de erro. Monte conversando com a IA, manualmente ou combinando os dois modos com preview ao vivo.</p>
+        </div>
+        <div class="pillar">
+          <div class="pillar-num">02</div>
+          <h3>Palco 300 DPI &amp; Mockups</h3>
+          <p>Estúdio multicamadas com física do tecido, modo Quadro A3, técnico e artístico, gerando toda a grade de cores e mídias automaticamente.</p>
+        </div>
+        <div class="pillar">
+          <div class="pillar-num">03</div>
+          <h3>Venda, NF-e &amp; Produção</h3>
+          <p>Checkout PIX integrado, emissão automática de Nota Fiscal via ERP e disparo direto para produção sob demanda sem você tocar em estoque.</p>
+        </div>
+        <div class="pillar">
+          <div class="pillar-num">04</div>
+          <h3>100% White-Label</h3>
+          <p>Seu domínio próprio, sua logo, seu painel administrativo personalizado e isolamento total dos seus dados, artes e clientes.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 3 MODES -->
+  <section id="site-studio" class="section-silver">
+    <div class="container">
+      <div class="section-head">
+        <div>
+          <div class="section-kicker">02 · Personalização Sem Limites</div>
+          <h2 class="section-title">Três formas de construir sua loja. Zero chance de quebrar o layout.</h2>
+        </div>
+        <p class="section-desc">
+          Tanto a IA quanto o editor manual manipulam a mesma estrutura modular blindada — garantindo velocidade, SEO e perfeição no celular.
+        </p>
+      </div>
+
+      <div class="modes-grid">
+        <div class="mode-card featured">
+          <span class="mode-badge">Modo 01 · Guiado por IA</span>
+          <h3>Copiloto Diretor de Arte</h3>
+          <p>Descreva a filosofia da sua marca e o que deseja ver na tela. Nossa IA cria logo, paleta, textos, imagens editoriais e posiciona cada seção no lugar certo.</p>
+          <ul class="mode-list">
+            <li>Criação de Logo + Favicon por briefing</li>
+            <li>Montagem de Hero, Vitrine e Sobre Nós</li>
+            <li>Preview instantâneo + desfazer em 1 clique</li>
+          </ul>
+        </div>
+
+        <div class="mode-card">
+          <span class="mode-badge">Modo 02 · Autonomia Total</span>
+          <h3>Editor Visual Manual</h3>
+          <p>Já possui identidade visual, fotos de campanha e direção criativa prontas? Monte cada página do zero escolhendo blocos, proporções, colunas e mídias próprias.</p>
+          <ul class="mode-list">
+            <li>Upload direto para sua biblioteca em nuvem</li>
+            <li>Controle fino de grid, espaçamentos e fontes</li>
+            <li>Edição ilimitada sem consumo de créditos IA</li>
+          </ul>
+        </div>
+
+        <div class="mode-card">
+          <span class="mode-badge">Modo 03 · O Melhor dos Dois</span>
+          <h3>Fluxo Híbrido / Misto</h3>
+          <p>Comece com a IA montando 80% da estrutura e assuma o controle manual para lapidar detalhes — ou suba suas fotos e peça para a IA escrever o manifesto.</p>
+          <ul class="mode-list">
+            <li>Zero código solto: tudo da IA é editável na mão</li>
+            <li>Ambiente Rascunho separado da loja no ar</li>
+            <li>Publicação segura quando estiver perfeito</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- CASE AVA -->
+  <section id="case-ava" class="section-dark">
+    <div class="container">
+      <div class="case-box">
+        <div>
+          <div class="section-kicker">03 · Tecnologia Validada em Produção</div>
+          <h2 class="section-title" style="color:#FFFFFF; margin-bottom:14px;">Case Fundador: AVA Sem Limites</h2>
+          <p style="font-size:15px; line-height:1.65; color:var(--ink-light-muted);">
+            A StarINK não nasceu em um slide. Ela é o motor real que opera a <strong>AVA Sem Limites</strong> — marca autoral de streetwear conceitual com estética de galeria, mockups estonados calibrados 1:1 e operação fiscal automatizada.
+          </p>
+
+          <div class="case-metrics">
+            <div class="metric">
+              <strong>300 DPI</strong>
+              <span>Artes Nativas A3</span>
+            </div>
+            <div class="metric">
+              <strong>1 Clique</strong>
+              <span>Grade ➔ Vitrine</span>
+            </div>
+            <div class="metric">
+              <strong>Zero</strong>
+              <span>Estoque Parado</span>
+            </div>
+          </div>
+
+          <a href="#" class="btn btn-primary">Conhecer Loja Modelo ↗</a>
+        </div>
+
+        <div class="case-preview-card">
+          <div class="case-preview-top">
+            <span>AVA SEM LIMITES</span>
+            <span style="color:var(--accent);">LOJA #1 · EM PRODUÇÃO</span>
+          </div>
+          <div class="case-preview-grid">
+            <div class="case-mini-tile">
+              <span>Vitrine 3:4</span>
+              <span style="font-size:9px; color:#71717A;">Cores Randômicas</span>
+            </div>
+            <div class="case-mini-tile">
+              <span>Sobre Nós</span>
+              <span style="font-size:9px; color:#71717A;">Cinema Mudo 1920</span>
+            </div>
+            <div class="case-mini-tile">
+              <span>Diferenciais</span>
+              <span style="font-size:9px; color:#71717A;">Luz de Galeria</span>
+            </div>
+            <div class="case-mini-tile">
+              <span>Checkout PIX</span>
+              <span style="font-size:9px; color:#71717A;">NF-e + Dimona</span>
+            </div>
+          </div>
+          <div class="case-preview-foot">
+            <span>avasemlimites.com.br</span>
+            <strong>Powered by StarINK</strong>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- PRICING -->
+  <section id="planos" class="section-light">
+    <div class="container">
+      <div class="section-head">
+        <div>
+          <div class="section-kicker">04 · Modelo Transparente (Prévia Conceitual)</div>
+          <h2 class="section-title">Comece enxuto e escale no ritmo da sua marca.</h2>
+        </div>
+        <p class="section-desc">
+          Editor Manual sempre ilimitado. Use Créditos de IA sob demanda para criar logos, estampas, banners e montar seções em segundos.
+        </p>
+      </div>
+
+      <div class="pricing-grid">
+        <div class="price-card">
+          <div>
+            <div class="price-name">Starter</div>
+            <div class="price-value">R$ 149<span>/mês</span></div>
+            <div class="price-sub">Para lançar sua primeira coleção autoral com padrão de estúdio.</div>
+            <ul class="price-features">
+              <li>Domínio próprio + SSL automático</li>
+              <li>Site Studio Manual ilimitado</li>
+              <li>Palco 300 DPI + Grade de Cores</li>
+              <li>Integração PIX + Produção PoD</li>
+              <li>Pacote inicial de Créditos IA</li>
+            </ul>
+          </div>
+          <a href="#" class="btn btn-dark">Começar Agora</a>
+        </div>
+
+        <div class="price-card highlight">
+          <div>
+            <div class="price-name">Pro Studio · Recomendado</div>
+            <div class="price-value">R$ 299<span>/mês</span></div>
+            <div class="price-sub">Para marcas em crescimento com automação fiscal e Copiloto IA completo.</div>
+            <ul class="price-features">
+              <li>Tudo do Starter + Cockpit White-Label</li>
+              <li>Copiloto IA no Site Studio (Logo, Hero &amp; Copy)</li>
+              <li>Emissão automática de NF-e (Bling ERP)</li>
+              <li>Biblioteca de Mídias + Atelier Instagram 9:16</li>
+              <li>Cota mensal ampliada de Créditos IA</li>
+            </ul>
+          </div>
+          <a href="#" class="btn btn-primary">Escolher Pro Studio</a>
+        </div>
+
+        <div class="price-card">
+          <div>
+            <div class="price-name">Scale / Marca</div>
+            <div class="price-value">Sob consulta</div>
+            <div class="price-sub">Para operações consolidadas, múltiplas coleções e equipe dedicada.</div>
+            <ul class="price-features">
+              <li>Múltiplos operadores por departamento</li>
+              <li>Motor de Agência IA (Copy + Criativos)</li>
+              <li>Suporte prioritário + onboarding assistido</li>
+              <li>Créditos IA em volume com custo reduzido</li>
+              <li>Integrações personalizadas sob demanda</li>
+            </ul>
+          </div>
+          <a href="#" class="btn btn-dark">Falar com a StarINK</a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- FOOTER -->
+  <footer class="footer">
+    <div class="container">
+      <div class="footer-top">
+        <div>
+          <a href="#" class="brand" style="margin-bottom:12px;">STAR<span>INK</span></a>
+          <p style="font-size:13px; max-width:340px; line-height:1.6;">
+            Plataforma SaaS White-Label para criação, gestão e operação de marcas autorais sob demanda.
+          </p>
+        </div>
+        <div class="footer-cols">
+          <div class="footer-col">
+            <h4>Produto</h4>
+            <a href="#plataforma">Ecossistema</a>
+            <a href="#site-studio">Site Studio IA</a>
+            <a href="#case-ava">Case AVA</a>
+            <a href="#planos">Planos</a>
+          </div>
+          <div class="footer-col">
+            <h4>Empresa</h4>
+            <a href="#">Sobre a StarINK</a>
+            <a href="#">Termos de Uso</a>
+            <a href="#">Privacidade</a>
+            <a href="#">Contato Comercial</a>
+          </div>
+        </div>
+      </div>
+      <div class="footer-bottom">
+        <span>STAR INK LTDA · Vitória | Espírito Santo | Brasil · Marca Protocolada INPI</span>
+        <span>starink.com.br · Mockup Conceitual (01/01/2027)</span>
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    document.querySelectorAll('.mode-tab').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const target = btn.getAttribute('data-tab');
+        document.querySelectorAll('.mode-tab').forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+        document.querySelectorAll('.tab-pane').forEach((pane) => {
+          pane.style.display = pane.getAttribute('data-pane') === target ? 'flex' : 'none';
+        });
+      });
+    });
+  </script>
+</body>
+</html>

@@ -9,6 +9,7 @@ interface ProductCardProps {
   product: {
     id: string;
     name: string;
+    description?: string | null;
     slug: string;
     price: number;
     sku_master?: string | null;
@@ -371,6 +372,9 @@ export default function ProductCard({
             </span>
           )}
         </div>
+        {product.description && product.description.trim().length > 0 && (
+          <p className={styles.description}>{product.description.trim()}</p>
+        )}
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px", width: "100%" }}>
           <span className={styles.price}>
             R$ {Number(product.price).toFixed(2)}

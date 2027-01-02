@@ -33,7 +33,53 @@ Este documento é a nossa âncora de persistência para as sessões de planejame
 
 ---
 
-## 1. O que realizamos nesta sessão (Estado Atual — 31/12/2026 · Tarde/Noite · Reforma Editorial do Frontend · Sobre Nós Cinema Mudo 1920 · Tríade Metodológica · Fix Índice `A00X` & Card Vazio)
+## 1. O que realizamos nesta sessão (Estado Atual — 01/01/2027 · Tarde/Noite · Arquitetura `StarINK Site Studio` · Prancha 06 · Mockup `starink.com.br` · Estimativa em Horas & DNS Contabo)
+
+*   **🏗️ CONCEITO & ARQUITETURA DO `STARINK SITE STUDIO` — CONSTRUTOR DE SITES HÍBRIDO (`IA + MANUAL + MISTO`) ✅:**
+    *   **Alinhamento Estratégico (Liberdade Criativa em Estrutura Blindada):** definido que o diferencial de frontend da **StarINK** não será "3 ou 4 templates engessados" nem "tela livre caótica estilo Wix", mas um **Construtor Editorial Modular Híbrido** com **Preview Real ao Vivo** e erro zero:
+        *   **3 Modos sobre o mesmo Estado JSON (`themeConfig` + `pagesConfig` + R2):** `✨ Copiloto IA` (cria/edita blocos, gera Logo + Favicon pela filosofia e imagens de Hero via *Tool Calling*, nunca HTML solto), `🎛️ Editor Manual` (upload de mídias próprias + controle total de blocos, ilimitado em todos os planos) e `⚡ Fluxo Misto` (IA monta e humano lapida, ou vice-versa, com `Ctrl+Z`, `Rascunho` separado do `Publicado` e validação estrita de schema).
+    *   **Acoplamento Sem Ruptura, DNS Contabo & Estimativa Realista em Horas:**
+        *   Confirmado **Envelopamento Progressivo (*In-Place*)**: 1 único repositório/deploy, **zero mudança de rotas da AVA**, `starink.com.br`, `avasemlimites.com.br` e futuras lojas apontando para o mesmo IP Contabo (`31.220.102.2`) via Cloudflare + Nginx + `resolveStore()`;
+        *   **Estimativas fechadas em horas líquidas:** **Bloco A** (Prancha 05 · Multi-Tenant Base: **`8h a 10h`**) e **Bloco B** (Prancha 06 · Site Studio em 3 etapas independentes: **`26h a 38h`** — Etapa 1 Motor `JSON ➔ Vitrine` `4h–6h`, Etapa 2 Editor Manual + Preview `14h–20h`, Etapa 3 Copiloto IA + Logo/Hero `8h–12h`).
+    *   **Entregáveis Salvos em [`docs/SaaS/`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/docs/SaaS):**
+        *   **[`PRANCHA_06_SITE_STUDIO_HIBRIDO.pdf`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/docs/SaaS/PRANCHA_06_SITE_STUDIO_HIBRIDO.pdf):** nova prancha oficial (2 páginas no padrão visual das Pranchas 01–05) documentando os 3 modos, catálogo de blocos, *Tool Calling* IA, DNS/roteamento sem ruptura, tabela de horas líquidas e monetização por Créditos IA;
+        *   **[`MOCKUP_STARINK_SITE.html`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/docs/SaaS/MOCKUP_STARINK_SITE.html) & [`MOCKUP_STARINK_SITE.pdf`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/docs/SaaS/MOCKUP_STARINK_SITE.pdf):** mockup navegável e interativo (abas `Copiloto IA / Manual / Misto` clicáveis no navegador) da página institucional/comercial da `starink.com.br`.
+*   **🎯 PRÓXIMAS TAREFAS:**
+    1. **Colher retorno dos sócios sobre o novo Frontend já no ar** + popular a coleção `Good Goes On · Verão 2027` na Vitrine.
+    2. **Ativar 1 Chave PIX na conta PJ da AVA no Mercado Pago** (*Área Pix ➔ Minhas chaves*, CNPJ `55.197.681/0001-11` ou aleatória) ➔ **1ª Compra Real E2E** (PIX ➔ Webhook ➔ `Depto 02` ➔ NF-e Bling ➔ Dimona) ➔ Google 2FA + virada do Bling (`Homologação ➔ Produção`).
+    3. **Início de Jan/2027:** conectar **OpenRouter pré-pago** no `/api/studio/ai` e agentes da AVA + retomar **Alteração Contratual `STAR INK LTDA`** (JUCEES · CNAEs `6203-1/00` e `6311-9/00`) + acompanhar **INPI (`946421552`)**.
+    4. **Executar Bloco A do `StarINK` Multi-Tenant (Prancha 05 · `8h–10h`: `Store` já prevendo `themeConfig`/`pagesConfig` JSON da Prancha 06 + `store_id` + backup PostgreSQL)** quando o Genera der o sinal verde + ligar formulários de Contato/Trocas ao banco (`Depto 05 · SAC`) + Kit Etiqueta Interna Dimona (`8×8 cm` Cinza Prata).
+
+---
+
+### Histórico da Madrugada (01/01/2027 · Polimento Editorial Completo em Produção · Cores Randômicas · Luz de Galeria · Header Vidro Prata · Faixas `4px`)
+
+*   **✨ POLIMENTO EDITORIAL DE PRECISÃO NO FRONTEND PÚBLICO (`npx tsc --noEmit` — 0 ERROS · VALIDADO EM PRODUÇÃO PELO GENERA) ✅:**
+    *   **Página `/contato` ([`contato/page.tsx`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/contato/page.tsx) & [`contato/page.module.css`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/contato/page.module.css)):**
+        *   Excluídos os botões redundantes `RASTREAR PEDIDO` e `TROCAS E DEVOLUÇÕES` (Navalha de Ockham);
+        *   E-mail oficial atualizado para **`avasemlimites@gmail.com`**;
+        *   Compactação vertical dos campos (`Nome`, `E-mail`, `Telefone`, `Mensagem`) e paddings para o botão **`ENVIAR MENSAGEM`** caber 100% na primeira dobra; divisória inferior até o Rodapé cravada em **`4px`** sem borda extra.
+    *   **Vitrine & Tela de Compra com Cores Randômicas ([`page.tsx`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/page.tsx), [`ProductGrid.tsx`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/components/ProductGrid.tsx), [`ProductCard.tsx`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/components/ProductCard.tsx), [`produtos/[slug]/page.tsx`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/produtos/[slug]/page.tsx) & [`ProductDetailsClient.tsx`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/produtos/[slug]/ProductDetailsClient.tsx)):**
+        *   Extirpado o default fixo `Cinza Chumbo`: cada card da Vitrine agora sorteia uma cor inicial **no servidor (`force-dynamic`)** a cada abertura (evitando repetir a mesma cor do card vizinho quando há >1 cor, com zero flash de hidratação);
+        *   Clicar no card leva `?cor=<corAtiva>` para a Tela de Compra (100% coerente); links diretos de produto sem `?cor=` também sorteiam a cor inicial ao acaso.
+    *   **Página `/sobre-nos` — Cinema Mudo 1920 Refinado ([`sobre-nos/page.tsx`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/sobre-nos/page.tsx) & [`sobre-nos/page.module.css`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/sobre-nos/page.module.css)):**
+        *   Removido o `<rect>` da borda reta externa em `SilentFilmFrame`, deixando apenas a moldura ornamental desenhada nos 12 capítulos;
+        *   Cabeçalho `Mural Ava` simétrico (`48px` topo/base) + 1º capítulo (`.chapterBoard:first-child`) com altura mínima adaptativa (`max(400px, calc(100vh - 250px))`) fechando a primeira dobra sem dar spoiler das fotos abaixo.
+    *   **Faixa Editorial de 4 Diferenciais — Efeito "Luz de Galeria" ([`BrandPillarsSection.module.css`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/components/BrandPillarsSection.module.css)):**
+        *   Animação 100% CSS puro de névoa/feixe diagonal ultra-sutil (`112deg`, `11s linear infinite`, `-72% → +72%`, loop contínuo sem tempo morto + micro-realce sincronizado em `01 → 02 → 03 → 04` + suporte `prefers-reduced-motion`).
+    *   **Header Vidro Prata Leitoso ao Rolar ([`Header.tsx`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/components/Header.tsx) & [`components.module.css`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/components/components.module.css)):**
+        *   Prata sólido no topo; ao rolar (`scrollY > 8`), transiciona para vidro prata leitoso denso (`rgba` `95%/93%` + `blur(36px)` + sombra projetada `0 10px 26px rgba(0,0,0,0.14)`).
+    *   **Uniformização Milimétrica das 3 Faixas Pratas em `4px` ([`page.module.css`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/page.module.css), [`BrandPillarsSection.module.css`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/components/BrandPillarsSection.module.css), [`AtendimentoSection.module.css`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/components/AtendimentoSection.module.css) & [`Footer.module.css`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/components/Footer.module.css)):**
+        *   Removidas as bordas horizontais que se somavam de forma desigual nas junções — as 3 faixas (`Vitrine ➔ Diferenciais ➔ Atendimento ➔ Rodapé`) agora exibem **exatos `4px` limpos** do fundo cinza prata.
+*   **🎯 PRÓXIMAS TAREFAS:**
+    1. **Colher retorno dos sócios sobre o novo Frontend já no ar** + popular a coleção `Good Goes On · Verão 2027` na Vitrine.
+    2. **Ativar 1 Chave PIX na conta PJ da AVA no Mercado Pago** (*Área Pix ➔ Minhas chaves*, CNPJ `55.197.681/0001-11` ou aleatória) ➔ **1ª Compra Real E2E** (PIX ➔ Webhook ➔ `Depto 02` ➔ NF-e Bling ➔ Dimona) ➔ Google 2FA + virada do Bling (`Homologação ➔ Produção`).
+    3. **Início de Jan/2027:** conectar **OpenRouter pré-pago** no `/api/studio/ai` e agentes da AVA + retomar **Alteração Contratual `STAR INK LTDA`** (JUCEES · CNAEs `6203-1/00` e `6311-9/00`) + acompanhar **INPI (`946421552`)**.
+    4. **Executar Bloco 1 do `StarINK` Multi-Tenant (`Store` + `store_id` + backup PostgreSQL)** quando o Genera der o sinal verde + ligar formulários de Contato/Trocas ao banco (`Depto 05 · SAC`) + Kit Etiqueta Interna Dimona (`8×8 cm` Cinza Prata).
+
+---
+
+### Histórico da Sessão Anterior (31/12/2026 · Tarde/Noite · Reforma Editorial do Frontend · Sobre Nós Cinema Mudo 1920 · Tríade Metodológica · Fix Índice `A00X` & Card Vazio)
 
 *   **🌐 REFORMA EDITORIAL COMPLETA DO FRONTEND PÚBLICO (`npx tsc --noEmit` — 0 ERROS) ✅:**
     *   **Footer Global Editorial ([`Footer.tsx`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/components/Footer.tsx), [`Footer.module.css`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/components/Footer.module.css) & [`layout.tsx`](file:///home/artz/Documentos/Antigravity/Ava-Vitoria/src/app/layout.tsx)):** componente global único (oculto em `/admin`), inspirado na clareza do Barra Crew e preparado para *White-Label*: 5 colunas (`Logo` · `Termos e Condições` · `Atendimento` · `AVA Sem Limites` · `Social` com ícone do Instagram), linha inferior `CNPJ: 55.197.681/0001-11 - AVA Sem Limites - Vitória | Espírito Santo | Brasil - Powered by StarINK` + botão circular preto `↑` voltar ao topo; removidos os rodapés duplicados antigos de todas as páginas.

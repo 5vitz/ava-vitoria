@@ -9,6 +9,7 @@ interface ProductGridProps {
   products: Array<{
     id: string;
     name: string;
+    description?: string | null;
     slug: string;
     price: number;
     sku_master?: string | null;
