@@ -185,6 +185,10 @@ export default function AvaMockupStudio({
   >(null);
   const [finalApprovedSignature, setFinalApprovedSignature] = useState<string | null>(null);
   const [showIntermediatePicker, setShowIntermediatePicker] = useState(false);
+  const [hasUnsavedStageChanges, setHasUnsavedStageChanges] = useState(false);
+  const lastSavedIntermediateSigRef = useRef<string>('');
+  const skipNextAutoSaveRef = useRef<boolean>(false);
+  const autoSaveInFlightRef = useRef<boolean>(false);
 
   // Gate de Nome Obrigatório: impede importar imagem ou adicionar camada antes de nomear a Obra
   const ensureObraNamedBeforeImport = useCallback((): boolean => {
@@ -3342,10 +3346,29 @@ export default function AvaMockupStudio({
     }
   };
 
-  const handleSaveAppliedMockup = async (stage: 'intermediate' | 'final' = 'final') => {
+  const handleSaveAppliedMockup = async (
+    stage: 'intermediate' | 'final' = 'final',
+    options?: {
+      allowEmpty?: boolean;
+      silent?: boolean;
+      overrideCode?: string;
+      overrideTitle?: string;
+    }
+  ) => {
     const stageLabel = stage === 'intermediate' ? 'Arte Intermediária' : 'Arte Final';
-    if (!effectiveArtworkImageUrl && !logoLayers.front && !logoLayers.back && !hasAnyExtraLayers) {
-      setStatusMsg(`Aplique uma arte, texto ou camada no Palco antes de salvar a ${stageLabel}.`);
+    const effectiveCode = (options?.overrideCode || artworkCode || '').trim();
+    const effectiveTitle = (options?.overrideTitle || artworkTitle || '').trim();
+
+    if (
+      !options?.allowEmpty &&
+      !effectiveArtworkImageUrl &&
+      !logoLayers.front &&
+      !logoLayers.back &&
+      !hasAnyExtraLayers
+    ) {
+      if (!options?.silent) {
+        setStatusMsg(`Aplique uma arte, texto ou camada no Palco antes de salvar a ${stageLabel}.`);
+      }
       return;
     }
 
@@ -3370,10 +3393,15 @@ export default function AvaMockupStudio({
     const effectiveExtrasToSave =
       printSidesMode === 'front_only' ? { ...extraLayersBySide, back: [] } : extraLayersBySide;
 
-    setSavingAppliedMockup(true);
+    if (options?.silent) {
+      if (autoSaveInFlightRef.current) return;
+      autoSaveInFlightRef.current = true;
+    } else {
+      setSavingAppliedMockup(true);
+    }
     try {
-      const defaultName = `${artworkTitle || artworkCode} · ${previewColor.name}`;
-      const finalName = savedMockupName.trim() || defaultName;
+      const defaultName = `${effectiveTitle || effectiveCode} · ${previewColor.name}`;
+      const finalName = options?.overrideTitle ? defaultName : savedMockupName.trim() || defaultName;
       const previewThumbDataUrl = renderMockupPngDataUrl(previewColor.hex, activeSide);
 
       const res = await fetch('/api/admin/product-grid', {
@@ -3386,8 +3414,8 @@ export default function AvaMockupStudio({
             stage,
             name: finalName,
             artworkId,
-            artworkCode,
-            artworkTitle,
+            artworkCode: effectiveCode,
+            artworkTitle: effectiveTitle,
             artworkImageUrl: effectiveArtworkImageUrl,
             supplierId: selectedSupplierId,
             modelId: selectedModelId,
@@ -3417,6 +3445,8 @@ export default function AvaMockupStudio({
         setSavedMockups(data.savedMockups);
         if (data.savedMockup?.id) setSelectedSavedMockupId(data.savedMockup.id);
         setSavedMockupName(finalName);
+        lastSavedIntermediateSigRef.current = currentStageApprovalSignature;
+        setHasUnsavedStageChanges(false);
 
         // Processo jurídico automático APENAS na aprovação da Arte Final (nunca em rascunho Intermediário)
         if (stage === 'final') {
@@ -3434,23 +3464,101 @@ export default function AvaMockupStudio({
           }
         }
 
-        setStatusMsg(
-          data.message ||
-            (stage === 'intermediate'
-              ? `Arte Intermediária "${finalName}" salva (rascunho editável — pronto para continuar depois).`
-              : `Arte Final "${finalName}" aprovada e protocolada no Jurídico com SHA-256.`)
-        );
-      } else {
+        if (options?.silent) {
+          const hhmm = new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+          setStatusMsg(`✓ Arte Intermediária "${effectiveCode || finalName}" salva automaticamente às ${hhmm}.`);
+        } else {
+          setStatusMsg(
+            data.message ||
+              (stage === 'intermediate'
+                ? `Arte Intermediária "${finalName}" salva (rascunho editável — pronto para continuar depois).`
+                : `Arte Final "${finalName}" aprovada e protocolada no Jurídico com SHA-256.`)
+          );
+        }
+      } else if (!options?.silent) {
         setStatusMsg(data.error || `Erro ao salvar ${stageLabel}.`);
       }
     } catch {
-      setStatusMsg(`Erro de conexão ao salvar ${stageLabel}.`);
+      if (!options?.silent) {
+        setStatusMsg(`Erro de conexão ao salvar ${stageLabel}.`);
+      }
     } finally {
-      setSavingAppliedMockup(false);
+      if (options?.silent) {
+        autoSaveInFlightRef.current = false;
+      } else {
+        setSavingAppliedMockup(false);
+      }
     }
   };
 
+  // Mantém referência atualizada para os hooks de Save ao Nomear e Auto-Save (nunca interfere no Undo/Redo)
+  const saveAppliedMockupRef = useRef(handleSaveAppliedMockup);
+  saveAppliedMockupRef.current = handleSaveAppliedMockup;
+
+  // 1. Ao clicar em "Salvar Nome" (novo índice atribuído), grava imediatamente a camisa padrão Dimona em branco na lista de Intermediárias
+  useEffect(() => {
+    const onArtworkNamed = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ code?: string; name?: string }>).detail;
+      if (!detail?.code || !detail?.name) return;
+      void saveAppliedMockupRef.current('intermediate', {
+        allowEmpty: true,
+        silent: true,
+        overrideCode: detail.code,
+        overrideTitle: detail.name,
+      });
+    };
+    window.addEventListener('ava:artwork-named', onArtworkNamed);
+    return () => window.removeEventListener('ava:artwork-named', onArtworkNamed);
+  }, []);
+
+  // 2. Auto-Save silencioso (debounce 4.5s após editar no Palco) — atualiza a Arte Intermediária sem tocar na pilha de Undo/Redo
+  useEffect(() => {
+    const trimmedTitle = (artworkTitle || '').trim();
+    const isNamed =
+      Boolean((artworkCode || '').trim()) &&
+      trimmedTitle.length >= 2 &&
+      !/^sem\s*nome$/i.test(trimmedTitle);
+    if (!isNamed) {
+      setHasUnsavedStageChanges(false);
+      return;
+    }
+    if (skipNextAutoSaveRef.current) {
+      skipNextAutoSaveRef.current = false;
+      lastSavedIntermediateSigRef.current = currentStageApprovalSignature;
+      setHasUnsavedStageChanges(false);
+      return;
+    }
+    if (!lastSavedIntermediateSigRef.current) {
+      lastSavedIntermediateSigRef.current = currentStageApprovalSignature;
+      return;
+    }
+    if (currentStageApprovalSignature === lastSavedIntermediateSigRef.current) {
+      return;
+    }
+
+    setHasUnsavedStageChanges(true);
+    const timer = window.setTimeout(() => {
+      void saveAppliedMockupRef.current('intermediate', {
+        allowEmpty: true,
+        silent: true,
+      });
+    }, 4500);
+    return () => window.clearTimeout(timer);
+  }, [currentStageApprovalSignature, artworkCode, artworkTitle]);
+
+  // 3. Proteção ao sair/recarregar enquanto houver alteração ainda não salva pelo Auto-Save
+  useEffect(() => {
+    if (!hasUnsavedStageChanges) return;
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', onBeforeUnload);
+    return () => window.removeEventListener('beforeunload', onBeforeUnload);
+  }, [hasUnsavedStageChanges]);
+
   const handleRestoreAppliedMockup = (mockupId: string) => {
+    skipNextAutoSaveRef.current = true;
     setSelectedSavedMockupId(mockupId);
     const target = savedMockups.find((m) => m.id === mockupId);
     if (!target) return;

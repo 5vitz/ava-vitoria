@@ -435,6 +435,15 @@ export default function ProductBuilderCard({
               })
             );
           }
+        } else if (!checkOnly && typeof window !== 'undefined') {
+          window.dispatchEvent(
+            new CustomEvent('ava:artwork-named', {
+              detail: {
+                code: String(data.code).toUpperCase(),
+                name: trimmed,
+              },
+            })
+          );
         }
         setIsNameLocked(true);
         setIsRenaming(false);

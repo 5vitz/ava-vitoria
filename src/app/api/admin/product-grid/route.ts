@@ -1320,12 +1320,33 @@ export async function POST(req: NextRequest) {
       const normStage = (m: SavedAppliedMockup): 'intermediate' | 'final' =>
         m.stage === 'intermediate' ? 'intermediate' : 'final';
 
-      // Separa por fase (até 10 Intermediárias + até 10 Finais) sem uma empurrar a outra
+      // Separa por fase (até 10 Intermediárias + até 10 Finais) sem uma empurrar a outra.
+      // Em Intermediárias, cada Obra (artworkCode) mantém 1 único rascunho atualizado in-place (Auto-Save sem duplicatas).
+      const replacedIntermediates =
+        stage === 'intermediate' && newEntry.artworkCode
+          ? current.filter(
+              (m) =>
+                normStage(m) === 'intermediate' &&
+                m.id !== newEntry.id &&
+                (m.artworkCode || '').toUpperCase() === newEntry.artworkCode.toUpperCase()
+            )
+          : [];
+      for (const oldRep of replacedIntermediates) {
+        if (oldRep.previewThumbUrl && oldRep.previewThumbUrl !== newEntry.previewThumbUrl) {
+          await deleteMediaFromStorage(oldRep.previewThumbUrl);
+        }
+      }
+
       const sameStage = current.filter(
         (m) =>
           normStage(m) === stage &&
           m.id !== newEntry.id &&
-          m.name.toLowerCase() !== newEntry.name.toLowerCase()
+          m.name.toLowerCase() !== newEntry.name.toLowerCase() &&
+          !(
+            stage === 'intermediate' &&
+            newEntry.artworkCode &&
+            (m.artworkCode || '').toUpperCase() === newEntry.artworkCode.toUpperCase()
+          )
       );
       const otherStage = current.filter((m) => normStage(m) !== stage);
 
