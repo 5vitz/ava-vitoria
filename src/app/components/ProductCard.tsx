@@ -400,11 +400,12 @@ export default function ProductCard({
                       width: "11px",
                       height: "11px",
                       borderRadius: "50%",
-                      background: resolveVitrineHex(c),
-                      border: isSel ? "1.5px solid #111111" : "1px solid rgba(0,0,0,0.28)",
-                      boxShadow: isSel ? "0 0 0 1.5px #FEFCF5, 0 0 0 3px #111111" : "none",
+                      background: isSel ? resolveVitrineHex(c) : "#D4D4D8",
+                      border: isSel ? "1px solid rgba(0,0,0,0.38)" : "1px solid rgba(0,0,0,0.14)",
+                      boxShadow: "none",
                       padding: 0,
                       cursor: "pointer",
+                      transition: "background-color 0.18s ease",
                     }}
                   />
                 );

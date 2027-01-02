@@ -4960,13 +4960,13 @@ export default function AvaMockupStudio({
                       width: '13px',
                       height: '13px',
                       borderRadius: '50%',
-                      backgroundColor: color.hex,
-                      border: isActive ? '1.5px solid #111111' : '1px solid rgba(0,0,0,0.28)',
-                      boxShadow: isActive ? '0 0 0 1.5px #F5F5F8, 0 0 0 3px #111111' : 'none',
+                      backgroundColor: isActive ? color.hex : '#D4D4D8',
+                      border: isActive ? '1px solid rgba(0,0,0,0.38)' : '1px solid rgba(0,0,0,0.16)',
+                      boxShadow: 'none',
                       padding: 0,
                       cursor: 'pointer',
                       flexShrink: 0,
-                      transition: 'transform 0.15s ease, box-shadow 0.15s ease',
+                      transition: 'background-color 0.15s ease, transform 0.15s ease',
                     }}
                   />
                 );
@@ -5172,7 +5172,7 @@ export default function AvaMockupStudio({
                 <span className={studioStyles.studioAccordionChevron}>
                   {expandedCards.layers ? '▾' : '▸'}
                 </span>
-                2 · Camadas
+                2 · Criar Camadas
               </span>
               <span className={studioStyles.studioAccordionMeta}>
                 {activeSide === 'front' ? 'Frente' : 'Costas'} ·{' '}
