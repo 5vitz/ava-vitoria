@@ -4707,6 +4707,48 @@ export default function AvaMockupStudio({
               {showRedGuide ? 'Ocultar Tracejado' : 'Exibir Tracejado'}
             </button>
 
+            {/* Bolinhas padrão de cor (estilo Vitrine) centralizadas para testar variação no Palco */}
+            <div
+              style={{
+                flex: 1,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: '8px',
+              }}
+              role="group"
+              aria-label="Testar cor da camiseta no Palco"
+            >
+              {modelSpec.colors.map((color) => {
+                const isActive = previewColor.code === color.code;
+                return (
+                  <button
+                    key={color.code}
+                    type="button"
+                    onClick={() => {
+                      setPreviewColor(color);
+                      canvasRef.current?.focus();
+                    }}
+                    title={`Testar cor: ${color.name}`}
+                    aria-label={`Testar cor ${color.name} no Palco`}
+                    aria-pressed={isActive}
+                    style={{
+                      width: '13px',
+                      height: '13px',
+                      borderRadius: '50%',
+                      backgroundColor: color.hex,
+                      border: isActive ? '1.5px solid #111111' : '1px solid rgba(0,0,0,0.28)',
+                      boxShadow: isActive ? '0 0 0 1.5px #F5F5F8, 0 0 0 3px #111111' : 'none',
+                      padding: 0,
+                      cursor: 'pointer',
+                      flexShrink: 0,
+                      transition: 'transform 0.15s ease, box-shadow 0.15s ease',
+                    }}
+                  />
+                );
+              })}
+            </div>
+
             <div className={styles.flexRowStart} style={{ gap: '4px' }}>
               <button
                 type="button"
@@ -4816,7 +4858,7 @@ export default function AvaMockupStudio({
             )}
           </div>
 
-          {/* CARD 2 · PEÇA & MODELO (Fornecedor + Modelo da Peça + Modelo Editorial + Lado + Cores + Tamanhos) */}
+          {/* CARD 2 · PEÇA & MODELO (Fornecedor + Modelo da Peça + Lado + Modelo Editorial) */}
           <div
             className={`${studioStyles.studioAccordionCard} ${
               expandedCards.piece ? studioStyles.studioAccordionCardOpen : ''
@@ -4835,7 +4877,7 @@ export default function AvaMockupStudio({
                 2 · Peça &amp; Modelo
               </span>
               <span className={studioStyles.studioAccordionMeta}>
-                {activeSide === 'front' ? 'Frente' : 'Costas'} · {previewColor.name} ({selectedColorCodes.length})
+                {activeSide === 'front' ? 'Frente' : 'Costas'} · {previewColor.name}
               </span>
             </button>
 
@@ -4934,83 +4976,6 @@ export default function AvaMockupStudio({
                     </div>
                   </div>
                 )}
-
-                {/* 4 · Cores */}
-                <div>
-                  <div className={styles.flexRowBetween} style={{ marginBottom: '5px' }}>
-                    <label className={styles.formLabel} style={{ margin: 0 }}>
-                      Cores
-                    </label>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setSelectedColorCodes(
-                          selectedColorCodes.length === modelSpec.colors.length
-                            ? [previewColor.code]
-                            : modelSpec.colors.map((c) => c.code)
-                        )
-                      }
-                      className={styles.btnSecondary}
-                      style={{ padding: '2px 8px', fontSize: '10.5px' }}
-                    >
-                      {selectedColorCodes.length === modelSpec.colors.length
-                        ? 'Usar só atual'
-                        : `Todas (${modelSpec.colors.length})`}
-                    </button>
-                  </div>
-                  <div className={studioStyles.colorSwatchesRow}>
-                    {modelSpec.colors.map((color) => {
-                      const isSelected = selectedColorCodes.includes(color.code);
-                      const isActivePreview = previewColor.code === color.code;
-                      return (
-                        <button
-                          key={color.code}
-                          type="button"
-                          onClick={() => selectColorSwatch(color)}
-                          className={`${studioStyles.colorSwatchBtn} ${
-                            isSelected || isActivePreview ? studioStyles.colorSwatchBtnActive : ''
-                          }`}
-                          title={
-                            isSelected
-                              ? `Clique para desmarcar ${color.name} (mantém ao menos 1 cor)`
-                              : `Clique para incluir e vestir ${color.name}`
-                          }
-                        >
-                          <span
-                            className={studioStyles.colorDot}
-                            style={{
-                              backgroundColor: color.hex,
-                              boxShadow: isActivePreview ? '0 0 0 2px #991B1B' : undefined,
-                            }}
-                          />
-                          {color.name}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                {/* 5 · Tamanhos */}
-                <div>
-                  <label className={styles.formLabel}>Tamanhos</label>
-                  <div className={studioStyles.sizeChipsRow}>
-                    {modelSpec.sizes.map((size) => {
-                      const isSelected = selectedSizes.includes(size);
-                      return (
-                        <button
-                          key={size}
-                          type="button"
-                          onClick={() => toggleSizeSelection(size)}
-                          className={`${studioStyles.sizeChipBtn} ${
-                            isSelected ? studioStyles.sizeChipBtnActive : ''
-                          }`}
-                        >
-                          {size}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
               </div>
             )}
           </div>
@@ -5685,6 +5650,83 @@ export default function AvaMockupStudio({
                     >
                       Frente e Costas
                     </button>
+                  </div>
+                </div>
+
+                {/* Cores da Grade */}
+                <div>
+                  <div className={styles.flexRowBetween} style={{ marginBottom: '5px' }}>
+                    <label className={styles.formLabel} style={{ margin: 0 }}>
+                      Cores da Grade
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setSelectedColorCodes(
+                          selectedColorCodes.length === modelSpec.colors.length
+                            ? [previewColor.code]
+                            : modelSpec.colors.map((c) => c.code)
+                        )
+                      }
+                      className={styles.btnSecondary}
+                      style={{ padding: '2px 8px', fontSize: '10.5px' }}
+                    >
+                      {selectedColorCodes.length === modelSpec.colors.length
+                        ? 'Usar só atual'
+                        : `Todas (${modelSpec.colors.length})`}
+                    </button>
+                  </div>
+                  <div className={studioStyles.colorSwatchesRow}>
+                    {modelSpec.colors.map((color) => {
+                      const isSelected = selectedColorCodes.includes(color.code);
+                      const isActivePreview = previewColor.code === color.code;
+                      return (
+                        <button
+                          key={color.code}
+                          type="button"
+                          onClick={() => selectColorSwatch(color)}
+                          className={`${studioStyles.colorSwatchBtn} ${
+                            isSelected || isActivePreview ? studioStyles.colorSwatchBtnActive : ''
+                          }`}
+                          title={
+                            isSelected
+                              ? `Clique para desmarcar ${color.name} (mantém ao menos 1 cor)`
+                              : `Clique para incluir e vestir ${color.name}`
+                          }
+                        >
+                          <span
+                            className={studioStyles.colorDot}
+                            style={{
+                              backgroundColor: color.hex,
+                              boxShadow: isActivePreview ? '0 0 0 2px #991B1B' : undefined,
+                            }}
+                          />
+                          {color.name}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Tamanhos da Grade */}
+                <div>
+                  <label className={styles.formLabel}>Tamanhos da Grade</label>
+                  <div className={studioStyles.sizeChipsRow}>
+                    {modelSpec.sizes.map((size) => {
+                      const isSelected = selectedSizes.includes(size);
+                      return (
+                        <button
+                          key={size}
+                          type="button"
+                          onClick={() => toggleSizeSelection(size)}
+                          className={`${studioStyles.sizeChipBtn} ${
+                            isSelected ? studioStyles.sizeChipBtnActive : ''
+                          }`}
+                        >
+                          {size}
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
 
