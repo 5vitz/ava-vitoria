@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useRef, useState, useCallback } from 'react';
+import Link from 'next/link';
 import styles from '../admin-cockpit.module.css';
 import studioStyles from './marketing-studio.module.css';
 import { DIMONA_CATALOG_ITEMS } from '@/lib/workflowState';
@@ -3546,16 +3547,16 @@ export default function AvaMockupStudio({
     return () => window.clearTimeout(timer);
   }, [currentStageApprovalSignature, artworkCode, artworkTitle]);
 
-  // 3. Proteção ao sair/recarregar enquanto houver alteração ainda não salva pelo Auto-Save
+  // 3. Proteção ao sair/recarregar enquanto houver alteração não salva ou geração de Grade em andamento
   useEffect(() => {
-    if (!hasUnsavedStageChanges) return;
+    if (!hasUnsavedStageChanges && !savingGrid) return;
     const onBeforeUnload = (e: BeforeUnloadEvent) => {
       e.preventDefault();
       e.returnValue = '';
     };
     window.addEventListener('beforeunload', onBeforeUnload);
     return () => window.removeEventListener('beforeunload', onBeforeUnload);
-  }, [hasUnsavedStageChanges]);
+  }, [hasUnsavedStageChanges, savingGrid]);
 
   const handleRestoreAppliedMockup = (mockupId: string) => {
     skipNextAutoSaveRef.current = true;
@@ -4265,21 +4266,47 @@ export default function AvaMockupStudio({
     prefix: string,
     folder?: string
   ): Promise<string> => {
-    const res = await fetch('/api/admin/product-grid', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        action: 'UPLOAD_MEDIA',
-        dataUrl,
-        prefix,
-        ...(folder ? { folder } : {}),
-      }),
-    });
-    const data = await res.json();
-    if (!data.success || !data.url) {
-      throw new Error(data.error || 'Falha ao salvar mídia pública.');
+    let lastError = 'Falha ao salvar mídia pública.';
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      try {
+        const res = await fetch('/api/admin/product-grid', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            action: 'UPLOAD_MEDIA',
+            dataUrl,
+            prefix,
+            ...(folder ? { folder } : {}),
+          }),
+        });
+        if (!res.ok) {
+          lastError = `HTTP ${res.status} ao enviar ${prefix}`;
+          if (attempt < 3) {
+            await new Promise((r) => setTimeout(r, 800 * attempt));
+            continue;
+          }
+          throw new Error(lastError);
+        }
+        const data = await res.json();
+        if (!data.success || !data.url) {
+          lastError = data.error || `Falha ao salvar ${prefix}.`;
+          if (attempt < 3) {
+            await new Promise((r) => setTimeout(r, 800 * attempt));
+            continue;
+          }
+          throw new Error(lastError);
+        }
+        return data.url;
+      } catch (err: any) {
+        lastError = err?.message || lastError;
+        if (attempt < 3) {
+          await new Promise((r) => setTimeout(r, 800 * attempt));
+          continue;
+        }
+        throw new Error(lastError);
+      }
     }
-    return data.url;
+    throw new Error(lastError);
   };
 
   const handleApplyToMixAndSaveGrid = async () => {
@@ -4385,7 +4412,11 @@ export default function AvaMockupStudio({
       const newGridItems: ProductGridItem[] = [];
       const now = new Date().toISOString();
 
-      for (const color of chosenColors) {
+      for (let colorIdx = 0; colorIdx < chosenColors.length; colorIdx++) {
+        const color = chosenColors[colorIdx];
+        setStatusMsg(
+          `Gerando Grade no R2 — Cor ${colorIdx + 1}/${chosenColors.length} (${color.name})... aguarde concluir.`
+        );
         await ensureEditorialAssetLoaded(color.code, 'front');
         if (hasBackAnything) {
           await ensureEditorialAssetLoaded(color.code, 'back');
@@ -4517,7 +4548,11 @@ export default function AvaMockupStudio({
       setStatusMsg(msg);
       onGridSaved(saveData.items || [], msg);
     } catch (err: any) {
-      setStatusMsg(err?.message || 'Erro ao gerar Mockups e Grade.');
+      const errMsg = err?.message || 'Erro ao gerar Mockups e Grade.';
+      setStatusMsg(`Erro na Grade: ${errMsg}`);
+      if (typeof window !== 'undefined') {
+        window.alert(`Não foi possível concluir a geração da Grade:\n\n${errMsg}\n\nTente clicar em "Gerar Grade" novamente.`);
+      }
     } finally {
       setSavingGrid(false);
     }
@@ -5994,12 +6029,14 @@ export default function AvaMockupStudio({
                   </button>
                 </div>
 
-                {/* DOWNLOADS AVULSOS DO PALCO */}
+                {/* DOWNLOADS AVULSOS DO PALCO + ATALHO DIRETO PARA A BIBLIOTECA */}
                 <div
                   style={{
                     borderTop: '1px solid rgba(0,0,0,0.08)',
                     paddingTop: '8px',
                     display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
                     flexWrap: 'wrap',
                     gap: '6px',
                   }}
@@ -6035,6 +6072,25 @@ export default function AvaMockupStudio({
                       Baixar Artístico ({stageAspect === '9:16' ? '3:4' : '1:1'})
                     </button>
                   )}
+
+                  <Link
+                    href="/admin/media"
+                    onClick={(e) => {
+                      if (savingGrid) {
+                        e.preventDefault();
+                        window.alert('Aguarde terminar a geração da Grade antes de sair para a Biblioteca.');
+                      }
+                    }}
+                    className={studioStyles.studioChipBtn}
+                    style={{
+                      textDecoration: 'none',
+                      opacity: savingGrid ? 0.45 : 1,
+                      cursor: savingGrid ? 'not-allowed' : 'pointer',
+                    }}
+                    title="Abrir Biblioteca de Mídias (/admin/media)"
+                  >
+                    Ir para Biblioteca →
+                  </Link>
                 </div>
               </div>
             )}

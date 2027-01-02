@@ -116,35 +116,38 @@ export default function ProducaoPage() {
   };
 
   const fetchData = useCallback(async () => {
-    try {
-      const [wfRes, gridRes, skuRes, blingRes] = await Promise.all([
-        fetch('/api/admin/workflow', { cache: 'no-store' }),
-        fetch('/api/admin/product-grid', { cache: 'no-store' }),
-        fetch('/api/admin/dimona-skus', { cache: 'no-store' }),
-        fetch('/api/bling/auth?action=status', { cache: 'no-store' }),
-      ]);
-      const wfData = await wfRes.json();
-      if (wfData.success && wfData.state) {
-        setWfState(wfData.state);
+    const safeJson = async (url: string) => {
+      try {
+        const res = await fetch(url, { cache: 'no-store' });
+        if (!res.ok) return null;
+        return await res.json();
+      } catch {
+        return null;
       }
-      const gridData = await gridRes.json();
-      if (gridData.success && Array.isArray(gridData.items)) {
-        setGridItems(gridData.items);
-      }
-      const skuData = await skuRes.json();
-      if (skuData.success) {
-        if (skuData.status) setSkuStatus(skuData.status);
-        if (skuData.table) setRuntimeDimonaSkuTable(skuData.table);
-      }
-      const blingData = await blingRes.json();
-      if (blingData.success && blingData.status) {
-        setBlingStatus({
-          connected: Boolean(blingData.status.connected),
-          companyName: blingData.status.companyName || null,
-        });
-      }
-    } catch {
-      // Silencioso
+    };
+
+    const [wfData, gridData, skuData, blingData] = await Promise.all([
+      safeJson('/api/admin/workflow'),
+      safeJson('/api/admin/product-grid'),
+      safeJson('/api/admin/dimona-skus'),
+      safeJson('/api/bling/auth?action=status'),
+    ]);
+
+    if (wfData?.success && wfData.state) {
+      setWfState(wfData.state);
+    }
+    if (gridData?.success && Array.isArray(gridData.items)) {
+      setGridItems(gridData.items);
+    }
+    if (skuData?.success) {
+      if (skuData.status) setSkuStatus(skuData.status);
+      if (skuData.table) setRuntimeDimonaSkuTable(skuData.table);
+    }
+    if (blingData?.success && blingData.status) {
+      setBlingStatus({
+        connected: Boolean(blingData.status.connected),
+        companyName: blingData.status.companyName || null,
+      });
     }
   }, []);
 
