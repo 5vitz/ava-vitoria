@@ -156,24 +156,20 @@ export default function AvaMockupStudio({
   const [studioMode, setStudioMode] = useState<StudioMode>('technical');
   // Controle explícito de lados na aprovação/Grade: Só Frente vs. Frente e Costas
   const [printSidesMode, setPrintSidesMode] = useState<'front_only' | 'front_and_back'>('front_only');
-  // Cards expansíveis da lateral do Palco (regra geral: sempre iniciam recolhidos · abertura livre · 6 Cards)
+  // Cards expansíveis da lateral do Palco (regra geral: sempre iniciam recolhidos · abertura livre · 4 Cards)
   const [expandedCards, setExpandedCards] = useState<{
     identity: boolean;
-    piece: boolean;
     layers: boolean;
     appearance: boolean;
-    physics: boolean;
     grade: boolean;
   }>({
     identity: false,
-    piece: false,
     layers: false,
     appearance: false,
-    physics: false,
     grade: false,
   });
   const toggleStudioCard = useCallback(
-    (cardKey: 'identity' | 'piece' | 'layers' | 'appearance' | 'physics' | 'grade') => {
+    (cardKey: 'identity' | 'layers' | 'appearance' | 'grade') => {
       setExpandedCards((prev) => ({ ...prev, [cardKey]: !prev[cardKey] }));
     },
     []
@@ -188,7 +184,7 @@ export default function AvaMockupStudio({
     const trimmed = (artworkTitle || '').trim();
     if (trimmed.length < 2 || /^sem\s*nome$/i.test(trimmed)) {
       window.alert(
-        'Nomeie a Obra no Card "1 · Obra & Identidade" antes de importar imagens ou adicionar camadas no Palco.'
+        'Nomeie a Obra no Card "1 · Nome & Modelo" antes de importar imagens ou adicionar camadas no Palco.'
       );
       setExpandedCards((prev) => ({ ...prev, identity: true }));
       onRequireArtworkName?.();
@@ -4535,7 +4531,7 @@ export default function AvaMockupStudio({
           gridTemplateColumns: '560px minmax(280px, 1fr)',
         }}
       >
-        {/* Palco Canvas com Retângulo Vermelho + Drag & Drop da Logo + Zoom 100% (540px) a 400% (passo +60%) */}
+        {/* Palco Canvas com Retângulo Vermelho + Chaveador F / C no Mockup + Drag & Drop da Logo + Zoom 100% a 400% */}
         <div
           className={studioStyles.studioCanvasStage}
           style={{
@@ -4544,18 +4540,90 @@ export default function AvaMockupStudio({
             overflowX: 'auto',
           }}
         >
-          <div
-            ref={stageScrollRef}
-            style={{
-              width: '100%',
-              maxWidth: '100%',
-              maxHeight: zoomLevel > 1 ? '660px' : undefined,
-              overflow: 'auto',
-              borderRadius: '2px',
-              background: '#F7F7FA',
-            }}
-            title="Clique na Arte ou na Logo e use as setas do teclado para ajuste fino. Arraste uma Logo para dentro do tracejado vermelho."
-          >
+          <div style={{ position: 'relative', width: '100%', maxWidth: '100%' }}>
+            {/* Caixinhas F / C direto no Mockup para chavear Frente e Costas em 1 clique */}
+            <div
+              style={{
+                position: 'absolute',
+                top: '10px',
+                left: '10px',
+                zIndex: 15,
+                display: 'inline-flex',
+                gap: '4px',
+              }}
+              role="group"
+              aria-label="Alternar Frente e Costas"
+            >
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveSide('front');
+                  canvasRef.current?.focus();
+                }}
+                title="Frente"
+                aria-label="Frente"
+                aria-pressed={activeSide === 'front'}
+                className={`${studioStyles.studioChipBtn} ${
+                  activeSide === 'front' ? studioStyles.studioChipBtnActive : ''
+                }`}
+                style={{
+                  width: '28px',
+                  height: '28px',
+                  padding: 0,
+                  justifyContent: 'center',
+                  fontSize: '12px',
+                  fontWeight: 700,
+                  background:
+                    activeSide === 'front'
+                      ? 'rgba(220, 38, 38, 0.14)'
+                      : 'rgba(255, 255, 255, 0.88)',
+                  backdropFilter: 'blur(6px)',
+                }}
+              >
+                F
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveSide('back');
+                  canvasRef.current?.focus();
+                }}
+                title="Costas"
+                aria-label="Costas"
+                aria-pressed={activeSide === 'back'}
+                className={`${studioStyles.studioChipBtn} ${
+                  activeSide === 'back' ? studioStyles.studioChipBtnActive : ''
+                }`}
+                style={{
+                  width: '28px',
+                  height: '28px',
+                  padding: 0,
+                  justifyContent: 'center',
+                  fontSize: '12px',
+                  fontWeight: 700,
+                  background:
+                    activeSide === 'back'
+                      ? 'rgba(220, 38, 38, 0.14)'
+                      : 'rgba(255, 255, 255, 0.88)',
+                  backdropFilter: 'blur(6px)',
+                }}
+              >
+                C
+              </button>
+            </div>
+
+            <div
+              ref={stageScrollRef}
+              style={{
+                width: '100%',
+                maxWidth: '100%',
+                maxHeight: zoomLevel > 1 ? '660px' : undefined,
+                overflow: 'auto',
+                borderRadius: '2px',
+                background: '#F7F7FA',
+              }}
+              title="Clique na Arte ou na Logo e use as setas do teclado para ajuste fino. Arraste uma Logo para dentro do tracejado vermelho."
+            >
             <canvas
               ref={canvasRef}
               width={CANVAS_W * CANVAS_DPR}
@@ -4692,6 +4760,7 @@ export default function AvaMockupStudio({
                 }
               }}
             />
+            </div>
           </div>
 
           <div className={styles.flexRowBetween} style={{ width: '100%', gap: '6px' }}>
@@ -4804,10 +4873,10 @@ export default function AvaMockupStudio({
           </span>
         </div>
 
-        {/* Área das Propriedades do AvaMockupStudio — 6 Cards Expansíveis (Estilo Cockpit · Centralizados · Início Recolhido) */}
+        {/* Área das Propriedades do AvaMockupStudio — 4 Cards Expansíveis (Estilo Cockpit · Centralizados · Início Recolhido) */}
         <div className={studioStyles.studioControls}>
           <div className={studioStyles.studioAccordionStack}>
-          {/* CARD 1 · OBRA & IDENTIDADE (Índice + Nome + Salvar/Renomear + Rascunho + Nova Obra + Salvas) */}
+          {/* CARD 1 · NOME & MODELO (Índice + Nome + Salvar/Renomear + Rascunho + Fornecedor + Modelo) */}
           <div
             className={`${studioStyles.studioAccordionCard} ${
               expandedCards.identity ? studioStyles.studioAccordionCardOpen : ''
@@ -4823,7 +4892,7 @@ export default function AvaMockupStudio({
                 <span className={studioStyles.studioAccordionChevron}>
                   {expandedCards.identity ? '▾' : '▸'}
                 </span>
-                1 · Obra &amp; Identidade
+                1 · Nome &amp; Modelo
               </span>
               <span className={studioStyles.studioAccordionMeta}>
                 {artworkCode ? `${artworkCode} · ` : ''}
@@ -4854,37 +4923,15 @@ export default function AvaMockupStudio({
                     {savingAppliedMockup ? 'Salvando...' : 'Salvar Rascunho'}
                   </button>
                 </div>
-              </div>
-            )}
-          </div>
 
-          {/* CARD 2 · PEÇA & MODELO (Fornecedor + Modelo da Peça + Lado + Modelo Editorial) */}
-          <div
-            className={`${studioStyles.studioAccordionCard} ${
-              expandedCards.piece ? studioStyles.studioAccordionCardOpen : ''
-            }`}
-          >
-            <button
-              type="button"
-              onClick={() => toggleStudioCard('piece')}
-              aria-expanded={expandedCards.piece}
-              className={studioStyles.studioAccordionHeader}
-            >
-              <span className={studioStyles.studioAccordionTitle}>
-                <span className={studioStyles.studioAccordionChevron}>
-                  {expandedCards.piece ? '▾' : '▸'}
-                </span>
-                2 · Peça &amp; Modelo
-              </span>
-              <span className={studioStyles.studioAccordionMeta}>
-                {activeSide === 'front' ? 'Frente' : 'Costas'} · {previewColor.name}
-              </span>
-            </button>
-
-            {expandedCards.piece && (
-              <div className={studioStyles.studioAccordionBody}>
-                {/* 1 · Fornecedor & Modelo da Peça (topo da lista) */}
-                <div className={styles.autoGridSmall}>
+                {/* Fornecedor & Modelo da Peça */}
+                <div
+                  className={styles.autoGridSmall}
+                  style={{
+                    borderTop: '1px solid rgba(0,0,0,0.08)',
+                    paddingTop: '8px',
+                  }}
+                >
                   <div>
                     <label className={styles.formLabel}>Fornecedor</label>
                     <select
@@ -4916,32 +4963,10 @@ export default function AvaMockupStudio({
                   </div>
                 </div>
 
-                {/* 2 · Frente e Costas alinhados à esquerda (sem título) */}
-                <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                  <button
-                    type="button"
-                    onClick={() => setActiveSide('front')}
-                    className={`${studioStyles.studioChipBtn} ${
-                      activeSide === 'front' ? studioStyles.studioChipBtnActive : ''
-                    }`}
-                  >
-                    Frente {placement.front.enabled || logoLayers.front || extraLayersBySide.front.length > 0 ? '✓' : ''}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setActiveSide('back')}
-                    className={`${studioStyles.studioChipBtn} ${
-                      activeSide === 'back' ? studioStyles.studioChipBtnActive : ''
-                    }`}
-                  >
-                    Costas {placement.back.enabled || logoLayers.back || extraLayersBySide.back.length > 0 ? '✓' : ''}
-                  </button>
-                </div>
-
-                {/* 3 · Modelo (Editorial — exclusivo do Modo Artístico) */}
+                {/* Modelo Editorial (exclusivo do Modo Artístico) */}
                 {studioMode === 'artistic' && (
                   <div>
-                    <label className={styles.formLabel}>Modelo</label>
+                    <label className={styles.formLabel}>Modelo Editorial</label>
                     <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
                       {EDITORIAL_MODEL_PRESETS.map((preset) => {
                         const isActive = selectedEditorialModelId === preset.id;
@@ -4980,7 +5005,7 @@ export default function AvaMockupStudio({
             )}
           </div>
 
-          {/* CARD 2 · CAMADAS (Pilha Photoshop + Unificar / Desunificar + Inspetor de Texto) */}
+          {/* CARD 2 · CAMADAS (Pilha Photoshop + Frente/Costas + Multi-Seleção + Limpar Palco) */}
           <div
             className={`${studioStyles.studioAccordionCard} ${
               expandedCards.layers ? studioStyles.studioAccordionCardOpen : ''
@@ -4996,7 +5021,7 @@ export default function AvaMockupStudio({
                 <span className={studioStyles.studioAccordionChevron}>
                   {expandedCards.layers ? '▾' : '▸'}
                 </span>
-                3 · Camadas
+                2 · Camadas
               </span>
               <span className={studioStyles.studioAccordionMeta}>
                 {activeSide === 'front' ? 'Frente' : 'Costas'} ·{' '}
@@ -5223,7 +5248,7 @@ export default function AvaMockupStudio({
                     <span className={studioStyles.studioAccordionChevron}>
                       {expandedCards.appearance ? '▾' : '▸'}
                     </span>
-                    4 · Editar Camada
+                    3 · Editar Camada
                   </span>
                   <span
                     style={{
@@ -5520,86 +5545,79 @@ export default function AvaMockupStudio({
                         {aiTreatmentSlot}
                       </div>
                     )}
+
+                    {/* Física do Tecido (incorporada em 3 · Editar Camada — atua no Modo Artístico) */}
+                    <div
+                      style={{
+                        borderTop: '1px solid rgba(0,0,0,0.08)',
+                        paddingTop: '8px',
+                        marginTop: '4px',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: '8px',
+                      }}
+                    >
+                      <div className={styles.flexRowBetween}>
+                        <span style={{ fontSize: '10.5px', fontWeight: 700, color: '#27272A', textTransform: 'uppercase' }}>
+                          Física do Tecido
+                        </span>
+                        <span style={{ fontSize: '10px', color: '#71717A' }}>
+                          {studioMode === 'artistic' ? 'Ativa' : 'Atua no Artístico'}
+                        </span>
+                      </div>
+                      <div>
+                        <div className={styles.flexRowBetween} style={{ marginBottom: '2px' }}>
+                          <span style={{ fontSize: '10.5px', fontWeight: 600, color: '#27272A' }}>Dobra / Relevo</span>
+                          <span style={{ fontSize: '10.5px', fontWeight: 600, color: '#52525B' }}>{displacementStrength}%</span>
+                        </div>
+                        <input
+                          type="range"
+                          min={0}
+                          max={100}
+                          step={1}
+                          value={displacementStrength}
+                          onChange={(e) => setDisplacementStrength(Number(e.target.value))}
+                          className={styles.rangeSlider}
+                        />
+                      </div>
+                      <div>
+                        <div className={styles.flexRowBetween} style={{ marginBottom: '2px' }}>
+                          <span style={{ fontSize: '10.5px', fontWeight: 600, color: '#27272A' }}>Luz &amp; Sombra do Tecido</span>
+                          <span style={{ fontSize: '10.5px', fontWeight: 600, color: '#52525B' }}>{fabricShading}%</span>
+                        </div>
+                        <input
+                          type="range"
+                          min={0}
+                          max={100}
+                          step={1}
+                          value={fabricShading}
+                          onChange={(e) => setFabricShading(Number(e.target.value))}
+                          className={styles.rangeSlider}
+                        />
+                      </div>
+                      <div>
+                        <div className={styles.flexRowBetween} style={{ marginBottom: '2px' }}>
+                          <span style={{ fontSize: '10.5px', fontWeight: 600, color: '#27272A' }}>Absorção da Tinta</span>
+                          <span style={{ fontSize: '10.5px', fontWeight: 600, color: '#52525B' }}>{inkOpacity}%</span>
+                        </div>
+                        <input
+                          type="range"
+                          min={70}
+                          max={100}
+                          step={1}
+                          value={inkOpacity}
+                          onChange={(e) => setInkOpacity(Number(e.target.value))}
+                          className={styles.rangeSlider}
+                        />
+                      </div>
+                    </div>
                   </div>
                 )}
               </div>
             );
           })()}
 
-          {/* CARD 4 · FÍSICA DO TECIDO (Global da malha — visível nos dois modos; atua no Artístico mantendo o Técnico limpo) */}
-          <div
-            className={`${studioStyles.studioAccordionCard} ${
-              expandedCards.physics ? studioStyles.studioAccordionCardOpen : ''
-            }`}
-          >
-            <button
-              type="button"
-              onClick={() => toggleStudioCard('physics')}
-              aria-expanded={expandedCards.physics}
-              className={studioStyles.studioAccordionHeader}
-            >
-              <span className={studioStyles.studioAccordionTitle}>
-                <span className={studioStyles.studioAccordionChevron}>
-                  {expandedCards.physics ? '▾' : '▸'}
-                </span>
-                5 · Física do Tecido
-              </span>
-              <span className={studioStyles.studioAccordionMeta}>
-                {studioMode === 'artistic' ? 'Ativa' : 'Atua no Artístico'}
-              </span>
-            </button>
-
-            {expandedCards.physics && (
-              <div className={studioStyles.studioAccordionBody}>
-                <div>
-                  <div className={styles.flexRowBetween} style={{ marginBottom: '2px' }}>
-                    <span style={{ fontSize: '10.5px', fontWeight: 600, color: '#27272A' }}>Dobra / Relevo</span>
-                    <span style={{ fontSize: '10.5px', fontWeight: 600, color: '#52525B' }}>{displacementStrength}%</span>
-                  </div>
-                  <input
-                    type="range"
-                    min={0}
-                    max={100}
-                    step={1}
-                    value={displacementStrength}
-                    onChange={(e) => setDisplacementStrength(Number(e.target.value))}
-                    className={styles.rangeSlider}
-                  />
-                </div>
-                <div>
-                  <div className={styles.flexRowBetween} style={{ marginBottom: '2px' }}>
-                    <span style={{ fontSize: '10.5px', fontWeight: 600, color: '#27272A' }}>Luz &amp; Sombra do Tecido</span>
-                    <span style={{ fontSize: '10.5px', fontWeight: 600, color: '#52525B' }}>{fabricShading}%</span>
-                  </div>
-                  <input
-                    type="range"
-                    min={0}
-                    max={100}
-                    step={1}
-                    value={fabricShading}
-                    onChange={(e) => setFabricShading(Number(e.target.value))}
-                    className={styles.rangeSlider}
-                  />
-                </div>
-                <div>
-                  <div className={styles.flexRowBetween} style={{ marginBottom: '2px' }}>
-                    <span style={{ fontSize: '10.5px', fontWeight: 600, color: '#27272A' }}>Absorção da Tinta</span>
-                    <span style={{ fontSize: '10.5px', fontWeight: 600, color: '#52525B' }}>{inkOpacity}%</span>
-                  </div>
-                  <input
-                    type="range"
-                    min={70}
-                    max={100}
-                    step={1}
-                    value={inkOpacity}
-                    onChange={(e) => setInkOpacity(Number(e.target.value))}
-                    className={styles.rangeSlider}
-                  />
-                </div>
-              </div>
-            )}
-          </div>
-          {/* CARD 6 · GERAR GRADE (Linha de Montagem em 2 Passos: Passo 1 Aprovar Arte Final SHA-256 -> Passo 2 Gerar Grade + Downloads Avulsos) */}
+          {/* CARD 4 · GERAR GRADE (Linha de Montagem em 2 Passos: Passo 1 Aprovar Arte Final SHA-256 -> Passo 2 Gerar Grade + Downloads Avulsos) */}
           <div
             className={`${studioStyles.studioAccordionCard} ${
               expandedCards.grade ? studioStyles.studioAccordionCardOpen : ''
@@ -5615,7 +5633,7 @@ export default function AvaMockupStudio({
                 <span className={studioStyles.studioAccordionChevron}>
                   {expandedCards.grade ? '▾' : '▸'}
                 </span>
-                6 · Gerar Grade
+                4 · Gerar Grade
               </span>
               <span className={studioStyles.studioAccordionMeta}>
                 {printSidesMode === 'front_and_back' ? 'Frente e Costas' : 'Só Frente'} · {totalVariationsPreview} var.

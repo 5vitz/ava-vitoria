@@ -30,6 +30,7 @@ interface LayerPanelProps {
   clearStageDisabled?: boolean;
   beforeImportCheck?: () => boolean;
   extraCreationActions?: React.ReactNode;
+  footerLeftSlot?: React.ReactNode;
   embedded?: boolean;
 }
 
@@ -57,6 +58,7 @@ export default function LayerPanel({
   clearStageDisabled = false,
   beforeImportCheck,
   extraCreationActions,
+  footerLeftSlot,
   embedded = false,
 }: LayerPanelProps) {
   const [renamingId, setRenamingId] = React.useState<string | null>(null);
@@ -458,8 +460,8 @@ export default function LayerPanel({
         </span>
       )}
 
-      {/* Rodapé de Ações das Camadas (Agrupar / Selecionar Todas · Limpar Palco) */}
-      {(visualStack.length >= 2 || onClearStage) && (
+      {/* Rodapé de Ações das Camadas (Frente / Costas + Selecionar Todas · Limpar Palco) */}
+      {(footerLeftSlot || visualStack.length >= 2 || onClearStage) && (
         <div
           style={{
             borderTop: '1px solid rgba(0,0,0,0.08)',
@@ -472,6 +474,7 @@ export default function LayerPanel({
           }}
         >
           <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+            {footerLeftSlot}
             {visualStack.length >= 2 && onToggleCheckAll && (
               <button
                 type="button"
