@@ -41,8 +41,6 @@ import {
   rasterizeImageLayer,
   rasterizeTextLayer,
 } from '@/lib/studio/layerRenderer';
-
-import SavedMockupsTray from './studio/SavedMockupsTray';
 import {
   upscaleImageTo300DpiDataUrl,
   extractTransparentPngOnCanvas,
@@ -178,6 +176,7 @@ export default function AvaMockupStudio({
     null | 'remove_bg_ai' | 'smooth_edges' | 'bw_high_contrast' | 'upscale_300dpi'
   >(null);
   const [finalApprovedSignature, setFinalApprovedSignature] = useState<string | null>(null);
+  const [showIntermediatePicker, setShowIntermediatePicker] = useState(false);
 
   // Gate de Nome Obrigatório: impede importar imagem ou adicionar camada antes de nomear a Obra
   const ensureObraNamedBeforeImport = useCallback((): boolean => {
@@ -5611,6 +5610,140 @@ export default function AvaMockupStudio({
                         />
                       </div>
                     </div>
+
+                    {/* Salvar / Recuperar Arte Intermediária (salva estado completo antes de gerar a Grade) */}
+                    {(() => {
+                      const intermediateList = savedMockups.filter((m) => m.stage === 'intermediate');
+                      return (
+                        <div
+                          style={{
+                            borderTop: '1px solid rgba(0,0,0,0.08)',
+                            paddingTop: '8px',
+                            marginTop: '4px',
+                            display: 'flex',
+                            flexDirection: 'column',
+                            gap: '8px',
+                          }}
+                        >
+                          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+                            <button
+                              type="button"
+                              disabled={savingAppliedMockup || savingGrid || !hasAnyStageContent}
+                              onClick={() => void handleSaveAppliedMockup('intermediate')}
+                              className={studioStyles.studioChipBtn}
+                              title="Salva o estado completo da arte (todas as camadas e ajustes) para continuar depois antes de gerar a Grade"
+                            >
+                              {savingAppliedMockup ? 'Salvando...' : 'Salvar Arte Intermediária'}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setShowIntermediatePicker((v) => !v)}
+                              className={`${studioStyles.studioChipBtn} ${
+                                showIntermediatePicker ? studioStyles.studioChipBtnActive : ''
+                              }`}
+                              title="Abre a lista de Artes Intermediárias salvas para continuar no Palco"
+                            >
+                              Recuperar Arte Intermediária ({intermediateList.length})
+                            </button>
+                          </div>
+
+                          {showIntermediatePicker && (
+                            <div
+                              style={{
+                                display: 'flex',
+                                flexDirection: 'column',
+                                gap: '6px',
+                                padding: '8px',
+                                background: '#FFFFFF',
+                                border: '1px solid rgba(0,0,0,0.10)',
+                                borderRadius: '3px',
+                              }}
+                            >
+                              {intermediateList.length === 0 ? (
+                                <span style={{ fontSize: '11px', color: '#71717A' }}>
+                                  Nenhuma Arte Intermediária salva ainda.
+                                </span>
+                              ) : (
+                                intermediateList.slice(0, 10).map((m) => {
+                                  const isActive = selectedSavedMockupId === m.id;
+                                  const savedDate = new Date(m.savedAt).toLocaleString('pt-BR', {
+                                    day: '2-digit',
+                                    month: '2-digit',
+                                    hour: '2-digit',
+                                    minute: '2-digit',
+                                  });
+                                  return (
+                                    <div
+                                      key={m.id}
+                                      style={{
+                                        display: 'flex',
+                                        alignItems: 'center',
+                                        justifyContent: 'space-between',
+                                        gap: '8px',
+                                        flexWrap: 'wrap',
+                                        padding: '6px 8px',
+                                        borderRadius: '3px',
+                                        background: isActive ? 'rgba(220, 38, 38, 0.06)' : '#F5F5F8',
+                                        border: isActive
+                                          ? '1px solid rgba(220, 38, 38, 0.40)'
+                                          : '1px solid rgba(0,0,0,0.08)',
+                                      }}
+                                    >
+                                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0 }}>
+                                        {m.previewThumbUrl && (
+                                          <img
+                                            src={m.previewThumbUrl}
+                                            alt={m.name}
+                                            style={{
+                                              width: '28px',
+                                              height: '34px',
+                                              objectFit: 'contain',
+                                              borderRadius: '2px',
+                                              border: '1px solid rgba(0,0,0,0.12)',
+                                              background: '#FFFFFF',
+                                              flexShrink: 0,
+                                            }}
+                                          />
+                                        )}
+                                        <div style={{ display: 'flex', flexDirection: 'column', gap: '1px' }}>
+                                          <span style={{ fontSize: '11.5px', fontWeight: 700, color: '#1D1D1F' }}>
+                                            {m.name}
+                                          </span>
+                                          <span style={{ fontSize: '10.5px', color: '#52525B' }}>
+                                            {m.artworkCode} · {m.previewColorName} · {savedDate}
+                                          </span>
+                                        </div>
+                                      </div>
+
+                                      <div style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            handleRestoreAppliedMockup(m.id);
+                                            setShowIntermediatePicker(false);
+                                          }}
+                                          className={studioStyles.studioChipBtn}
+                                        >
+                                          Continuar no Palco
+                                        </button>
+                                        <button
+                                          type="button"
+                                          onClick={() => handleDeleteAppliedMockup(m.id)}
+                                          className={studioStyles.studioChipBtn}
+                                          style={{ color: '#991B1B', borderColor: 'rgba(220, 38, 38, 0.35)' }}
+                                        >
+                                          Excluir
+                                        </button>
+                                      </div>
+                                    </div>
+                                  );
+                                })
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })()}
                   </div>
                 )}
               </div>
@@ -5891,17 +6024,6 @@ export default function AvaMockupStudio({
           {statusMsg && <div className={studioStyles.stepMeta}>{statusMsg}</div>}
         </div>
       </div>
-
-      <SavedMockupsTray
-        savedMockups={savedMockups}
-        selectedSavedMockupId={selectedSavedMockupId}
-        onRestore={handleRestoreAppliedMockup}
-        onDownloadFactoryPng={handleDownloadFactoryA3Png}
-        onDelete={handleDeleteAppliedMockup}
-        onGenerateGrid={() => void handleApplyToMixAndSaveGrid()}
-        generatingGrid={savingGrid}
-        totalVariationsPreview={totalVariationsPreview}
-      />
     </div>
   );
 }

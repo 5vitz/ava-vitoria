@@ -1598,60 +1598,40 @@ export default function ProductBuilderCard({
 
       {openCard && (
         <div className={styles.accordionBody} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-          {/* FAIXA FIXA DA OBRA ATIVA + BARRA DE PASSOS DINÂMICA */}
-          <div
-            style={{
-              display: 'flex',
-              flexDirection: 'column',
-              gap: '10px',
-              padding: '10px 12px',
-              background: '#F5F5F8',
-              border: '1px solid rgba(0,0,0,0.12)',
-              borderRadius: '4px',
-            }}
-          >
-            <div className={styles.flexRowBetween} style={{ gap: '8px', flexWrap: 'wrap' }}>
-              <div className={studioStyles.artTypeBar} style={{ gap: '6px' }}>
-                <button
-                  type="button"
-                  onClick={() => setActiveBuilderTab('studio')}
-                  className={`${studioStyles.artTypeBtn} ${
-                    activeBuilderTab === 'studio' ? studioStyles.artTypeBtnActive : ''
-                  }`}
-                  style={{ padding: '6px 12px', fontSize: '11.5px', fontWeight: 700 }}
-                >
-                  1 · Palco (Quadro | Técnico | Artístico)
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setActiveBuilderTab('grid')}
-                  className={`${studioStyles.artTypeBtn} ${
-                    activeBuilderTab === 'grid' ? studioStyles.artTypeBtnActive : ''
-                  }`}
-                  style={{ padding: '6px 12px', fontSize: '11.5px', fontWeight: 700 }}
-                >
-                  2 · Grade de Produtos ({gridItems.length})
-                </button>
-                {(activeBuilderTab === 'prompt' || activeBuilderTab === 'typo') && (
-                  <button
-                    type="button"
-                    onClick={() => setActiveBuilderTab('studio')}
-                    className={styles.btnSecondary}
-                    style={{ padding: '5px 11px', fontSize: '11px', fontWeight: 700 }}
-                  >
-                    ← Voltar ao Palco
-                  </button>
-                )}
-              </div>
-
-              {(activeBuilderTab === 'prompt' || activeBuilderTab === 'typo') && (
-                <span style={{ fontSize: '11px', fontWeight: 700, color: '#52525B' }}>
-                  {activeBuilderTab === 'prompt' ? 'Prompt to Image (IA)' : 'Agente Tipográfico (IA & Manual)'} · {artworkCode || nextArtworkCode}
-                  {artworkTitle ? ` · ${artworkTitle}` : ''}
-                </span>
-              )}
+          {/* BARRA DE RETORNO AO PALCO (visível apenas quando uma sub-tela IA / Tipográfico / Grade estiver aberta) */}
+          {activeBuilderTab !== 'studio' && (
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: '8px',
+                flexWrap: 'wrap',
+                padding: '8px 12px',
+                background: '#F5F5F8',
+                border: '1px solid rgba(0,0,0,0.12)',
+                borderRadius: '4px',
+              }}
+            >
+              <button
+                type="button"
+                onClick={() => setActiveBuilderTab('studio')}
+                className={styles.btnSecondary}
+                style={{ padding: '5px 11px', fontSize: '11px', fontWeight: 700 }}
+              >
+                ← Voltar ao Palco
+              </button>
+              <span style={{ fontSize: '11px', fontWeight: 700, color: '#52525B' }}>
+                {activeBuilderTab === 'prompt'
+                  ? 'Prompt to Image (IA)'
+                  : activeBuilderTab === 'typo'
+                    ? 'Agente Tipográfico (IA & Manual)'
+                    : `Grade de Produtos (${gridItems.length})`}
+                {activeBuilderTab !== 'grid' ? ` · ${artworkCode || nextArtworkCode}` : ''}
+                {activeBuilderTab !== 'grid' && artworkTitle ? ` · ${artworkTitle}` : ''}
+              </span>
             </div>
-          </div>
+          )}
 
           {/* ABA · PROMPT & CRIAÇÃO IA (ABERTA VIA CARD 1 · ARTE INICIAL) */}
           <div
