@@ -168,7 +168,15 @@ export default function AvaMockupStudio({
   });
   const toggleStudioCard = useCallback(
     (cardKey: 'identity' | 'layers' | 'appearance' | 'grade') => {
-      setExpandedCards((prev) => ({ ...prev, [cardKey]: !prev[cardKey] }));
+      setExpandedCards((prev) => {
+        const willOpen = !prev[cardKey];
+        return {
+          identity: willOpen && cardKey === 'identity',
+          layers: willOpen && cardKey === 'layers',
+          appearance: willOpen && cardKey === 'appearance',
+          grade: willOpen && cardKey === 'grade',
+        };
+      });
     },
     []
   );
@@ -185,7 +193,12 @@ export default function AvaMockupStudio({
       window.alert(
         'Nomeie a Obra no Card "1 · Nome & Modelo" antes de importar imagens ou adicionar camadas no Palco.'
       );
-      setExpandedCards((prev) => ({ ...prev, identity: true }));
+      setExpandedCards({
+        identity: true,
+        layers: false,
+        appearance: false,
+        grade: false,
+      });
       onRequireArtworkName?.();
       return false;
     }
@@ -4866,10 +4879,6 @@ export default function AvaMockupStudio({
               </button>
             </div>
           </div>
-
-          <span className={studioStyles.stepMeta}>
-            Arraste a Arte ou solte a Logo AVA dentro do tracejado · 4 cantos redimensionam · Setas (← → ↑ ↓)
-          </span>
         </div>
 
         {/* Área das Propriedades do AvaMockupStudio — 4 Cards Expansíveis (Estilo Cockpit · Centralizados · Início Recolhido) */}
